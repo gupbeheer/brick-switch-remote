@@ -51,9 +51,20 @@ function record(value: unknown, field: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function list<T>(value: unknown, field: string, parse: (item: Record<string, unknown>, at: string) => T): T[] {
+function list<T extends { id: string }>(
+  value: unknown,
+  field: string,
+  parse: (item: Record<string, unknown>, at: string) => T,
+): T[] {
   if (!Array.isArray(value)) throw invalid(field);
-  return value.map((item, i) => parse(record(item, `${field}[${i}]`), `${field}[${i}]`));
+  const ids = new Set<string>();
+  return value.map((item, i) => {
+    const at = `${field}[${i}]`;
+    const parsed = parse(record(item, at), at);
+    if (ids.has(parsed.id)) throw invalid(`${at}.id: duplicate`);
+    ids.add(parsed.id);
+    return parsed;
+  });
 }
 
 function id(value: unknown, field: string): string {
@@ -130,12 +141,16 @@ export async function loadConfig(path: string): Promise<Config> {
 
 let saves = 0;
 
-/** Replaces the file in one step, so a power cut never leaves half a config. */
+/**
+ * Replaces the file in one step, so a power cut never leaves half a config.
+ * Rejects an invalid config, which `loadConfig` would throw away on the next start.
+ */
 export async function saveConfig(path: string, config: Config): Promise<void> {
+  const checked = parseConfig(config);
   const temporary = `${path}.${process.pid}.${++saves}.tmp`;
   try {
     // Only the owner may read it: it holds the PIN. Flushed before the rename makes it current.
-    await writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`, { mode: 0o600, flush: true });
+    await writeFile(temporary, `${JSON.stringify(checked, null, 2)}\n`, { mode: 0o600, flush: true });
     await rename(temporary, path);
   } catch (error) {
     await rm(temporary, { force: true });

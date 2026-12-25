@@ -63,6 +63,16 @@ describe('parseConfig', () => {
     expect(() => parseConfig(json)).toThrow(field);
   });
 
+  it.each(['boxes', 'switches', 'trains'] as const)('rejects a duplicate id among %s', (key) => {
+    const item = sample()[key][0];
+    expect(() => parseConfig({ ...sample(), [key]: [item, item] })).toThrow(`${key}[1].id: duplicate`);
+  });
+
+  it('allows the same id in different lists', () => {
+    const config = { ...sample(), trains: [{ ...sample().trains[0], id: 's1' }] };
+    expect(parseConfig(config)).toEqual(config);
+  });
+
   it('trims names and limits them to 40 characters', () => {
     const config = parseConfig(withSwitch({ name: `  ${'x'.repeat(50)}  ` }));
     expect(config.switches[0].name).toBe('x'.repeat(40));
@@ -106,6 +116,21 @@ describe('loadConfig and saveConfig', () => {
     // Writing in place would have changed the linked file too.
     expect(await readFile(join(dir, 'old-link'), 'utf8')).toBe('old');
     expect((await readdir(dir)).sort()).toEqual(['config.json', 'old-link']);
+  });
+
+  it('writes nothing for an invalid config', async () => {
+    await saveConfig(path, sample());
+    const before = await readFile(path, 'utf8');
+    await expect(saveConfig(path, { ...sample(), boxes: [] })).rejects.toThrow('switches[0].boxId');
+    expect(await readFile(path, 'utf8')).toBe(before);
+    expect(await readdir(dir)).toEqual(['config.json']);
+  });
+
+  it('saves the normalised config', async () => {
+    const config = sample();
+    config.switches[0].name = '  Siding  ';
+    await saveConfig(path, config);
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(sample());
   });
 
   it('survives saves that overlap', async () => {
