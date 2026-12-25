@@ -101,16 +101,16 @@ Expected outcome, one of:
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Write the content.**
+- [x] **Step 1: Write the content.**
   - Root `package.json`: `"name": "seinhuis-tms"`, `"private": true`, `"license": "MIT"`, `"type": "module"`, `"workspaces": ["server", "web"]`, `"engines": {"node": ">=24"}`, the four scripts above, devDependencies `typescript`, `vitest`.
   - `tsconfig.base.json`: `"target": "es2023"`, `"module": "nodenext"`, `"strict": true`, `"noEmit": true`, `"allowImportingTsExtensions": true`, `"erasableSyntaxOnly": true`, `"verbatimModuleSyntax": true`, `"skipLibCheck": true`.
   - `server/package.json`: `"name": "@seinhuis-tms/server"`, dependencies `ws`, `node-poweredup@^10.1.0`, `@stoprocent/bleno@^0.13.1`; optionalDependencies `dbus-next`; devDependencies `@types/ws`, `@types/node`.
   - `web/package.json`: `"name": "@seinhuis-tms/web"`, dependencies `react@^19`, `react-dom@^19`; devDependencies `vite`, `@vitejs/plugin-react`, `@types/react`, `@types/react-dom`, `@testing-library/react`, `jsdom`.
   - `vitest.config.ts`: projects `server/src/**/*.test.ts` (environment node) and `web/src/**/*.test.tsx?` (environment jsdom).
   - `smoke.test.ts`: `expect(1 + 1).toBe(2)`.
-- [ ] **Step 2: Install.** Run: `cd controller && npm install` — Expected: exit 0.
-- [ ] **Step 3: Verify.** Run: `cd controller && npx vitest run server/src/smoke.test.ts` — Expected: 1 passed. Then delete `smoke.test.ts`.
-- [ ] **Step 4: Commit** `controller/`, `.gitignore`: `git commit -m "Scaffold Seinhuis TMS workspace"`
+- [x] **Step 2: Install.** Run: `cd controller && npm install` — Expected: exit 0.
+- [x] **Step 3: Verify.** Run: `cd controller && npx vitest run server/src/smoke.test.ts` — Expected: 1 passed. Then delete `smoke.test.ts`.
+- [x] **Step 4: Commit** `controller/`, `.gitignore`: `git commit -m "Scaffold Seinhuis TMS workspace"`
 
 ### Task 3: A Series packets
 
@@ -124,7 +124,7 @@ Expected outcome, one of:
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```ts
 expect(STOP.join(" ")).toBe("19C8 B401 4230 FA27 21C7 94D2 0ABE 86ED E3F9");
@@ -137,10 +137,10 @@ expect(packet(-60, 0)[5].slice(0, 2)).toBe((0x94 ^ 0x40).toString(16).toUpperCas
 expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCase());
 ```
 
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/aSeries.test.ts` — Expected: FAIL (module not found).
-- [ ] **Step 3: Implement** in `aSeries.ts`. Port `step`, `packet` and `finish` (CRC-16, poly 0x1021 reflected = 0x8408, init 0, over the 16 data bytes little-endian, XOR 0x919C) from `Seinhuis/tools/bleno-test/advertise.mjs`.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add A Series packets to the TMS server"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/aSeries.test.ts` — Expected: FAIL (module not found).
+- [x] **Step 3: Implement** in `aSeries.ts`. Port `step`, `packet` and `finish` (CRC-16, poly 0x1021 reflected = 0x8408, init 0, over the 16 data bytes little-endian, XOR 0x919C) from `Seinhuis/tools/bleno-test/advertise.mjs`.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add A Series packets to the TMS server"`
 
 ### Task 4: Advertiser interface, fake and bleno
 
@@ -159,11 +159,11 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Does NOT cover:** testing bleno itself; `BlenoAdvertiser` is checked by hand in Task 8.
 
-- [ ] **Step 1: Failing tests for `FakeAdvertiser`:** after `advertise(["19C8"])` then `stop()`, `sent.map(s => s.uuids)` equals `[["19C8"], null]`; with `failNext = true`, `advertise` rejects with "advertise failed" and nothing is recorded.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/advertiser.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement** `FakeAdvertiser`, then `BlenoAdvertiser`: stop before each start, then call the binding's start every 20 ms until `advertisingStart` fires (give up after 3 s with an error), with an empty name. This is the workaround from `Seinhuis/tools/bleno-test/advertise.mjs`: bleno's mac binding ignores a start while CoreBluetooth still reports advertising. Import bleno lazily inside the constructor so tests never load it.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add Advertiser with fake and bleno implementations"`
+- [x] **Step 1: Failing tests for `FakeAdvertiser`:** after `advertise(["19C8"])` then `stop()`, `sent.map(s => s.uuids)` equals `[["19C8"], null]`; with `failNext = true`, `advertise` rejects with "advertise failed" and nothing is recorded.
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/advertiser.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement** `FakeAdvertiser`, then `BlenoAdvertiser`: stop before each start, then call the binding's start every 20 ms until `advertisingStart` fires (give up after 3 s with an error), with an empty name. This is the workaround from `Seinhuis/tools/bleno-test/advertise.mjs`: bleno's mac binding ignores a start while CoreBluetooth still reports advertising. Import bleno lazily inside the constructor so tests never load it.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add Advertiser with fake and bleno implementations"`
 
 ### Task 5: Packet queue and A Series box
 
@@ -182,7 +182,7 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Does NOT cover:** retrying a failed packet (by design, nothing that moves is retried).
 
-- [ ] **Step 1: Failing tests** (Vitest fake timers):
+- [x] **Step 1: Failing tests** (Vitest fake timers):
   - `pair()` sends PAIRING, and after 3500 ms STOP; `paired` becomes true.
   - `pulse("A", 60, 50)` before `pair()` rejects with "box not paired", nothing sent.
   - After pairing, `pulse("A", 60, 50)` sends `packet(60, 0)`, then STOP 50 ms later.
@@ -190,10 +190,10 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
   - `cancel(STOP)` while the second pulse waits: the second promise rejects with "cancelled", the last packet sent is STOP, and nothing is sent afterwards.
   - An advertiser failure rejects that pulse and the next pulse still runs.
   - `pulse("A", 60, 5000)` holds the packet for 2000 ms.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/aSeriesBox.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement** `PacketQueue` (a promise chain plus a cancel token; the sleep between steps uses `setTimeout` and can be cut short) and `ASeriesBox`.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add packet queue and A Series box"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/aSeriesBox.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement** `PacketQueue` (a promise chain plus a cancel token; the sleep between steps uses `setTimeout` and can be cut short) and `ASeriesBox`.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add packet queue and A Series box"`
 
 ### Task 6: Hubs
 
@@ -214,14 +214,14 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Does NOT cover:** hub types other than 88009 and devices other than a motor on the given port.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `PoweredUpHubs` with a fake `PoweredUPLike`: a discovered hub (uuid "h1", name "Train 1") appears in `list()` as not connected; after `connect("h1")` it is connected; the hub's `disconnect` event fires `onDisconnect("h1")`.
   - `setPower("h1", "A", 150)` calls the device's `setPower(100)`; `setPower` on an unknown id rejects with `Error("hub not connected")`.
   - `FakeHubs.drop` fires `onDisconnect`.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/hubs.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement.** Use `hub.uuid` as the id, then `hub.connect()`, `hub.waitForDeviceAtPort(port)` (cached per port), `device.setPower(clamped)` and `hub.batteryLevel`. Create `new PoweredUP()` lazily when no instance is passed in.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add Powered Up hubs with a fake"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/hubs.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement.** Use `hub.uuid` as the id, then `hub.connect()`, `hub.waitForDeviceAtPort(port)` (cached per port), `device.setPower(clamped)` and `hub.batteryLevel`. Create `new PoweredUP()` lazily when no instance is passed in.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add Powered Up hubs with a fake"`
 
 ### Task 7: BlueZ advertiser and platform choice
 
@@ -239,15 +239,15 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Does NOT cover:** BlueZ versions without LEAdvertisingManager1 (before 5.43); checked by hand on the Pi.
 
-- [ ] **Step 1: Failing tests with a fake `BusLike`:**
+- [x] **Step 1: Failing tests with a fake `BusLike`:**
   - `advertise(["19C8","B401"])` exports an object at `/nl/seinhuis/tms/adv0` with interface `org.bluez.LEAdvertisement1`, properties `Type: "broadcast"` and `ServiceUUIDs: ["19C8","B401"]` (order kept), and calls `RegisterAdvertisement(path, {})`.
   - A second `advertise` first calls `UnregisterAdvertisement`, then registers again with the new list.
   - `stop()` unregisters.
   - `createAdvertiser("linux", {})` is a `BluezAdvertiser`; `createAdvertiser("win32", {})` throws.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/bluezAdvertiser.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement** with `dbus-next` (system bus), loaded lazily. The advertisement object implements `Release()`. Log the time each register takes.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add BlueZ advertiser for the Raspberry Pi"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/hardware/bluezAdvertiser.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement** with `dbus-next` (system bus), loaded lazily. The advertisement object implements `Release()`. Log the time each register takes.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add BlueZ advertiser for the Raspberry Pi"`
 
 ### Task 8: Risk test — hubs and switches together (Mac, then Pi)
 
