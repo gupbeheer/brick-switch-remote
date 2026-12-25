@@ -8,3 +8,7 @@ node_modules/
 context-snapshot.json
 .claude/worktrees/
 .superpowers/
+
+# Seinhuis TMS
+controller/server/data/
+controller/web/dist/
