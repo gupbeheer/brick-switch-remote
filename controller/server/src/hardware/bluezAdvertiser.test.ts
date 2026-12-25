@@ -71,12 +71,18 @@ describe('BluezAdvertiser', () => {
     expect(advertisement?.interfaceName).toBe('org.bluez.LEAdvertisement1');
     expect(advertisement?.Type).toBe('broadcast');
     expect(advertisement?.ServiceUUIDs).toEqual(['19C8', 'B401']);
+    expect(advertisement).toMatchObject({ MinInterval: 20, MaxInterval: 20 });
     expect(bus.log).toEqual([
       'proxy org.bluez /org/bluez/hci0',
       'interface org.bluez.LEAdvertisingManager1',
       `register ${PATH} {} 19C8,B401`,
     ]);
     expect(console.log).toHaveBeenCalledWith(expect.stringMatching(/registered in \d+ ms/));
+  });
+
+  it('uses the given advertising interval', async () => {
+    await new BluezAdvertiser(bus, '/org/bluez/hci0', 100).advertise(['19C8']);
+    expect(bus.exported.get(PATH)).toMatchObject({ MinInterval: 100, MaxInterval: 100 });
   });
 
   it('uses the given adapter', async () => {
@@ -170,6 +176,8 @@ describe('adaptBus', () => {
       interfaceName: 'org.bluez.LEAdvertisement1',
       Type: 'broadcast',
       ServiceUUIDs: ['19C8', 'B401'],
+      MinInterval: 20,
+      MaxInterval: 20,
       Release: release,
     });
     const iface = exported[0] as dbus.interface.Interface & Record<string, any>;
@@ -178,9 +186,12 @@ describe('adaptBus', () => {
     expect(xml.property.map((p: any) => p.$)).toEqual([
       { name: 'Type', type: 's', access: 'read' },
       { name: 'ServiceUUIDs', type: 'as', access: 'read' },
+      { name: 'MinInterval', type: 'u', access: 'read' },
+      { name: 'MaxInterval', type: 'u', access: 'read' },
     ]);
     expect(xml.method.map((m: any) => m.$.name)).toEqual(['Release']);
     expect([iface.Type, iface.ServiceUUIDs]).toEqual(['broadcast', ['19C8', 'B401']]);
+    expect([iface.MinInterval, iface.MaxInterval]).toEqual([20, 20]);
     iface.Release();
     expect(release).toHaveBeenCalled();
     bus.unexport(PATH);

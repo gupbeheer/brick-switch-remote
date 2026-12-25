@@ -9,6 +9,9 @@ export interface Advertisement {
   interfaceName: 'org.bluez.LEAdvertisement1';
   Type: 'broadcast';
   ServiceUUIDs: string[];
+  // In milliseconds. BlueZ's default is too slow for a pulse of 50 ms.
+  MinInterval: number;
+  MaxInterval: number;
   Release(): void;
 }
 
@@ -26,6 +29,7 @@ export interface BusLike {
 
 export class BluezAdvertiser implements Advertiser {
   #adapterPath: string;
+  #intervalMs: number;
   #bus: BusLike | undefined;
   #manager: AdvertisingManager | undefined;
   #registered = false;
@@ -34,9 +38,10 @@ export class BluezAdvertiser implements Advertiser {
   // Counts the calls; an advertise that is no longer the newest one is superseded.
   #latest = 0;
 
-  constructor(bus?: BusLike, adapterPath = '/org/bluez/hci0') {
+  constructor(bus?: BusLike, adapterPath = '/org/bluez/hci0', intervalMs = 20) {
     this.#bus = bus;
     this.#adapterPath = adapterPath;
+    this.#intervalMs = intervalMs;
   }
 
   advertise(uuids: readonly string[]): Promise<void> {
@@ -52,6 +57,8 @@ export class BluezAdvertiser implements Advertiser {
         interfaceName: 'org.bluez.LEAdvertisement1',
         Type: 'broadcast',
         ServiceUUIDs: serviceUuids,
+        MinInterval: this.#intervalMs,
+        MaxInterval: this.#intervalMs,
         // BlueZ calls this when it drops the advertisement by itself.
         Release: () => {
           this.#registered = false;
@@ -149,6 +156,14 @@ export function adaptBus(dbus: typeof import('dbus-next'), bus: MessageBus): Bus
       return this.#advertisement.ServiceUUIDs;
     }
 
+    get MinInterval() {
+      return this.#advertisement.MinInterval;
+    }
+
+    get MaxInterval() {
+      return this.#advertisement.MaxInterval;
+    }
+
     Release() {
       this.#advertisement.Release();
     }
@@ -158,6 +173,8 @@ export function adaptBus(dbus: typeof import('dbus-next'), bus: MessageBus): Bus
     properties: {
       Type: { signature: 's', access: 'read' },
       ServiceUUIDs: { signature: 'as', access: 'read' },
+      MinInterval: { signature: 'u', access: 'read' },
+      MaxInterval: { signature: 'u', access: 'read' },
     },
     methods: { Release: {} },
   });
