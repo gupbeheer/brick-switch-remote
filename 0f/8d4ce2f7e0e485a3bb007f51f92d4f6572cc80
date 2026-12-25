@@ -1,0 +1,29 @@
+.gitignore
+  s_904cad706d0095::t_0ecadf12e4c720 5-10
+Seinhuis/tools/bleno-test/advertise.mjs
+  s_904cad706d0095::t_68194d9b727357 1-158
+Seinhuis/tools/bleno-test/package-lock.json
+  s_904cad706d0095::t_6ededa711fa74d 1-1165
+Seinhuis/tools/bleno-test/package.json
+  s_904cad706d0095::t_513dc28ddb8e22 1-13
+docs/plans/2026-12-25-seinhuis-tms-part1.md
+  s_904cad706d0095::t_66b2f3db2538e8 1-463
+docs/specs/2026-12-25-seinhuis-tms-design.md
+  s_904cad706d0095::t_82b5ad54f061d1 1-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0f8d4ce2f7e0e485a3bb007f51f92d4f6572cc80",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
