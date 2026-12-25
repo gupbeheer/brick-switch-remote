@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { isIPv4, isIPv6 } from 'node:net';
 import type { AddressInfo } from 'node:net';
+import { hostname } from 'node:os';
 import { basename, extname, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { Controller } from './controller.ts';
@@ -64,6 +66,31 @@ async function run(controller: Controller, message: Command): Promise<void> {
     case 'dismissError':
       return controller.dismissError(message.index);
   }
+}
+
+function isOwnHost(host: string): boolean {
+  // An IPv6 address is in brackets; the port is optional.
+  const match = /^(?:\[([^\]]*)\]|([^:[\]]*))(?::\d+)?$/.exec(host);
+  if (!match) return false;
+  const [, v6, name] = match;
+  if (v6 !== undefined) return isIPv6(v6);
+  const own = hostname().toLowerCase();
+  // macOS may already report the name with .local.
+  return isIPv4(name!) || ['localhost', own, own.endsWith('.local') ? own : `${own}.local`].includes(name!);
+}
+
+/**
+ * Browsers let any web page open a WebSocket to any server, so this one checks who asks.
+ * Origin must name the same host as Host, or a foreign page could send commands. Host must be
+ * a name of this machine, or a foreign name pointed at it (DNS rebinding) would pass that.
+ * The Vite dev proxy must keep `changeOrigin` false, so that Host stays equal to Origin.
+ */
+function mayConnect({ headers }: IncomingMessage): boolean {
+  const host = headers.host?.toLowerCase() ?? '';
+  if (!isOwnHost(host)) return false;
+  // Only browsers send an Origin.
+  if (headers.origin === undefined) return true;
+  return URL.parse(headers.origin)?.host === host;
 }
 
 async function read(path: string): Promise<Buffer | undefined> {
@@ -165,11 +192,12 @@ export async function startServer(opts: {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
 
   http.on('upgrade', (request, stream, head) => {
-    if (request.url!.split('?')[0] !== '/ws') {
+    const reject = (status: string) => {
       stream.on('error', () => {});
-      stream.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
-      return;
-    }
+      stream.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+    };
+    if (request.url!.split('?')[0] !== '/ws') return reject('404 Not Found');
+    if (!mayConnect(request)) return reject('403 Forbidden');
     sockets.handleUpgrade(request, stream, head, (socket) => {
       // checkPin is true for anything when no PIN is set.
       const client: Client = { authorised: !controller.state().config.hasPin, wrongPins: 0 };

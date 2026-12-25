@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { get } from 'node:http';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
@@ -51,8 +51,10 @@ async function start(pin: string | null = null): Promise<void> {
   server = await startServer({ controller, port: 0, webDir: join(root, 'web') });
 }
 
+// ::1 and not 127.0.0.1: port 0 can be one that another program holds on 127.0.0.1, which
+// then gets the IPv4 connections.
 async function connect() {
-  const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
+  const socket = new WebSocket(`ws://[::1]:${server.port}/ws`);
   const inbox: ServerMessage[] = [];
   let wake: (() => void) | undefined;
   socket.on('message', (data) => {
@@ -207,11 +209,60 @@ describe('with a PIN', () => {
   });
 });
 
+describe('who may connect', () => {
+  const local = hostname().toLowerCase().endsWith('.local') ? hostname() : `${hostname()}.local`;
+
+  function upgrade(headers: { host?: string; origin?: string }): Promise<number> {
+    const socket = new WebSocket(`ws://[::1]:${server.port}/ws`, { headers });
+    return new Promise((resolve, reject) => {
+      socket.on('open', () => {
+        socket.close();
+        resolve(101);
+      });
+      socket.on('unexpected-response', (request, response) => {
+        request.destroy();
+        resolve(response.statusCode!);
+      });
+      socket.on('error', reject);
+    });
+  }
+
+  it.each([
+    ['localhost:8080', 'http://localhost:8080'],
+    ['192.168.1.20:8080', 'http://192.168.1.20:8080'],
+    ['[fe80::1]:8080', 'http://[fe80::1]:8080'],
+    ['localhost', 'http://localhost'],
+    ['LocalHost:8080', 'http://localhost:8080'],
+    [`${hostname()}:8080`, `http://${hostname().toLowerCase()}:8080`],
+    [`${local}:8080`, `http://${local.toLowerCase()}:8080`],
+    [local.toUpperCase(), undefined],
+    ['127.0.0.1:8080', undefined],
+  ])('accepts Host %s with Origin %s', async (host, origin) => {
+    await start();
+    expect(await upgrade(origin === undefined ? { host } : { host, origin })).toBe(101);
+  });
+
+  it.each(['http://evil.example', 'http://localhost:5173', 'null'])('refuses Origin %s', async (origin) => {
+    await start();
+    expect(await upgrade({ host: 'localhost:8080', origin })).toBe(403);
+  });
+
+  // A name that an attacker points at this machine (DNS rebinding): Origin and Host agree.
+  it.each(['evil.example:8080', 'localhost.evil.example', '1.2.3.4.evil.example', '[evil.example]', 'evil@localhost'])(
+    'refuses Host %s',
+    async (host) => {
+      await start();
+      expect(await upgrade({ host, origin: `http://${host}` })).toBe(403);
+      expect(await upgrade({ host })).toBe(403);
+    },
+  );
+});
+
 describe('static files', () => {
   // http.get sends the path as it is; fetch would resolve the dots first.
   function request(path: string, method = 'GET') {
     return new Promise<{ status: number; type: string; body: string }>((resolve, reject) => {
-      get({ port: server.port, path, method }, (response) => {
+      get({ host: '::1', port: server.port, path, method }, (response) => {
         let body = '';
         response.on('data', (chunk) => (body += chunk));
         response.on('end', () =>
