@@ -1,6 +1,6 @@
 # Seinhuis
 
-iPhone- en iPad-app (SwiftUI, iOS 16+, Xcode 16+) om LEGO-wissels om te zetten met een motorkast via Bluetooth. Alleen voor eigen gebruik. Alle teksten in de app zijn Nederlands.
+iPhone- en iPad-app (SwiftUI, iOS 16+, Xcode 16+) om LEGO-wissels om te zetten met een motorkast via Bluetooth. Openbaar, onder de MIT-licentie (`../LICENSE`). Alle teksten in de app zijn Nederlands.
 
 ## Doel
 - Een motor draait heel even (een puls) om een wissel om te zetten en stopt vanzelf. Geen heen-en-weer.

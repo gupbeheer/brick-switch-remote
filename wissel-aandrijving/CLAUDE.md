@@ -1,6 +1,6 @@
 # Wissel-aandrijving
 
-3D-geprint kastje dat naast een LEGO-wissel op de baan klikt. Een Mould King M-motor draait een tandwiel, dat een gele schuif verplaatst. De schuif duwt de eigen stang van de wissel om. De wissel zelf wordt niet aangepast: alleen de gele hendel gaat eraf. Alleen voor eigen gebruik.
+3D-geprint kastje dat naast een LEGO-wissel op de baan klikt. Een Mould King M-motor draait een tandwiel, dat een gele schuif verplaatst. De schuif duwt de eigen stang van de wissel om. De wissel zelf wordt niet aangepast: alleen de gele hendel gaat eraf. Openbaar, onder CC BY 4.0 (`LICENSE`).
 
 ## Ontwerp
 - Bron: https://claude.ai/artifact/Qw5HCWyqgULzcU228AYKFE (privé, 3D Builds op claude.ai). Deze map is daaruit overgenomen op 25 december 2026.

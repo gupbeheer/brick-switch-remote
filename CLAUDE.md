@@ -1,6 +1,10 @@
 # LEGO-wissel op afstand
 
-LEGO-wissels omzetten met een motor, bediend vanaf een iPhone of iPad. Alleen voor eigen gebruik.
+LEGO-wissels omzetten met een motor, bediend vanaf een iPhone of iPad. Openbaar op GitHub als `gupbeheer/brick-switch-remote`.
+
+## Licentie en merknamen
+- Code (app en scripts): MIT, zie `LICENSE`. 3D-ontwerpen in `wissel-aandrijving/`: CC BY 4.0, zie `wissel-aandrijving/LICENSE`.
+- Gebruik "LEGO" niet in namen van de repo, de app of bestanden. In tekst mag het beschrijvend, met de merkvermelding uit `README.md`.
 
 ## Mappen
 - `Seinhuis/`: de app die de motorkast via Bluetooth aanstuurt. Zie `Seinhuis/CLAUDE.md`.
