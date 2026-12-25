@@ -350,7 +350,7 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 - Consumes: `Controller`, `State`, `Position` (Task 10); `loadConfig`, `saveConfig` (Task 9); `createAdvertiser` (Task 7); `PacketQueue` (Task 5); `PoweredUpHubs` (Task 6)
 - Produces:
   - `type ClientMessage =` one of `{type:"auth", pin}`, `{type:"setSpeed", trainId, percent}`, `{type:"stopAll"}`, `{type:"throwSwitch", switchId, position}`, `{type:"pairBox", boxId}`, `{type:"scanHubs"}`, `{type:"connectHub", hubId}`, `{type:"saveTrain", train}`, `{type:"deleteTrain", id}`, `{type:"saveSwitch", switch}`, `{type:"deleteSwitch", id}`, `{type:"saveBox", box}`, `{type:"deleteBox", id}`, `{type:"setPin", pin}`, `{type:"dismissError", index}`
-  - `type ServerMessage = {type:"state", state: State} | {type:"authRequired"} | {type:"error", message: string}`
+  - `type ServerMessage = {type:"state", state: State} | {type:"authRequired"} | {type:"error", message: string} | {type:"heartbeat"}` (heartbeat every 5 s; added in Task 12 fix round)
   - `parseClientMessage(raw: string): ClientMessage` (throws `Error` with the reason)
   - `startServer(opts: { controller: Controller; port: number; webDir: string }): Promise<{ close(): Promise<void>; port: number }>`
   - The web page connects to `ws(s)://<host>/ws`.
@@ -363,7 +363,7 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
   - `parseClientMessage` rejects non-JSON, an unknown `type`, a missing field and a message over 16 KB, each with a reason. It accepts every message type above.
   - `server.test.ts`, with a real `startServer` on port 0 and a controller built from fakes:
     - With no PIN set, a client receives `state` first.
-    - With a PIN set, it receives `authRequired`, and every command except `auth` is answered with an error.
+    - With a PIN set, it receives `authRequired`, and every command except `auth` and `stopAll` is answered with an error (the emergency stop works from every browser; changed in Task 12 fix round).
     - A wrong PIN gives an error; the right one gives `state`.
     - A bad message gives `error` and the connection stays open.
     - `stopAll` from one client leads to the new `state` on two clients.
@@ -396,12 +396,12 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Does NOT cover:** the track drawing (part 2) and plans (part 3).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `en.json` and `nl.json` have exactly the same keys, and no value is empty.
   - `EmergencyStop` sends `{type:"stopAll"}` on click and on the space bar, but not when the focus is in an `input` or `textarea`.
   - `useServer`, with a mock WebSocket, keeps the last `state` and sets `status` to "closed" on close.
-- [ ] **Step 2: Run** `cd controller && npx vitest run web/src` — Expected: FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run** `cd controller && npx vitest run web/src` — Expected: FAIL.
+- [x] **Step 3: Implement.**
   - **Layout:** a header with the app name "Seinhuis TMS", the connection status and the `EmergencyStop` button, which is always visible, large and red.
   - **Drive page:**
     - A card per train with name, hub state and battery, a slider from −100 to 100 that sends `setSpeed` (throttled to 10 per second), and a Stop button.
@@ -414,13 +414,13 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
   - **Other screens:** when `status` is "authRequired", show a PIN field instead of the pages, and show errors from `state.errors` as dismissable lines.
   - **Translations:** all text goes through `t()`. Dutch translations follow the Seinhuis app's wording (Wissel, Rechtdoor, Afbuigen, Koppelen, Noodstop).
   - **Dev setup:** in `vite.config.ts`, proxy `/ws` to `localhost:8080` for `vite dev`.
-- [ ] **Step 4: Run** `cd controller && npx vitest run web/src` — Expected: PASS. Then `npm run build:web` — Expected: `web/dist/index.html` exists.
+- [x] **Step 4: Run** `cd controller && npx vitest run web/src` — Expected: PASS. Then `npm run build:web` — Expected: `web/dist/index.html` exists.
 - [ ] **Step 5: By hand on the Mac.** The user runs `cd controller && npm run build:web && npm start` in a terminal with Bluetooth access and opens `http://localhost:8080`. Expected:
   - Add a box, pair it, and both buttons throw the switch.
   - Add a train from a scanned hub, and the slider drives it.
   - The space bar stops everything.
   - Changing the browser language to Dutch shows the Dutch UI.
-- [ ] **Step 6: Commit** `git commit -m "Add TMS web UI"`
+- [x] **Step 6: Commit** `git commit -m "Add TMS web UI"`
 
 ### Task 13: Raspberry Pi deployment
 
