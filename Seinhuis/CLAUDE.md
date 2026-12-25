@@ -11,6 +11,7 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that throws LEGO track switche
 - Builds with Xcode 27.3; tests pass on the iPhone 17 Pro simulator.
 - Two box kinds, chosen in settings (default A Series). Tested on a real A Series box: pairing and both directions work. The scanner showed iOS keeps the order of the service UUIDs.
 - The Powerbox connect mode has never been tried on a real box. The iPad layout is unchecked.
+- While pairing or ready the app keeps the screen on (`MotorBox.keepsScreenOn`): with the screen locked iOS stops advertising and the box switches itself off.
 - The real pulse on the air is somewhat longer than set: switching advertisements takes time. The scanner (about 300 ms resolution) can't measure it.
 - Tested setting on the A Series box with the left drive: 60% power and 50 ms run time throws the switch.
 - The drive's stroke is about 83 degrees (roughly 60 ms at 60% without load). After that the motor stalls against the end stop, so keep pulses short.

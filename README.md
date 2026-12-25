@@ -32,8 +32,23 @@ yours under **Settings > Box**.
 
 With an A Series box, switch the box on, close the Power Box app, and tap
 **Start** in Seinhuis. The app pairs for a few seconds and then shows
-**Ready**. Advertising only works while Seinhuis is on screen: when it goes to
-the background it stops the motors and you tap **Start** again later.
+**Ready**.
+
+Keep in mind how an A Series box behaves:
+
+- **The screen stays on** while Seinhuis is pairing or ready. iOS can only
+  send these Bluetooth signals while the app is on screen, and the box switches
+  itself off after a while when it hears nothing. Tap **Stop** to let the
+  screen lock again.
+- **When Seinhuis goes to the background** (another app, or the side button),
+  it stops the motors and stops sending. Tap **Start** again when you return.
+- **The app can't tell whether the box is on.** The box only listens and sends
+  nothing back, so if it has switched itself off or is out of range, Seinhuis
+  still shows **Ready**. If nothing moves, switch the box on and tap
+  **Pair again**.
+
+With a Powerbox the app keeps a connection, notices when it is lost and says
+so; the screen locks as usual.
 
 The A Series protocol was worked out by recording the Power Box app's
 advertisements with the Mac scanner in [`Seinhuis/tools/scanner/`](Seinhuis/tools/scanner/).

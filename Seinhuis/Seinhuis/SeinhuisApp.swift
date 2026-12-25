@@ -14,6 +14,9 @@ struct SeinhuisApp: App {
                 .onChange(of: phase) { _, newPhase in
                     if newPhase != .active { box.leaveForeground() }
                 }
+                .onChange(of: box.keepsScreenOn, initial: true) { _, on in
+                    UIApplication.shared.isIdleTimerDisabled = on
+                }
         }
     }
 }

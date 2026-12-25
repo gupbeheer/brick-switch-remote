@@ -211,6 +211,34 @@ struct MotorBoxASeriesTests {
         #expect(box.status == .connected)
     }
 
+    /// The box switches itself off when it hears nothing, and iOS can't advertise with the
+    /// screen locked, so the screen stays on while pairing or ready.
+    @Test func screenStaysOnWhilePairingAndReady() async throws {
+        let (box, _) = newBox()
+        #expect(!box.keepsScreenOn)
+        box.startBroadcast()
+        #expect(box.keepsScreenOn)
+        try await wait(0.2)
+        #expect(box.status == .connected)
+        #expect(box.keepsScreenOn)
+        box.disconnect()
+        #expect(!box.keepsScreenOn)
+    }
+
+    @Test func screenMayLockInDemoAndWithPowerbox() {
+        let (box, _) = newBox()
+        box.startDemo()
+        #expect(!box.keepsScreenOn)
+        box.boxKind = .powerbox
+        #expect(!box.keepsScreenOn)
+    }
+
+    @Test func screenMayLockWhenBluetoothGoesOff() async throws {
+        let (box, fake) = try await readyBox()
+        fake.setState(.poweredOff)
+        #expect(!box.keepsScreenOn)
+    }
+
     @Test func advertisingFailureEndsPairing() {
         let (box, fake) = newBox()
         fake.autoStart = false

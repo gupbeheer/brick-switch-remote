@@ -46,6 +46,12 @@ final class MotorBox: NSObject, ObservableObject {
 
     var canSend: Bool { status == .connected || status == .demo }
 
+    /// The A Series box switches itself off when it hears nothing for a while, and iOS stops
+    /// advertising when the screen locks. So keep the screen on while pairing or ready.
+    var keepsScreenOn: Bool {
+        boxKind == .aSeries && (status == .pairing || status == .connected)
+    }
+
     /// The outputs the chosen box has: A and B for the A Series, A to D for a Powerbox.
     var availableSwitches: [TrackSwitch] {
         boxKind == .aSeries ? Array(switches.prefix(BoxProtocol.ASeries.outputs)) : switches
