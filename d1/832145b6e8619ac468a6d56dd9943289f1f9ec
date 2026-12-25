@@ -1,0 +1,123 @@
+.gitignore
+  s_0587981fd1a1ab::t_3a97d252633518 1-4
+LICENSE
+  s_0587981fd1a1ab::t_8fb36feb1f140f 1-21
+README.md
+  s_0587981fd1a1ab::t_e2db4813390fd9 1-35
+Seinhuis/Seinhuis.xcodeproj/project.pbxproj
+  s_0587981fd1a1ab::t_42d0cc2e25306c 1-49
+Seinhuis/session-log.md
+  s_0587981fd1a1ab::t_b42bc288c7737c 1-8
+wissel-aandrijving/LICENSE
+  s_0587981fd1a1ab::t_fc742e2e9f088d 1-15
+CLAUDE.md
+  s_0587981fd1a1ab::t_69e313cc1d76ef 1-12
+Seinhuis/CLAUDE.md
+  s_0587981fd1a1ab::t_0cab283b730847 1-39
+Seinhuis/Seinhuis/Assets.xcassets/AccentColor.colorset/Contents.json
+  s_0587981fd1a1ab::t_2a834384b9d8bb 1
+Seinhuis/Seinhuis/Assets.xcassets/AppIcon.appiconset/Contents.json
+  s_0587981fd1a1ab::t_84a44db7a01652 1
+Seinhuis/Seinhuis/Assets.xcassets/Contents.json
+  s_0587981fd1a1ab::t_e5e0e144cd38cf 1
+Seinhuis/Seinhuis/HoofdScherm.swift
+  s_0587981fd1a1ab::t_294617c710e020 1-201
+Seinhuis/Seinhuis/InstellingenScherm.swift
+  s_0587981fd1a1ab::t_8b979a37ea220e 1-44
+Seinhuis/Seinhuis/KastProtocol.swift
+  s_0587981fd1a1ab::t_db457cd5f7dbb2 1-24
+Seinhuis/Seinhuis/Motorkast.swift
+  s_0587981fd1a1ab::t_386b7989e5e173 1-334
+Seinhuis/Seinhuis/SeinhuisApp.swift
+  s_0587981fd1a1ab::t_924929cc2bcd89 1-19
+Seinhuis/Seinhuis/Thema.swift
+  s_0587981fd1a1ab::t_f906c57d0ca9e6 1-15
+Seinhuis/Seinhuis/Wissel.swift
+  s_0587981fd1a1ab::t_15a2c308ef4262 1-25
+wissel-aandrijving/.gitignore
+  s_0587981fd1a1ab::t_2174746dc107e2 1-9
+wissel-aandrijving/CLAUDE.md
+  s_0587981fd1a1ab::t_984812056e9365 1-101
+wissel-aandrijving/bron/axle.part.txt
+  s_0587981fd1a1ab::t_d106c0e6ae953b 1-10
+wissel-aandrijving/bron/base.part.txt
+  s_0587981fd1a1ab::t_74c6dc9c1cbfdb 1-102
+wissel-aandrijving/bron/build_it.tab.txt
+  s_0587981fd1a1ab::t_580ed60e0b83ee 1-164
+wissel-aandrijving/bron/change.json
+  s_0587981fd1a1ab::t_b2dc4171b5a5bb 1
+wissel-aandrijving/bron/design.json
+  s_0587981fd1a1ab::t_c95a2f67590779 1-5
+wissel-aandrijving/bron/drive.asm.txt
+  s_0587981fd1a1ab::t_a6a04c564bc225 1-30
+wissel-aandrijving/bron/gear.part.txt
+  s_0587981fd1a1ab::t_f4188c0af3c0c5 1-13
+wissel-aandrijving/bron/lid.part.txt
+  s_0587981fd1a1ab::t_cb451cc0329875 1-77
+wissel-aandrijving/bron/main.asm.txt
+  s_0587981fd1a1ab::t_9e4bdaf28fd7ec 1-5
+wissel-aandrijving/bron/manifest.txt
+  s_0587981fd1a1ab::t_7edcd64f0de84a 1
+wissel-aandrijving/bron/motor.part.txt
+  s_0587981fd1a1ab::t_a8632b74ba4516 1-22
+wissel-aandrijving/bron/plate.part.txt
+  s_0587981fd1a1ab::t_3661b286f76feb 1-13
+wissel-aandrijving/bron/plates.txt
+  s_0587981fd1a1ab::t_f519fe2a22ce5b 1
+wissel-aandrijving/bron/point.part.txt
+  s_0587981fd1a1ab::t_4e133d53c2065a 1-13
+wissel-aandrijving/bron/printer.txt
+  s_0587981fd1a1ab::t_a931bcddd5c4fe 1
+wissel-aandrijving/bron/rod.part.txt
+  s_0587981fd1a1ab::t_ea373077e7e42e 1-13
+wissel-aandrijving/bron/saved-views.json
+  s_0587981fd1a1ab::t_7624a696f5b72f 1
+wissel-aandrijving/bron/slider.part.txt
+  s_0587981fd1a1ab::t_1c95ea247808af 1-50
+wissel-aandrijving/bron/test_blade.test.txt
+  s_0587981fd1a1ab::t_6c3e8d38bcfb17 1-42
+wissel-aandrijving/bron/test_lid.test.txt
+  s_0587981fd1a1ab::t_30ee66b1aec765 1-57
+wissel-aandrijving/bron/track.part.txt
+  s_0587981fd1a1ab::t_b4828dff0365fb 1-44
+wissel-aandrijving/bron/try_it.tab.txt
+  s_0587981fd1a1ab::t_184e334cfe7293 1-1197
+wissel-aandrijving/gereedschap/3d-builds.sha256
+  s_0587981fd1a1ab::t_d8dfa5f61447c1 1-18
+wissel-aandrijving/gereedschap/cad
+  s_0587981fd1a1ab::t_a0e77069df909d 1-18
+wissel-aandrijving/gereedschap/exporteer.sh
+  s_0587981fd1a1ab::t_90441bced082fb 1-39
+wissel-aandrijving/step/links/base-links.step
+  s_0587981fd1a1ab::t_82536d8e4e6eb3 1-4762
+wissel-aandrijving/step/links/lid-links.step
+  s_0587981fd1a1ab::t_0286b94f3f1f48 1-2230
+wissel-aandrijving/step/links/samenstelling-links.step
+  s_0587981fd1a1ab::t_8c39a86407eed6 1-23088
+wissel-aandrijving/step/links/slider-links.step
+  s_0587981fd1a1ab::t_5d201d062f0d91 1-1272
+wissel-aandrijving/step/rechts/base-rechts.step
+  s_0587981fd1a1ab::t_b6c75f12fea02b 1-4761
+wissel-aandrijving/step/rechts/lid-rechts.step
+  s_0587981fd1a1ab::t_2b57c6155864e8 1-2230
+wissel-aandrijving/step/rechts/samenstelling-rechts.step
+  s_0587981fd1a1ab::t_f6e9ac7e768f55 1-23089
+wissel-aandrijving/step/rechts/slider-rechts.step
+  s_0587981fd1a1ab::t_bb7a26c2940415 1-1271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d1832145b6e8619ac468a6d56dd9943289f1f9ec",
+  "prompts": {},
+  "sessions": {
+    "s_0587981fd1a1ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf4e68ec-626f-432c-b336-b9db9056ffb6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
