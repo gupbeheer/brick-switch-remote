@@ -2,18 +2,18 @@ import SwiftUI
 
 @main
 struct SeinhuisApp: App {
-    @StateObject private var kast = Motorkast()
-    @Environment(\.scenePhase) private var fase
+    @StateObject private var box = MotorBox()
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
-            HoofdScherm()
-                .environmentObject(kast)
+            MainScreen()
+                .environmentObject(box)
                 .preferredColorScheme(.dark)
-                .tint(Thema.accent)
-        }
-        .onChange(of: fase) { nieuw in
-            if nieuw != .active { kast.stopAlles() }
+                .tint(Theme.accent)
+                .onChange(of: phase) { _, newPhase in
+                    if newPhase != .active { box.leaveForeground() }
+                }
         }
     }
 }

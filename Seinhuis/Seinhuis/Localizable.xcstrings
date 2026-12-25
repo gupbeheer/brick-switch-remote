@@ -1,0 +1,506 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "%lld dBm": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld dBm"
+          }
+        }
+      }
+    },
+    "A Series (no connection)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Series (zonder verbinding)"
+          }
+        }
+      }
+    },
+    "Allow Bluetooth access in Settings": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geef Bluetooth-toegang in Instellingen"
+          }
+        }
+      }
+    },
+    "Bluetooth is off": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bluetooth staat uit"
+          }
+        }
+      }
+    },
+    "Box": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kast"
+          }
+        }
+      }
+    },
+    "Can't connect. Is the box on and the other app closed?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden lukt niet. Staat de kast aan en is de andere app afgesloten?"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbonden"
+          }
+        }
+      }
+    },
+    "Connecting failed": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden mislukt"
+          }
+        }
+      }
+    },
+    "Connecting…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinden…"
+          }
+        }
+      }
+    },
+    "Demo, without a box": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo, zonder kast"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbreken"
+          }
+        }
+      }
+    },
+    "Diverging": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afbuigen"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gereed"
+          }
+        }
+      }
+    },
+    "End demo": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo stoppen"
+          }
+        }
+      }
+    },
+    "In use": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In gebruik"
+          }
+        }
+      }
+    },
+    "Keep the phone close to the box.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Houd de telefoon dicht bij de kast."
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naam"
+          }
+        }
+      }
+    },
+    "Nameless (%@)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naamloos (%@)"
+          }
+        }
+      }
+    },
+    "No Bluetooth on this device": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geen Bluetooth op dit apparaat"
+          }
+        }
+      }
+    },
+    "Not connected": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet verbonden"
+          }
+        }
+      }
+    },
+    "Not started": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niet gestart"
+          }
+        }
+      }
+    },
+    "Output %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uitgang %@"
+          }
+        }
+      }
+    },
+    "Pair again": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw koppelen"
+          }
+        }
+      }
+    },
+    "Pairing…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Koppelen…"
+          }
+        }
+      }
+    },
+    "Power: %lld%%": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kracht: %lld%%"
+          }
+        }
+      }
+    },
+    "Power: %lld%% (step %lld)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kracht: %lld%% (stap %lld)"
+          }
+        }
+      }
+    },
+    "Powerbox (connection)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powerbox (met verbinding)"
+          }
+        }
+      }
+    },
+    "Ready": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klaar"
+          }
+        }
+      }
+    },
+    "Reverse direction": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draairichting omkeren"
+          }
+        }
+      }
+    },
+    "Run time: %lld ms": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draaitijd: %lld ms"
+          }
+        }
+      }
+    },
+    "Running…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draait…"
+          }
+        }
+      }
+    },
+    "STOP": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "STOP"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoeken"
+          }
+        }
+      }
+    },
+    "Searching for the box…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoeken naar de kast…"
+          }
+        }
+      }
+    },
+    "Seinhuis": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seinhuis"
+          }
+        }
+      }
+    },
+    "Sending failed: %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versturen mislukt: %@"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instellingen"
+          }
+        }
+      }
+    },
+    "Show all Bluetooth devices": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toon alle Bluetooth-apparaten"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starten"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppen"
+          }
+        }
+      }
+    },
+    "Straight": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechtdoor"
+          }
+        }
+      }
+    },
+    "Switch %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wissel %lld"
+          }
+        }
+      }
+    },
+    "Test diverging": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test afbuigen"
+          }
+        }
+      }
+    },
+    "Test straight": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test rechtdoor"
+          }
+        }
+      }
+    },
+    "The A Series has outputs A and B.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De A Series heeft de uitgangen A en B."
+          }
+        }
+      }
+    },
+    "The box doesn't confirm messages. If a motor is still running, switch the box off.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De kast bevestigt geen berichten. Draait er nog een motor, zet de kast dan uit."
+          }
+        }
+      }
+    },
+    "The box doesn't respond. %@ was not switched.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De kast reageert niet. %@ is niet omgezet."
+          }
+        }
+      }
+    },
+    "The connection to the box was lost": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbinding met de kast is weggevallen"
+          }
+        }
+      }
+    },
+    "Turn on a switch in the settings.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zet bij de instellingen een wissel aan."
+          }
+        }
+      }
+    },
+    "View without a box": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bekijk zonder kast"
+          }
+        }
+      }
+    }
+  }
+}

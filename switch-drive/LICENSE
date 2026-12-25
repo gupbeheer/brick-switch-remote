@@ -1,7 +1,7 @@
 Copyright (c) 2026 Gup Beheer B.V.
 
-The 3D designs in this folder (wissel-aandrijving/: the Partdown source in
-bron/, the print files in printbestanden/ and the STEP files in step/) are
+The 3D designs in this folder (switch-drive/: the Partdown source in
+source/, the print files in print-files/ and the STEP files in step/) are
 licensed under the Creative Commons Attribution 4.0 International License
 (CC BY 4.0).
 
@@ -11,5 +11,5 @@ changes were made.
 
 Full license text: https://creativecommons.org/licenses/by/4.0/legalcode
 
-The scripts in gereedschap/ are covered by the MIT License in the repository
+The scripts in tools/ are covered by the MIT License in the repository
 root.

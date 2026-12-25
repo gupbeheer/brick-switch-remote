@@ -6,20 +6,39 @@ A small 3D-printed drive clips onto the baseplate next to a plastic LEGO® train
 switch. A motor inside turns a gear that moves a slider, and the slider pushes
 the switch's own rod over. The switch itself is not modified: only its lever is
 taken off. The iOS app **Seinhuis** (Dutch for *signal box*) sends a short
-motor pulse over Bluetooth, and the motor stops by itself.
-
-> The project documentation inside the folders is in Dutch.
+motor pulse over Bluetooth, and the motor stops by itself. The app is in
+English and Dutch and follows the language of the device.
 
 ## How it works
 
-1. You tap **Rechtdoor** (straight) or **Afbuigen** (diverge) in the app.
+1. You tap **Straight** or **Diverging** in the app.
 2. The app tells a Bluetooth motor box to run one output for a short time
    (default 100 ms at 60% power), then sends stop.
 3. The motor turns about 83 degrees, the slider moves about 6 mm, and the
    switch snaps over.
 
 The motor does not report its position. Only pulse length and power can be set,
-per output. Up to four switches can be driven from one box (outputs A to D).
+per output.
+
+## Motor boxes
+
+The app supports two kinds of box that work with the *Power Box* app. Choose
+yours under **Settings > Box**.
+
+| Box | In the Power Box app | How the app talks to it | Outputs |
+|---|---|---|---|
+| **A Series** (default) | "A Serial" | Bluetooth advertising, no connection | A and B |
+| **Powerbox** | a box named `powerbox` | Bluetooth connection | A to D |
+
+With an A Series box, switch the box on, close the Power Box app, and tap
+**Start** in Seinhuis. The app pairs for a few seconds and then shows
+**Ready**. Advertising only works while Seinhuis is on screen: when it goes to
+the background it stops the motors and you tap **Start** again later.
+
+The A Series protocol was worked out by recording the Power Box app's
+advertisements with the Mac scanner in [`Seinhuis/tools/scanner/`](Seinhuis/tools/scanner/).
+The packets Seinhuis sends match those recordings, but they have not yet been
+tried on a real box.
 
 ## What you need
 
@@ -30,15 +49,15 @@ per output. Up to four switches can be driven from one box (outputs A to D).
 | LEGO axle, 2 studs long | 32062 |
 | LEGO plate 2x4 | 3020, under the open end of the drive |
 | Mould King M motor | Size of a LEGO Power Functions M motor |
-| Bluetooth motor box | A "powerbox"-type box that works with the *Power Box* app. Boxes that only work through Bluetooth advertising (such as Mould King's own) are **not** supported. |
-| iPhone or iPad | iOS 16 or newer |
+| Bluetooth motor box | An "A Serial" or "powerbox" box that works with the *Power Box* app, see [Motor boxes](#motor-boxes) |
+| iPhone or iPad | iOS 17 or newer |
 | 3D printer | PETG, 0.2 mm layers, no supports |
 
 ## Printing the drive
 
-Print files are in [`wissel-aandrijving/printbestanden/`](wissel-aandrijving/printbestanden/),
-in `links/` (left switch) and `rechts/` (right switch). Each part comes as 3MF
-(with walls, infill and orientation set) and as STL. `wissel-aandrijving-*.3mf`
+Print files are in [`switch-drive/print-files/`](switch-drive/print-files/),
+in `left/` (left switch) and `right/` (right switch). Each part comes as 3MF
+(with walls, infill and orientation set) and as STL. `switch-drive-*.3mf`
 holds all parts together.
 
 | Part | Walls | Infill | PETG | Size on the bed (mm) |
@@ -48,7 +67,7 @@ holds all parts together.
 | `slider` | 4 | 60% | about 3 g | 33.8 x 20.8 x 14.4 |
 
 Print the base first and check that it fits on your track. STEP files for
-editing in other CAD programs are in [`wissel-aandrijving/step/`](wissel-aandrijving/step/).
+editing in other CAD programs are in [`switch-drive/step/`](switch-drive/step/).
 
 ## Installing the app
 
@@ -59,14 +78,17 @@ You need a Mac with Xcode 16 or newer.
    identifier if Xcode asks for a unique one.
 3. Connect your iPhone or iPad and press Run.
 
-The iOS Simulator has no Bluetooth. Use **Bekijk zonder kast** (view without
-box) there to try the app in demo mode.
+The iOS Simulator has no Bluetooth. Use **View without a box** there to try
+the app in demo mode.
 
 ### First settings
 
-Open the settings (sliders icon, top right). For each output in use, set a
-name, the pulse length (*draaitijd*, in steps of 10 ms) and the power
-(*kracht*). Use **Test rechtdoor** and **Test afbuigen** to try it.
+Open the settings (sliders icon, top right) and choose your box. For each
+output in use, set a name, the pulse length (*Run time*, in steps of 10 ms) and
+the power. Use **Test straight** and **Test diverging** to try it.
+
+An A Series box has eight speed steps per direction, so the power is rounded to
+a step; the settings show it, for example "60% (step 4)".
 
 Start with 100 ms and 60%. If the switch does not snap over, raise the power in
 steps of 10% first, then the time in steps of 20 ms. Keep pulses short: for the
@@ -76,8 +98,8 @@ rest of the pulse the motor stalls against the end stop and gets warm.
 
 Work in progress.
 
-- The app builds and works in demo mode in the simulator, but has **not yet
-  been tested with a real motor box**.
+- The app builds, its tests pass and it works in demo mode in the simulator,
+  but it has **not yet been tested with a real motor box**.
 - The left-hand drive has been printed and throws the switch. Whether the
   current lid (rigid, with two hooks) holds over time is not yet known.
 - The right-hand version is a mirror image and has never been printed.
@@ -88,25 +110,27 @@ Work in progress.
 | Folder | Contents |
 |---|---|
 | [`Seinhuis/`](Seinhuis/) | SwiftUI app for iPhone and iPad |
-| [`wissel-aandrijving/`](wissel-aandrijving/) | The switch drive: design source, print files, STEP files and export scripts |
+| [`switch-drive/`](switch-drive/) | The switch drive: design source, print files, STEP files and export scripts |
+| [`docs/`](docs/) | Design notes, including the A Series protocol |
 
 The drive was designed with Claude's 3D Builds. Its source in
-`wissel-aandrijving/bron/` is plain text in the Partdown CAD language. The
+`switch-drive/source/` is plain text in the Partdown CAD language. The
 program that turns it into print files is not included in this repository, so
-`wissel-aandrijving/gereedschap/` only works where that program is installed.
+`switch-drive/tools/` only works where that program is installed.
 The print and STEP files can be used without it.
 
 ## Licenses
 
 - Code (the app and the scripts): [MIT](LICENSE)
-- 3D designs in `wissel-aandrijving/`: [CC BY 4.0](wissel-aandrijving/LICENSE)
+- 3D designs in `switch-drive/`: [CC BY 4.0](switch-drive/LICENSE)
 
 ## Credits
 
-- The motor box's Bluetooth protocol is described in
+- The Powerbox Bluetooth protocol is described in
   [julienrat/Powerbox_Block](https://github.com/julienrat/Powerbox_Block)
   (`docs/protocole.md`). The app is an independent implementation; no code was
-  copied.
+  copied. The A Series protocol was worked out for this project from recorded
+  advertisements.
 
 ## Trademarks
 

@@ -1,16 +1,20 @@
-# LEGO-wissel op afstand
+# Remote LEGO track switches
 
-LEGO-wissels omzetten met een motor, bediend vanaf een iPhone of iPad. Openbaar op GitHub als `gupbeheer/brick-switch-remote`.
+Throw LEGO track switches with a motor, controlled from an iPhone or iPad. Public on GitHub as `gupbeheer/brick-switch-remote`.
 
-## Licentie en merknamen
-- Code (app en scripts): MIT, zie `LICENSE`. 3D-ontwerpen in `wissel-aandrijving/`: CC BY 4.0, zie `wissel-aandrijving/LICENSE`.
-- Gebruik "LEGO" niet in namen van de repo, de app of bestanden. In tekst mag het beschrijvend, met de merkvermelding uit `README.md`.
+## License and trademarks
+- Code (app and scripts): MIT, see `LICENSE`. 3D designs in `switch-drive/`: CC BY 4.0, see `switch-drive/LICENSE`.
+- Don't use "LEGO" in names of the repo, the app or files. In text it may be used descriptively, with the trademark notice from `README.md`.
 
-## Mappen
-- `Seinhuis/`: de app die de motorkast via Bluetooth aanstuurt. Zie `Seinhuis/CLAUDE.md`.
-- `wissel-aandrijving/`: het 3D-geprinte kastje met motor dat de wissel omzet. Zie `wissel-aandrijving/CLAUDE.md`.
+## Language
+- Everything in the repository is in English: code, comments, docs, file and folder names.
+- Only the app's user interface is localized: English (source) and Dutch, in `Seinhuis/Seinhuis/Localizable.xcstrings`. The app name stays "Seinhuis".
 
-## Samenhang
-- De app stuurt een korte puls. De motor schuift daarmee de stang van de wissel naar één kant en loopt dan tegen een aanslag.
-- De motor meldt zijn stand niet terug. Alleen pulsduur en kracht zijn in te stellen.
-- Verandert de slag of de tandwielverhouding van de aandrijving, dan moet ook de puls in de app opnieuw worden afgesteld.
+## Folders
+- `Seinhuis/`: the app that drives the motor box over Bluetooth. See `Seinhuis/CLAUDE.md`.
+- `switch-drive/`: the 3D-printed housing with motor that throws the switch. See `switch-drive/CLAUDE.md`.
+
+## How they fit together
+- The app sends a short pulse. The motor pushes the switch's rod to one side with it and then runs into an end stop.
+- The motor does not report its position. Only pulse length and power can be set.
+- If the stroke or gear ratio of the drive changes, the pulse in the app has to be tuned again.

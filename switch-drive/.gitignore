@@ -1,0 +1,8 @@
+# Local copy of Anthropic's 3D Builds program: never commit, see CLAUDE.md
+.3d-builds/
+# Computed output
+source/*.mesh.txt
+source/*.stress.txt
+# Sliced files from Bambu Studio
+*.gcode
+*.gcode.3mf
