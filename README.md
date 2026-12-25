@@ -42,6 +42,12 @@ per output.
 1. Print and assemble the drive: [`switch-drive/`](switch-drive/README.md).
 2. Install the app and set the pulse: [`Seinhuis/`](Seinhuis/README.md).
 
+## Seinhuis TMS
+
+In development: a server for a Raspberry Pi (or a Mac) with a web page that
+drives Powered Up trains and throws the switches from any browser on the home
+network. Setup: [`controller/CLAUDE.md`](controller/CLAUDE.md).
+
 ## Status
 
 Work in progress.
@@ -59,6 +65,7 @@ Work in progress.
 | Folder | Contents |
 |---|---|
 | [`Seinhuis/`](Seinhuis/) | SwiftUI app for iPhone and iPad |
+| [`controller/`](controller/) | Seinhuis TMS: Node server and web page |
 | [`switch-drive/`](switch-drive/) | The switch drive: design source, print files, STEP files and export scripts |
 | [`docs/`](docs/) | Design notes, including the A Series protocol |
 
