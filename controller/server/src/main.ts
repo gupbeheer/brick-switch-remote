@@ -1,4 +1,5 @@
 import { mkdir } from 'node:fs/promises';
+import { hostname, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -8,15 +9,16 @@ import { createAdvertiser } from './hardware/createAdvertiser.ts';
 import { PoweredUpHubs } from './hardware/hubs.ts';
 import { PacketQueue } from './hardware/packetQueue.ts';
 import { startServer } from './server.ts';
+import { dataDir, serverUrls } from './startup.ts';
 
 /** How long the stop packet stays on the air before the process ends. */
 const STOP_ON_AIR_MS = 500;
 /** A hub that does not answer must not keep the server from ending. */
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
-const dataDir = process.env.DATA_DIR ?? 'server/data';
-const configPath = join(dataDir, 'config.json');
-await mkdir(dataDir, { recursive: true });
+const dir = dataDir(process.env);
+const configPath = join(dir, 'config.json');
+await mkdir(dir, { recursive: true });
 
 const controller = new Controller({
   config: await loadConfig(configPath),
@@ -44,4 +46,5 @@ async function shutdown(): Promise<void> {
 process.on('SIGINT', () => void shutdown());
 process.on('SIGTERM', () => void shutdown());
 
-console.log(`Seinhuis TMS on http://localhost:${server.port}`);
+console.log('Seinhuis TMS on:');
+for (const url of serverUrls(server.port, hostname(), networkInterfaces())) console.log(`  ${url}`);
