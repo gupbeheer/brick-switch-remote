@@ -1,0 +1,27 @@
+README.md
+  s_0587981fd1a1ab::t_69284f1d0087a2 35-51
+Seinhuis/CLAUDE.md
+  s_0587981fd1a1ab::t_49289c7cd4cdab 14
+Seinhuis/Seinhuis/MotorBox.swift
+  s_0587981fd1a1ab::t_7dd8d43e07f29b 49-54
+Seinhuis/Seinhuis/SeinhuisApp.swift
+  s_0587981fd1a1ab::t_f3e9c3e8ab5b88 17-19
+Seinhuis/SeinhuisTests/MotorBoxASeriesTests.swift
+  s_0587981fd1a1ab::t_b148d69dce6ad9 214-241
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e72856386a54c44b6ce324ef4bea001fa273b6ce",
+  "prompts": {},
+  "sessions": {
+    "s_0587981fd1a1ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf4e68ec-626f-432c-b336-b9db9056ffb6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
