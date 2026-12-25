@@ -1,7 +1,7 @@
 # Seinhuis TMS, part 2: track editor
 
 Date: 2026-12-25
-Status: draft
+Status: approved (2026-12-25)
 Builds on: `docs/specs/2026-12-25-seinhuis-tms-design.md` (part 1 and "Later parts").
 Branch: `tms-part2`, started from `tms-part1`.
 
