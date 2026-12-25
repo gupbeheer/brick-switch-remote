@@ -1,0 +1,21 @@
+controller/server/src/server.test.ts
+  s_904cad706d0095::t_d0205e5b8aaa29 3,54-55,57,212-260,265
+controller/server/src/server.ts
+  s_904cad706d0095::t_56d8f316252848 4,6,71-95,195,197-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "58331f88ecbbd6ad5cfdcff0bff4b89f5c3f66b1",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
