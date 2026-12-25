@@ -324,7 +324,7 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Does NOT cover:** driving trains or switches on its own; that is part 3.
 
-- [ ] **Step 1: Failing tests** with `FakeHubs`, `FakeAdvertiser` and fake timers:
+- [x] **Step 1: Failing tests** with `FakeHubs`, `FakeAdvertiser` and fake timers:
   - `setSpeed("t1", 150)` sets 100 on the train's hub and port.
   - `setSpeed("t1", NaN)` adds an error and sets no power.
   - `setSpeed` for a train whose hub is not connected adds the error "hub not connected".
@@ -335,10 +335,10 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
   - `checkPin` compares with `crypto.timingSafeEqual`, and is true when no PIN is set.
   - `state().config` never contains the PIN.
   - `errors` keeps the last 20 entries.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/controller.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement.** Use one `ASeriesBox` per box config, all sharing the one queue. Every change calls the `onChange` callbacks with a fresh `state()`. Config edits go through `parseConfig` before `save`.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add TMS controller"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/controller.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement.** Use one `ASeriesBox` per box config, all sharing the one queue. Every change calls the `onChange` callbacks with a fresh `state()`. Config edits go through `parseConfig` before `save`.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add TMS controller"`
 
 ### Task 11: Protocol, server and wiring
 
