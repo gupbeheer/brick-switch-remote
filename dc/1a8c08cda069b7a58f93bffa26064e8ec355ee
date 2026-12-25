@@ -1,0 +1,25 @@
+CLAUDE.md
+  s_0587981fd1a1ab::t_0742c8c2afa4fb 3-7
+Seinhuis/CLAUDE.md
+  s_0587981fd1a1ab::t_4006c0f5f33013 3
+wissel-aandrijving/CLAUDE.md
+  s_0587981fd1a1ab::t_cb2d2e3c28e78b 3
+README.md
+  s_0587981fd1a1ab::t_00635dd8399b28 3,5-9,11-26,28-73,77-97,106-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dc1a8c08cda069b7a58f93bffa26064e8ec355ee",
+  "prompts": {},
+  "sessions": {
+    "s_0587981fd1a1ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf4e68ec-626f-432c-b336-b9db9056ffb6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
