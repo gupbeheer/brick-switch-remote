@@ -2,3 +2,9 @@
 xcuserdata/
 DerivedData/
 build/
+node_modules/
+
+# AI assistant artifacts
+context-snapshot.json
+.claude/worktrees/
+.superpowers/
