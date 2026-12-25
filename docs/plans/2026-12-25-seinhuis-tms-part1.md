@@ -295,17 +295,17 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Does NOT cover:** migrating older config versions (there are none).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - A missing file gives `emptyConfig()`.
   - A corrupt JSON file gives `emptyConfig()` and the file is renamed to `config.json.bak`.
   - `parseConfig` rejects a switch with `output: "C"`, `power: 150`, `ms: 0`, or an unknown `boxId`, naming the field.
   - Names are trimmed and limited to 40 characters.
   - `saveConfig` then `loadConfig` round-trips. The save writes a temporary file, then renames it.
   - `newSwitch("s1","b1","A")` has power 60 and ms 50.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/config.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement** with hand-written checks (no schema library). Limits: power 1..100, ms 10..2000, pin null or 4–8 digits.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add TMS config with validation"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/config.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement** with hand-written checks (no schema library). Limits: power 1..100, ms 10..2000, pin null or 4–8 digits.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add TMS config with validation"`
 
 ### Task 10: Controller
 
