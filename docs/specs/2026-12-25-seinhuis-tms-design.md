@@ -143,9 +143,16 @@ server (Node, TypeScript)  ── on a Raspberry Pi 4/5, or the Mac
 
 ## Later parts, in short
 
-- **Part 2, track editor**: grid cells with symbols (straight, curve, switch, buffer) and
-  rotation; cells grouped into named blocks; one stop point per block per direction *new*;
-  each switch cell linked to a switch from part 1. Clicking a switch throws it.
+- **Part 2, track editor**: grid cells with symbols (straight, curve, switch, manual
+  switch *new*, crossing *new*, buffer) and rotation; cells grouped into named blocks; one
+  stop point per block per direction *new*; each switch cell linked to a switch from
+  part 1. Clicking a switch throws it. The editor is schematic, so any track type works,
+  flexible track included: draw the path it follows.
+  - Crossing: two tracks cross without a switch; a train goes straight over. It belongs
+    to one block, so only one train can be on it at a time.
+  - Manual switch: a switch without a motor, thrown by hand. Its position is whatever the
+    user last set in the UI (clicking it there records it, nothing is sent); unknown
+    until set.
   Each block has a speed class: Fast, Normal (default), Slow or Crawl *new*.
 - **Part 3, plan runner**: routes found on the layout graph; before departure all
   blocks of the route are reserved and the switches are set; each train has its own
@@ -154,7 +161,10 @@ server (Node, TypeScript)  ── on a Raspberry Pi 4/5, or the Mac
   times; a block is released after its time plus a safety margin. Calibration: the user
   presses "passing" at each block boundary while a train drives at the block speeds, so
   the times fit those speeds; changing a train's class speeds asks for recalibration *new*.
-  Section speeds only apply in plans: with the manual slider the user sets the speed. Plans: start, pause, stop.
+  Section speeds only apply in plans: with the manual slider the user sets the speed.
+  A route over a manual switch uses its recorded position. If it is unknown or wrong, the
+  train waits before departure and the UI asks the user to throw it by hand and confirm
+  *new*. Plans: start, pause, stop.
 - **Part 4, sensors**: ESP32 with hall sensors (magnet under each train) or IR light
   gates at block ends, reporting over Wi-Fi to the server as position events; which train
   passed follows from the reservation.
