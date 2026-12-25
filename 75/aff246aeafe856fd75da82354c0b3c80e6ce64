@@ -1,0 +1,33 @@
+README.md
+  s_0587981fd1a1ab::t_66ded82deffdf0 16,40-41,93,101-102
+Seinhuis/CLAUDE.md
+  s_0587981fd1a1ab::t_a6fd29e44b959d 12-15
+Seinhuis/Seinhuis/TrackSwitch.swift
+  s_0587981fd1a1ab::t_ce71941393c769 24,52
+Seinhuis/SeinhuisTests/MotorBoxTests.swift
+  s_0587981fd1a1ab::t_0ec9ad6dc9c742 32
+Seinhuis/SeinhuisTests/TrackSwitchTests.swift
+  s_0587981fd1a1ab::t_53027f863b98e8 13,15,57
+Seinhuis/session-log.md
+  s_0587981fd1a1ab::t_52df311fb66028 30
+switch-drive/CLAUDE.md
+  s_0587981fd1a1ab::t_b9100b496ca710 99,101
+Seinhuis/Seinhuis/InfoPlist.xcstrings
+  s_0587981fd1a1ab::t_97b81e0566de21 2-34,37-40,45-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "75aff246aeafe856fd75da82354c0b3c80e6ce64",
+  "prompts": {},
+  "sessions": {
+    "s_0587981fd1a1ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf4e68ec-626f-432c-b336-b9db9056ffb6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
