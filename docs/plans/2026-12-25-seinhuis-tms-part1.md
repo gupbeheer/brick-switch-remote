@@ -359,7 +359,7 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Does NOT cover:** TLS or access from outside the home network (non-goal in the spec).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `parseClientMessage` rejects non-JSON, an unknown `type`, a missing field and a message over 16 KB, each with a reason. It accepts every message type above.
   - `server.test.ts`, with a real `startServer` on port 0 and a controller built from fakes:
     - With no PIN set, a client receives `state` first.
@@ -368,17 +368,17 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
     - A bad message gives `error` and the connection stays open.
     - `stopAll` from one client leads to the new `state` on two clients.
     - `GET /` serves `index.html` from `webDir`, and `GET /../config.json` gives 404.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/protocol.test.ts server/src/server.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/protocol.test.ts server/src/server.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement.**
   - `server.ts`: Node `http` serves static files from `webDir`. Resolve each path and refuse anything outside `webDir`; serve `index.html` for unknown paths without a dot. The `ws` server sits on `/ws` with `maxPayload` 16 KB, and every state change goes to every authorised client.
   - `main.ts`:
     1. Read `PORT` (default 8080) and `DATA_DIR` (default `server/data`).
     2. Run `loadConfig`, then `createAdvertiser`, `PacketQueue`, `PoweredUpHubs`, `Controller` and `startServer`.
     3. On SIGINT/SIGTERM, `await controller.stopAll("shutdown")`, then exit.
     4. Print the URL.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Run the whole suite** (this wires every unit): `cd controller && npm test` — Expected: all pass.
-- [ ] **Step 6: Commit** `git commit -m "Add TMS WebSocket server and wiring"`
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Run the whole suite** (this wires every unit): `cd controller && npm test` — Expected: all pass.
+- [x] **Step 6: Commit** `git commit -m "Add TMS WebSocket server and wiring"`
 
 ### Task 12: Web UI
 
