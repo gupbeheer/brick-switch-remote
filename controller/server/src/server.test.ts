@@ -1,0 +1,256 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { get } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import type { Config } from './config.ts';
+import { emptyConfig, newSwitch } from './config.ts';
+import { Controller } from './controller.ts';
+import { FakeAdvertiser } from './hardware/advertiser.ts';
+import { FakeHubs } from './hardware/hubs.ts';
+import { PacketQueue } from './hardware/packetQueue.ts';
+import type { ServerMessage } from './protocol.ts';
+import { startServer } from './server.ts';
+
+let root: string;
+let hubs: FakeHubs;
+let controller: Controller;
+let server: Awaited<ReturnType<typeof startServer>>;
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'tms-server-'));
+  await mkdir(join(root, 'web', 'assets'), { recursive: true });
+  await writeFile(join(root, 'web', 'index.html'), '<title>TMS</title>');
+  await writeFile(join(root, 'web', 'assets', 'app.js'), 'run();');
+  await writeFile(join(root, 'config.json'), '{"pin":"1234"}');
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await server.close();
+  await rm(root, { recursive: true, force: true });
+});
+
+async function start(pin: string | null = null): Promise<void> {
+  const config: Config = {
+    ...emptyConfig(),
+    boxes: [{ id: 'b1', name: 'Box', kind: 'aseries' }],
+    switches: [newSwitch('s1', 'b1', 'A')],
+    trains: [{ id: 't1', name: 'Red', hubId: 'h1', port: 'A' }],
+    pin,
+  };
+  hubs = new FakeHubs();
+  hubs.add({ id: 'h1', name: 'Hub', connected: true, battery: 90 });
+  controller = new Controller({
+    hubs,
+    queue: new PacketQueue(new FakeAdvertiser()),
+    config,
+    save: async () => {},
+  });
+  server = await startServer({ controller, port: 0, webDir: join(root, 'web') });
+}
+
+async function connect() {
+  const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
+  const inbox: ServerMessage[] = [];
+  let wake: (() => void) | undefined;
+  socket.on('message', (data) => {
+    inbox.push(JSON.parse(String(data)));
+    wake?.();
+  });
+  const closed = new Promise<number>((resolve) => socket.on('close', resolve));
+  await new Promise((resolve, reject) => socket.on('open', resolve).on('error', reject));
+  return {
+    socket,
+    closed,
+    send: (message: object | string) =>
+      socket.send(typeof message === 'string' ? message : JSON.stringify(message)),
+    async next(): Promise<ServerMessage> {
+      while (inbox.length === 0) await new Promise<void>((resolve) => (wake = resolve));
+      return inbox.shift()!;
+    },
+    /** The next state that matches; other messages are skipped. */
+    async state(match: (s: Extract<ServerMessage, { type: 'state' }>['state']) => boolean = () => true) {
+      for (;;) {
+        const message = await this.next();
+        if (message.type === 'state' && match(message.state)) return message.state;
+      }
+    },
+  };
+}
+
+const error = (message: string) => ({ type: 'error', message });
+
+describe('without a PIN', () => {
+  it('sends the state first', async () => {
+    await start();
+    const client = await connect();
+    expect(await client.next()).toEqual({ type: 'state', state: controller.state() });
+  });
+
+  it('answers a bad message with an error and keeps the connection', async () => {
+    await start();
+    const client = await connect();
+    await client.next();
+    client.send('nope{');
+    expect(await client.next()).toEqual(error('not JSON'));
+    client.send({ type: 'setSpeed', trainId: 't1', percent: 30 });
+    expect((await client.state()).speeds).toEqual({ t1: 30 });
+  });
+
+  it('answers a rejected edit with an error', async () => {
+    await start();
+    const client = await connect();
+    await client.next();
+    client.send({ type: 'deleteBox', id: 'b1' });
+    expect(await client.next()).toEqual(error('box still has switches'));
+    client.send({ type: 'saveTrain', train: { id: 't2' } });
+    expect(await client.next()).toEqual(error('invalid config: trains[1].name'));
+  });
+
+  it('closes a client that sends more than 16 KB and keeps serving', async () => {
+    await start();
+    const client = await connect();
+    client.send('x'.repeat(16 * 1024 + 1));
+    expect(await client.closed).toBe(1009);
+    expect((await (await connect()).next()).type).toBe('state');
+  });
+
+  it('sends a new state to every client', async () => {
+    await start();
+    const first = await connect();
+    const second = await connect();
+    await first.next();
+    await second.next();
+    first.send({ type: 'stopAll' });
+    for (const client of [first, second]) {
+      expect((await client.state()).speeds).toEqual({ t1: 0 });
+    }
+  });
+
+  it('leaves trains running when their client disconnects', async () => {
+    await start();
+    const client = await connect();
+    client.send({ type: 'setSpeed', trainId: 't1', percent: 50 });
+    await client.state((s) => s.speeds.t1 === 50);
+    client.socket.close();
+    await client.closed;
+    const other = await connect();
+    expect((await other.state()).speeds).toEqual({ t1: 50 });
+    expect(hubs.power.get('h1/A')).toBe(50);
+  });
+});
+
+describe('with a PIN', () => {
+  it('asks for the PIN and refuses every other command', async () => {
+    await start('1234');
+    const client = await connect();
+    expect(await client.next()).toEqual({ type: 'authRequired' });
+    for (const message of [{ type: 'setSpeed', trainId: 't1', percent: 30 }, { type: 'stopAll' }]) {
+      client.send(message);
+      expect(await client.next()).toEqual(error('PIN required'));
+    }
+    expect(hubs.power.size).toBe(0);
+  });
+
+  it('sends no state changes before the PIN', async () => {
+    await start('1234');
+    const client = await connect();
+    await client.next();
+    await controller.stopAll('test');
+    client.send({ type: 'stopAll' });
+    expect(await client.next()).toEqual(error('PIN required'));
+  });
+
+  it('answers a wrong PIN late with an error, and the right one with the state', async () => {
+    await start('1234');
+    const client = await connect();
+    await client.next();
+    const before = performance.now();
+    client.send({ type: 'auth', pin: '0000' });
+    expect(await client.next()).toEqual(error('wrong PIN'));
+    expect(performance.now() - before).toBeGreaterThan(900);
+    client.send({ type: 'auth', pin: '1234' });
+    expect((await client.next()).type).toBe('state');
+    client.send({ type: 'stopAll' });
+    expect((await client.state()).speeds).toEqual({ t1: 0 });
+  });
+
+  it('closes a client after 5 wrong PINs and ignores what follows', async () => {
+    await start('1234');
+    const client = await connect();
+    await client.next();
+    for (let i = 0; i < 5; i++) client.send({ type: 'auth', pin: '0000' });
+    client.send({ type: 'auth', pin: '1234' });
+    for (let i = 0; i < 5; i++) expect(await client.next()).toEqual(error('wrong PIN'));
+    expect(await client.closed).toBe(1008);
+  });
+
+  it('refuses every PIN for a minute after 10 wrong ones from all clients', async () => {
+    await start('1234');
+    const guessers = [await connect(), await connect()];
+    for (const guesser of guessers) {
+      await guesser.next();
+      for (let i = 0; i < 5; i++) guesser.send({ type: 'auth', pin: '0000' });
+    }
+    await Promise.all(guessers.map((guesser) => guesser.closed));
+    const client = await connect();
+    await client.next();
+    client.send({ type: 'auth', pin: '1234' });
+    expect(await client.next()).toEqual(error('too many wrong PINs, try again later'));
+
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    client.send({ type: 'auth', pin: '1234' });
+    expect((await client.next()).type).toBe('state');
+  });
+});
+
+describe('static files', () => {
+  // http.get sends the path as it is; fetch would resolve the dots first.
+  function request(path: string, method = 'GET') {
+    return new Promise<{ status: number; type: string; body: string }>((resolve, reject) => {
+      get({ port: server.port, path, method }, (response) => {
+        let body = '';
+        response.on('data', (chunk) => (body += chunk));
+        response.on('end', () =>
+          resolve({ status: response.statusCode!, type: String(response.headers['content-type']), body }),
+        );
+      }).on('error', reject);
+    });
+  }
+
+  it('serves index.html, also for unknown paths without a dot', async () => {
+    await start();
+    for (const path of ['/', '/settings', '/assets', '/?x=1']) {
+      expect(await request(path)).toEqual({
+        status: 200,
+        type: 'text/html; charset=utf-8',
+        body: '<title>TMS</title>',
+      });
+    }
+  });
+
+  it('serves a file with its type', async () => {
+    await start();
+    expect(await request('/assets/app.js')).toEqual({
+      status: 200,
+      type: 'text/javascript; charset=utf-8',
+      body: 'run();',
+    });
+  });
+
+  it.each(['/../config.json', '/%2e%2e/config.json', '/..%2fconfig.json', '/../config', '/%', '/%00', '/no.js'])(
+    'gives 404 for %s',
+    async (path) => {
+      await start();
+      expect((await request(path)).status).toBe(404);
+    },
+  );
+
+  it('refuses other methods', async () => {
+    await start();
+    expect((await request('/', 'DELETE')).status).toBe(405);
+  });
+});

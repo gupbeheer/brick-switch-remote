@@ -1,0 +1,74 @@
+import type { BoxConfig, SwitchConfig, TrainConfig } from './config.ts';
+import type { Position, State } from './controller.ts';
+
+export type ClientMessage =
+  | { type: 'auth'; pin: string }
+  | { type: 'setSpeed'; trainId: string; percent: number }
+  | { type: 'stopAll' }
+  | { type: 'throwSwitch'; switchId: string; position: Position }
+  | { type: 'pairBox'; boxId: string }
+  | { type: 'scanHubs' }
+  | { type: 'connectHub'; hubId: string }
+  | { type: 'saveTrain'; train: TrainConfig }
+  | { type: 'deleteTrain'; id: string }
+  | { type: 'saveSwitch'; switch: SwitchConfig }
+  | { type: 'deleteSwitch'; id: string }
+  | { type: 'saveBox'; box: BoxConfig }
+  | { type: 'deleteBox'; id: string }
+  | { type: 'setPin'; pin: string | null }
+  | { type: 'dismissError'; index: number };
+
+export type ServerMessage =
+  | { type: 'state'; state: State }
+  | { type: 'authRequired' }
+  | { type: 'error'; message: string };
+
+export const MAX_MESSAGE_BYTES = 16 * 1024;
+
+type Check = (value: unknown) => boolean;
+
+const string: Check = (value) => typeof value === 'string';
+const number: Check = (value) => typeof value === 'number' && Number.isFinite(value);
+const position: Check = (value) => value === 'straight' || value === 'turn';
+const pin: Check = (value) => value === null || typeof value === 'string';
+// The id is all that is needed here; the controller checks the rest before it saves.
+const item: Check = (value) => typeof (value as { id?: unknown } | null | undefined)?.id === 'string';
+
+const fields: Record<ClientMessage['type'], Record<string, Check>> = {
+  auth: { pin: string },
+  setSpeed: { trainId: string, percent: number },
+  stopAll: {},
+  throwSwitch: { switchId: string, position },
+  pairBox: { boxId: string },
+  scanHubs: {},
+  connectHub: { hubId: string },
+  saveTrain: { train: item },
+  deleteTrain: { id: string },
+  saveSwitch: { switch: item },
+  deleteSwitch: { id: string },
+  saveBox: { box: item },
+  deleteBox: { id: string },
+  setPin: { pin },
+  dismissError: { index: number },
+};
+
+/** Throws an `Error` with the reason. The reason never quotes the message, which may hold the PIN. */
+export function parseClientMessage(raw: string): ClientMessage {
+  if (Buffer.byteLength(raw) > MAX_MESSAGE_BYTES) throw new Error('message too large');
+  let message: unknown;
+  try {
+    message = JSON.parse(raw);
+  } catch {
+    throw new Error('not JSON');
+  }
+  if (typeof message !== 'object' || message === null || Array.isArray(message)) {
+    throw new Error('not an object');
+  }
+  const values = message as Record<string, unknown>;
+  const type = values.type;
+  if (typeof type !== 'string' || !Object.hasOwn(fields, type)) throw new Error('unknown type');
+  for (const [field, check] of Object.entries(fields[type as ClientMessage['type']])) {
+    if (!check(values[field])) throw new Error(`${type}: missing or invalid ${field}`);
+  }
+  return message as ClientMessage;
+}
