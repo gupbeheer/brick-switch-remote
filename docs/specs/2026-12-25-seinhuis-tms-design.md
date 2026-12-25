@@ -146,11 +146,15 @@ server (Node, TypeScript)  ── on a Raspberry Pi 4/5, or the Mac
 - **Part 2, track editor**: grid cells with symbols (straight, curve, switch, buffer) and
   rotation; cells grouped into named blocks; one stop point per block per direction *new*;
   each switch cell linked to a switch from part 1. Clicking a switch throws it.
+  Each block has a speed class: Fast, Normal (default), Slow or Crawl *new*.
 - **Part 3, plan runner**: routes found on the layout graph; before departure all
-  blocks of the route are reserved and the switches are set; the train drives at its
-  cruise speed; a timing source emits position events from the per-train, per-block
+  blocks of the route are reserved and the switches are set; each train has its own
+  percentage per speed class *new*, and on entering a block it ramps to that block's
+  class speed over about 1 s *new*; a timing source emits position events from the per-train, per-block
   times; a block is released after its time plus a safety margin. Calibration: the user
-  presses "passing" at each block boundary while a train drives. Plans: start, pause, stop.
+  presses "passing" at each block boundary while a train drives at the block speeds, so
+  the times fit those speeds; changing a train's class speeds asks for recalibration *new*.
+  Section speeds only apply in plans: with the manual slider the user sets the speed. Plans: start, pause, stop.
 - **Part 4, sensors**: ESP32 with hall sensors (magnet under each train) or IR light
   gates at block ends, reporting over Wi-Fi to the server as position events; which train
   passed follows from the reservation.
