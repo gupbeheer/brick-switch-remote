@@ -3,6 +3,8 @@ import type { State } from '../../server/src/controller.ts';
 import type { ClientMessage, ServerMessage } from '../../server/src/protocol.ts';
 
 const RECONNECT_MS = 2000;
+/** The server sends at least a heartbeat every 5 s, so a connection silent for this long is dead. */
+const SILENCE_MS = 15_000;
 /** At most 10 speed messages per second per train. */
 const SPEED_INTERVAL_MS = 100;
 const PIN_KEY = 'seinhuis-tms-pin';
@@ -86,7 +88,7 @@ export function useServer(url = defaultUrl()) {
   useEffect(() => {
     let socket: WebSocket;
     let retry: ReturnType<typeof setTimeout>;
-    let disposed = false;
+    let silence: ReturnType<typeof setTimeout>;
     /** The PIN sent on this connection, not yet accepted. */
     let pin: string | null = null;
     /** Whether the stored PIN is being tried without the user asking. */
@@ -117,7 +119,7 @@ export function useServer(url = defaultUrl()) {
         automatic = true;
         pin = known;
         socket.send(JSON.stringify({ type: 'auth', pin: known } satisfies ClientMessage));
-      } else {
+      } else if (message.type === 'error') {
         if (message.message === 'wrong PIN') storePin(null);
         if (automatic) setStatus('authRequired');
         automatic = false;
@@ -126,27 +128,39 @@ export function useServer(url = defaultUrl()) {
       }
     }
 
+    // A dead connection can take minutes to report that it is closed, so it is not waited for.
+    function drop(): void {
+      clearTimeout(silence);
+      socket.onmessage = null;
+      socket.onclose = null;
+      socket.close();
+    }
+
+    function lost(): void {
+      drop();
+      throttle.reset();
+      setStatus('closed');
+      retry = setTimeout(connect, RECONNECT_MS);
+    }
+
     function connect(): void {
       pin = null;
       automatic = false;
       socket = new WebSocket(url);
       socket.onmessage = (event) => {
-        if (!disposed) receive(JSON.parse(String(event.data)) as ServerMessage);
+        clearTimeout(silence);
+        silence = setTimeout(lost, SILENCE_MS);
+        receive(JSON.parse(String(event.data)) as ServerMessage);
       };
-      socket.onclose = () => {
-        if (disposed) return;
-        throttle.reset();
-        setStatus('closed');
-        retry = setTimeout(connect, RECONNECT_MS);
-      };
+      socket.onclose = lost;
+      silence = setTimeout(lost, SILENCE_MS);
     }
 
     connect();
     return () => {
-      disposed = true;
       clearTimeout(retry);
       throttle.reset();
-      socket.close();
+      drop();
     };
   }, [url]);
 

@@ -36,14 +36,15 @@ export function App() {
     (message) => {
       send(message);
       setStops((count) => count + 1);
-      setStopNotSent(status !== 'open');
+      // On the PIN screen there is a connection, and the server takes a stop without the PIN.
+      setStopNotSent(status !== 'open' && status !== 'authRequired');
     },
     [send, status],
   );
 
   // Or the warning would come back at the next lost connection, without a new press.
   useEffect(() => {
-    if (status === 'open') setStopNotSent(false);
+    if (status === 'open' || status === 'authRequired') setStopNotSent(false);
   }, [status]);
 
   return (

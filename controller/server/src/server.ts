@@ -16,6 +16,10 @@ const WRONG_PINS_PER_WINDOW = 10;
 const WRONG_PIN_WINDOW_MS = 60_000;
 const WRONG_PIN_DELAY_MS = 1000;
 
+const HEARTBEAT_MS = 5000;
+/** A client that has not answered a ping for this long is gone. */
+const PONG_TIMEOUT_MS = 15_000;
+
 const TYPES: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -31,6 +35,7 @@ const TYPES: Record<string, string> = {
 interface Client {
   authorised: boolean;
   wrongPins: number;
+  pongAt: number;
 }
 
 type Command = Exclude<ClientMessage, { type: 'auth' }>;
@@ -176,7 +181,8 @@ export async function startServer(opts: {
     try {
       const message = parseClientMessage(raw);
       if (message.type === 'auth') authorise(socket, client, message.pin);
-      else if (!client.authorised) refuse(socket, 'PIN required');
+      // The emergency stop works from every browser, also without the PIN.
+      else if (!client.authorised && message.type !== 'stopAll') refuse(socket, 'PIN required');
       else await run(controller, message);
     } catch (error) {
       refuse(socket, error instanceof Error ? error.message : String(error));
@@ -200,11 +206,12 @@ export async function startServer(opts: {
     if (!mayConnect(request)) return reject('403 Forbidden');
     sockets.handleUpgrade(request, stream, head, (socket) => {
       // checkPin is true for anything when no PIN is set.
-      const client: Client = { authorised: !controller.state().config.hasPin, wrongPins: 0 };
+      const client: Client = { authorised: !controller.state().config.hasPin, wrongPins: 0, pongAt: Date.now() };
       clients.set(socket, client);
       // Without a listener, a message over the limit would crash the server.
       socket.on('error', () => {});
       socket.on('close', () => clients.delete(socket));
+      socket.on('pong', () => (client.pongAt = Date.now()));
       socket.on('message', (data) => void receive(socket, client, String(data)));
       send(socket, client.authorised ? { type: 'state', state: controller.state() } : { type: 'authRequired' });
     });
@@ -224,10 +231,21 @@ export async function startServer(opts: {
     });
   });
 
+  const heartbeat = setInterval(() => {
+    for (const [socket, client] of clients) {
+      if (Date.now() - client.pongAt >= PONG_TIMEOUT_MS) socket.terminate();
+      else if (socket.readyState === WebSocket.OPEN) {
+        socket.ping();
+        send(socket, { type: 'heartbeat' });
+      }
+    }
+  }, HEARTBEAT_MS);
+
   return {
     port: (http.address() as AddressInfo).port,
     close: () => {
       closed = true;
+      clearInterval(heartbeat);
       for (const socket of clients.keys()) socket.terminate();
       return new Promise((done) => {
         http.close(() => done());

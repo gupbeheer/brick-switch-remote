@@ -88,6 +88,42 @@ describe('useServer', () => {
     expect(MockSocket.all).toHaveLength(1);
   });
 
+  it('gives up a connection after 15 s without a message and reconnects', () => {
+    const { result } = open();
+    const dead = socket();
+    // A dead connection does not report that it has closed.
+    dead.close = vi.fn();
+    wait(14_999);
+    expect(result.current.status).toBe('open');
+    wait(1);
+    expect(result.current.status).toBe('closed');
+    expect(dead.close).toHaveBeenCalledOnce();
+    wait(2000);
+    expect(MockSocket.all).toHaveLength(2);
+    // What still comes in on the old one is ignored.
+    act(() => dead.receive({ type: 'state', state }));
+    expect(result.current.status).toBe('closed');
+  });
+
+  it('keeps a connection with a heartbeat, which is not an error', () => {
+    const { result } = open();
+    for (let i = 0; i < 5; i++) {
+      wait(5000);
+      act(() => socket().receive({ type: 'heartbeat' }));
+    }
+    expect(result.current.status).toBe('open');
+    expect(result.current.error).toBeNull();
+    expect(MockSocket.all).toHaveLength(1);
+  });
+
+  it('gives up a connection that never answers', () => {
+    const { result } = renderHook(() => useServer());
+    wait(15_000);
+    expect(result.current.status).toBe('closed');
+    wait(2000);
+    expect(MockSocket.all).toHaveLength(2);
+  });
+
   it('reports an error from the server', () => {
     const { result } = open();
     act(() => socket().receive({ type: 'error', message: 'box still has switches' }));

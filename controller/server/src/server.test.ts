@@ -27,6 +27,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   await server.close();
   await rm(root, { recursive: true, force: true });
@@ -53,8 +54,8 @@ async function start(pin: string | null = null): Promise<void> {
 
 // ::1 and not 127.0.0.1: port 0 can be one that another program holds on 127.0.0.1, which
 // then gets the IPv4 connections.
-async function connect() {
-  const socket = new WebSocket(`ws://[::1]:${server.port}/ws`);
+async function connect(options: { autoPong?: boolean } = {}) {
+  const socket = new WebSocket(`ws://[::1]:${server.port}/ws`, options);
   const inbox: ServerMessage[] = [];
   let wake: (() => void) | undefined;
   socket.on('message', (data) => {
@@ -145,15 +146,32 @@ describe('without a PIN', () => {
 });
 
 describe('with a PIN', () => {
-  it('asks for the PIN and refuses every other command', async () => {
+  it('asks for the PIN and refuses every command but the emergency stop', async () => {
     await start('1234');
     const client = await connect();
     expect(await client.next()).toEqual({ type: 'authRequired' });
-    for (const message of [{ type: 'setSpeed', trainId: 't1', percent: 30 }, { type: 'stopAll' }]) {
+    for (const message of [
+      { type: 'setSpeed', trainId: 't1', percent: 30 },
+      { type: 'throwSwitch', switchId: 's1', position: 'turn' },
+      { type: 'setPin', pin: null },
+    ]) {
       client.send(message);
       expect(await client.next()).toEqual(error('PIN required'));
     }
     expect(hubs.power.size).toBe(0);
+  });
+
+  it('stops the trains for a client without the PIN, which gets no state', async () => {
+    await start('1234');
+    const client = await connect();
+    await client.next();
+    await controller.setSpeed('t1', 60);
+    client.send({ type: 'stopAll' });
+    // The reply to the next message comes after anything the stop would have sent.
+    client.send({ type: 'scanHubs' });
+    expect(await client.next()).toEqual(error('PIN required'));
+    expect(hubs.power.get('h1/A')).toBe(0);
+    expect(controller.state().speeds).toEqual({ t1: 0 });
   });
 
   it('sends no state changes before the PIN', async () => {
@@ -161,7 +179,7 @@ describe('with a PIN', () => {
     const client = await connect();
     await client.next();
     await controller.stopAll('test');
-    client.send({ type: 'stopAll' });
+    client.send({ type: 'scanHubs' });
     expect(await client.next()).toEqual(error('PIN required'));
   });
 
@@ -206,6 +224,51 @@ describe('with a PIN', () => {
     vi.spyOn(Date, 'now').mockReturnValue(later);
     client.send({ type: 'auth', pin: '1234' });
     expect((await client.next()).type).toBe('state');
+  });
+});
+
+describe('dead connections', () => {
+  // Only the server's clock: the sockets themselves need real timers.
+  const fakeClock = () => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+
+  it('sends a heartbeat every 5 s to every client, with or without the PIN', async () => {
+    fakeClock();
+    await start('1234');
+    const authorised = await connect();
+    const other = await connect();
+    await authorised.next();
+    await other.next();
+    authorised.send({ type: 'auth', pin: '1234' });
+    await authorised.state();
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(5000);
+      for (const client of [authorised, other]) expect(await client.next()).toEqual({ type: 'heartbeat' });
+    }
+  });
+
+  it('terminates a client that answers no ping for 15 s, and keeps one that does', async () => {
+    fakeClock();
+    await start();
+    const alive = await connect();
+    const dead = await connect({ autoPong: false });
+    await alive.next();
+    await dead.next();
+    let deadClosed = false;
+    void dead.closed.then(() => (deadClosed = true));
+    for (let i = 0; i < 5; i++) {
+      vi.advanceTimersByTime(5000);
+      expect(await alive.next()).toEqual({ type: 'heartbeat' });
+      // The reply shows that the server has read the pong sent before it.
+      alive.send('nope{');
+      expect(await alive.next()).toEqual(error('not JSON'));
+      if (i === 1) {
+        expect(await dead.next()).toEqual({ type: 'heartbeat' });
+        expect(await dead.next()).toEqual({ type: 'heartbeat' });
+        expect(deadClosed).toBe(false);
+      }
+    }
+    expect(await dead.closed).toBe(1006);
+    expect(alive.socket.readyState).toBe(WebSocket.OPEN);
   });
 });
 

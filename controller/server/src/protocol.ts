@@ -21,6 +21,8 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'state'; state: State }
   | { type: 'authRequired' }
+  /** Sent regularly: a client that hears nothing for a while knows the connection is dead. */
+  | { type: 'heartbeat' }
   | { type: 'error'; message: string };
 
 export const MAX_MESSAGE_BYTES = 16 * 1024;
