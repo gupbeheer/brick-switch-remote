@@ -269,7 +269,7 @@ final class MotorBox: NSObject, ObservableObject {
 
     private func lapse(_ output: Int) {
         guard pending.contains(output) else { return }
-        message = String(localized: "The box doesn't respond. \(switches[output].name) was not switched.")
+        message = String(localized: "The box doesn't respond. \(switches[output].displayName) was not switched.")
         stop(output)
     }
 

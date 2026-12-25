@@ -7,7 +7,35 @@ struct TrackSwitchTests {
         let s = TrackSwitch.defaults
         #expect(s.map(\.id) == [0, 1, 2, 3])
         #expect(s.map(\.inUse) == [true, false, false, false])
-        #expect(s.allSatisfy { !$0.name.isEmpty })
+        #expect(s.allSatisfy { !$0.displayName.isEmpty })
+    }
+
+    /// A name the user never changed is shown in the current language, so it is stored empty.
+    @Test func defaultNameIsStoredEmptyAndShownLocalized() {
+        let s = TrackSwitch.defaults[1]
+        #expect(s.name.isEmpty)
+        #expect(s.displayName == String(localized: "Switch \(2)"))
+    }
+
+    @Test func ownNameIsShown() {
+        var s = TrackSwitch.defaults[0]
+        s.name = "Harbour"
+        #expect(s.displayName == "Harbour")
+        s.name = "   "
+        #expect(s.displayName == String(localized: "Switch \(1)"))
+    }
+
+    /// Settings saved before this change hold the default name in one language.
+    @Test(arguments: ["Switch 2", "Wissel 2"])
+    func savedDefaultNameBecomesDefault(saved: String) throws {
+        let json = #"{"id":1,"name":"\#(saved)"}"#
+        let s = try JSONDecoder().decode(TrackSwitch.self, from: Data(json.utf8))
+        #expect(s.name.isEmpty)
+    }
+
+    @Test func defaultNameOfAnotherOutputIsKept() throws {
+        let s = try JSONDecoder().decode(TrackSwitch.self, from: Data(#"{"id":1,"name":"Wissel 3"}"#.utf8))
+        #expect(s.name == "Wissel 3")
     }
 
     @Test func defaultPulseIsFiftyMsAtSixtyPercent() {
@@ -58,6 +86,12 @@ struct TrackSwitchTests {
         #expect(!s.reversed)
         #expect(!s.inUse)
         #expect(s.position == nil)
+    }
+
+    @Test func withoutNameGetsTheDefault() throws {
+        let s = try JSONDecoder().decode(TrackSwitch.self, from: Data(#"{"id":3}"#.utf8))
+        #expect(s.name.isEmpty)
+        #expect(s.displayName == String(localized: "Switch \(4)"))
     }
 
     @Test func withoutIdCannotBeLoaded() {

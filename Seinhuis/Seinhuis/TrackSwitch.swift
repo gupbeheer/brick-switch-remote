@@ -16,6 +16,7 @@ enum BoxKind: String, Codable, CaseIterable {
 struct TrackSwitch: Codable, Identifiable {
     /// 0 = output A, 1 = B, 2 = C, 3 = D
     var id: Int
+    /// The user's own name; empty = the default name, shown in the current language.
     var name: String
     var inUse: Bool
     /// Speed in percent
@@ -28,15 +29,19 @@ struct TrackSwitch: Codable, Identifiable {
 
     var output: String { ["A", "B", "C", "D"][id] }
 
+    var defaultName: String { String(localized: "Switch \(id + 1)") }
+
+    var displayName: String {
+        name.trimmingCharacters(in: .whitespaces).isEmpty ? defaultName : name
+    }
+
     init(id: Int, name: String, inUse: Bool) {
         self.id = id
         self.name = name
         self.inUse = inUse
     }
 
-    static let defaults = (0..<4).map {
-        TrackSwitch(id: $0, name: String(localized: "Switch \($0 + 1)"), inUse: $0 == 0)
-    }
+    static let defaults = (0..<4).map { TrackSwitch(id: $0, name: "", inUse: $0 == 0) }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, inUse, power, duration, reversed, position
@@ -46,7 +51,9 @@ struct TrackSwitch: Codable, Identifiable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? String(localized: "Switch \(id + 1)")
+        let saved = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        // Earlier versions saved the default name itself, in English or Dutch.
+        name = ["Switch \(id + 1)", "Wissel \(id + 1)"].contains(saved) ? "" : saved
         inUse = try c.decodeIfPresent(Bool.self, forKey: .inUse) ?? false
         power = try c.decodeIfPresent(Double.self, forKey: .power) ?? 60
         duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0.05

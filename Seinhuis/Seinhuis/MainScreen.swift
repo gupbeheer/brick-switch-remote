@@ -148,7 +148,7 @@ struct SwitchPanel: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack {
-                Text(trackSwitch.name).font(large ? .title.bold() : .title3.bold())
+                Text(trackSwitch.displayName).font(large ? .title.bold() : .title3.bold())
                 Spacer()
                 Group {
                     if box.speeds[trackSwitch.id] == 0 {

@@ -162,16 +162,6 @@
         }
       }
     },
-    "Name": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Naam"
-          }
-        }
-      }
-    },
     "Nameless (%@)": {
       "localizations": {
         "nl": {

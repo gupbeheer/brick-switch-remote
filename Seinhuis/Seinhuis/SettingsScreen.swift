@@ -20,7 +20,7 @@ struct SettingsScreen: View {
                     Section("Output \(trackSwitch.output)") {
                         Toggle("In use", isOn: $trackSwitch.inUse)
                         if trackSwitch.inUse {
-                            TextField("Name", text: $trackSwitch.name)
+                            TextField(trackSwitch.defaultName, text: $trackSwitch.name)
                             VStack(alignment: .leading) {
                                 Stepper(value: $trackSwitch.duration, in: 0.02...1.5, step: 0.01) {
                                     Text("Run time: \(Int((trackSwitch.duration * 1000).rounded())) ms")

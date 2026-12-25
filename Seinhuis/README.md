@@ -1,0 +1,91 @@
+# Seinhuis
+
+iPhone and iPad app that throws train switches with a Bluetooth motor box. Each
+tap sends a short motor pulse; the motor stops by itself. *Seinhuis* is Dutch
+for *signal box*. The app is in English and Dutch and follows the language of
+the device.
+
+<p>
+  <img src="images/main-en.png" alt="Main screen with two switches" width="230">
+  <img src="images/settings-en.png" alt="Settings for output A" width="230">
+  <img src="images/main-nl.png" alt="Main screen in Dutch" width="230">
+</p>
+
+## Installing
+
+You need a Mac with Xcode 16 or newer, and an iPhone or iPad with iOS 17 or
+newer.
+
+1. Open `Seinhuis.xcodeproj`.
+2. Under *Signing & Capabilities*, choose your own team, and change the bundle
+   identifier if Xcode asks for a unique one.
+3. Connect your iPhone or iPad and press Run.
+
+The iOS Simulator has no Bluetooth. Use **View without a box** there to try
+the app in demo mode.
+
+## Motor boxes
+
+The app supports two kinds of box that work with the *Power Box* app. Choose
+yours under **Settings > Box**.
+
+| Box | In the Power Box app | How the app talks to it | Outputs |
+|---|---|---|---|
+| **A Series** (default) | "A Serial" | Bluetooth advertising, no connection | A and B |
+| **Powerbox** | a box named `powerbox` | Bluetooth connection | A to D |
+
+### A Series
+
+Switch the box on, close the Power Box app, and tap **Start** in Seinhuis. The
+app pairs for a few seconds and then shows **Ready**.
+
+- **The screen stays on** while Seinhuis is pairing or ready. iOS can only
+  send these Bluetooth signals while the app is on screen, and the box switches
+  itself off after a while when it hears nothing. Tap **Stop** to let the
+  screen lock again.
+- **When Seinhuis goes to the background** (another app, or the side button),
+  it stops the motors and stops sending. Tap **Start** again when you return.
+- **The app can't tell whether the box is on.** The box only listens and sends
+  nothing back, so if it has switched itself off or is out of range, Seinhuis
+  still shows **Ready**. If nothing moves, switch the box on and tap
+  **Pair again**.
+
+The protocol was worked out by recording the Power Box app's advertisements
+with the Mac scanner in [`tools/scanner/`](tools/scanner/). The packets
+Seinhuis sends match those recordings, and they work with a real box. Details:
+[`../docs/specs/2026-12-25-english-i18n-a-series-design.md`](../docs/specs/2026-12-25-english-i18n-a-series-design.md).
+
+### Powerbox
+
+Close the Power Box app, tap **Search** and pick the box. Seinhuis keeps a
+connection, notices when it is lost and says so; the screen locks as usual.
+This mode has not yet been tried on a real box.
+
+## Settings
+
+Open the settings (sliders icon, top right) and choose your box. For each
+output in use, set a name, the pulse length (*Run time*, in steps of 10 ms) and
+the power. Use **Test straight** and **Test diverging** to try it, and
+**Reverse direction** if a switch goes the wrong way.
+
+An A Series box has eight speed steps per direction, so the power is rounded to
+a step; the settings show it, for example "60% (step 4)".
+
+Start with the default, 50 ms and 60%: that works with the left drive on an A
+Series box. If the switch does not snap over, raise the power in steps of 10%
+first, then the time in steps of 20 ms. Keep pulses short: for the rest of the
+pulse the motor stalls against the end stop and gets warm.
+
+**STOP** at the bottom stops all motors at once.
+
+## Development
+
+- Tests: `xcodebuild test -project Seinhuis.xcodeproj -scheme Seinhuis -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`
+- Translations are in `Seinhuis/Localizable.xcstrings`. After changing a text
+  in the app, run `tools/check-strings.sh` to find texts without a
+  translation.
+- `tools/scanner/`: a Mac command-line tool that logs nearby Bluetooth
+  advertisements when they change. Build it with `tools/scanner/build.sh` and
+  run `tools/scanner/scanner` in Terminal.
+
+License: [MIT](../LICENSE).
