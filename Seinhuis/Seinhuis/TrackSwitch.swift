@@ -21,7 +21,7 @@ struct TrackSwitch: Codable, Identifiable {
     /// Speed in percent
     var power: Double = 60
     /// Pulse length in seconds
-    var duration: Double = 0.1
+    var duration: Double = 0.05
     var reversed = false
     /// Last chosen position. The box does not report the real one.
     var position: Position?
@@ -49,7 +49,7 @@ struct TrackSwitch: Codable, Identifiable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? String(localized: "Switch \(id + 1)")
         inUse = try c.decodeIfPresent(Bool.self, forKey: .inUse) ?? false
         power = try c.decodeIfPresent(Double.self, forKey: .power) ?? 60
-        duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0.1
+        duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0.05
         reversed = try c.decodeIfPresent(Bool.self, forKey: .reversed) ?? false
         position = try c.decodeIfPresent(Position.self, forKey: .position)
     }

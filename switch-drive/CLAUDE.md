@@ -96,6 +96,7 @@ The notches for the old snap edges are still in the base. They no longer have a 
 - The right-hand version has never been printed.
 
 ## Pulse in Seinhuis
+- Tested (25 December 2026, left drive, A Series box): 60% power and 50 ms throws the switch.
 - At 60% power the stroke without load takes about 60 ms by calculation.
-- Start with 100 ms and 60%. If the switch doesn't snap over, first raise the power in steps of 10%, then the time in steps of 20 ms.
+- Start with the app's default, 50 ms and 60%. If the switch doesn't snap over, first raise the power in steps of 10%, then the time in steps of 20 ms.
 - For the rest of the pulse the motor stands still under power and gets warm.

@@ -29,7 +29,7 @@ struct MotorBoxTests {
         return box
     }
 
-    /// Well past the default pulse of 100 ms; timers run on the main thread.
+    /// Well past the default pulse of 50 ms; timers run on the main thread.
     private func waitForPulse(_ seconds: Double = 0.4) async throws {
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }

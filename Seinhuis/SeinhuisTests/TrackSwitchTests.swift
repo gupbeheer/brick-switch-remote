@@ -10,9 +10,9 @@ struct TrackSwitchTests {
         #expect(s.allSatisfy { !$0.name.isEmpty })
     }
 
-    @Test func defaultPulseIsHundredMsAtSixtyPercent() {
+    @Test func defaultPulseIsFiftyMsAtSixtyPercent() {
         for trackSwitch in TrackSwitch.defaults {
-            #expect(trackSwitch.duration == 0.1)
+            #expect(trackSwitch.duration == 0.05)
             #expect(trackSwitch.power == 60)
             #expect(!trackSwitch.reversed)
             #expect(trackSwitch.position == nil)
@@ -54,7 +54,7 @@ struct TrackSwitchTests {
         #expect(s.id == 2)
         #expect(s.name == "Yard")
         #expect(s.power == 60)
-        #expect(s.duration == 0.1)
+        #expect(s.duration == 0.05)
         #expect(!s.reversed)
         #expect(!s.inUse)
         #expect(s.position == nil)

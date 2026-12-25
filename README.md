@@ -13,7 +13,7 @@ English and Dutch and follows the language of the device.
 
 1. You tap **Straight** or **Diverging** in the app.
 2. The app tells a Bluetooth motor box to run one output for a short time
-   (default 100 ms at 60% power), then sends stop.
+   (default 50 ms at 60% power), then sends stop.
 3. The motor turns about 83 degrees, the slider moves about 6 mm, and the
    switch snaps over.
 
@@ -37,8 +37,8 @@ the background it stops the motors and you tap **Start** again later.
 
 The A Series protocol was worked out by recording the Power Box app's
 advertisements with the Mac scanner in [`Seinhuis/tools/scanner/`](Seinhuis/tools/scanner/).
-The packets Seinhuis sends match those recordings, but they have not yet been
-tried on a real box.
+The packets Seinhuis sends match those recordings, and they work with a real
+A Series box.
 
 ## What you need
 
@@ -90,7 +90,7 @@ the power. Use **Test straight** and **Test diverging** to try it.
 An A Series box has eight speed steps per direction, so the power is rounded to
 a step; the settings show it, for example "60% (step 4)".
 
-Start with 100 ms and 60%. If the switch does not snap over, raise the power in
+Start with the default, 50 ms and 60%: that works with the left drive on an A Series box. If the switch does not snap over, raise the power in
 steps of 10% first, then the time in steps of 20 ms. Keep pulses short: for the
 rest of the pulse the motor stalls against the end stop and gets warm.
 
@@ -98,8 +98,8 @@ rest of the pulse the motor stalls against the end stop and gets warm.
 
 Work in progress.
 
-- The app builds, its tests pass and it works in demo mode in the simulator,
-  but it has **not yet been tested with a real motor box**.
+- The app works with a real A Series box. The Powerbox mode has not been
+  tried on a real box.
 - The left-hand drive has been printed and throws the switch. Whether the
   current lid (rigid, with two hooks) holds over time is not yet known.
 - The right-hand version is a mirror image and has never been printed.

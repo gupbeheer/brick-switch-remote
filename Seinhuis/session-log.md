@@ -27,4 +27,4 @@ Decisions:
 - Settings key `switches` with per-field defaults; old Dutch settings deliberately not migrated.
 - iOS 17 pinned as deployment target (two-parameter onChange).
 Rejected: Unit test reading .stringsdata; test process can't find the build folder, use tools/check-strings.sh.
-Open: Scanner check that iOS keeps UUID order; then real A Series box test.
+Open: Done 2026-12-25: scanner confirmed UUID order and the A Series box works. Powerbox mode untested.
