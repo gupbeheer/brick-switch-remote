@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:," />
+    <title>Seinhuis TMS</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 16px/1.4 system-ui, sans-serif; color: #111; background: #f2f2f2; }
+      header { position: sticky; top: 0; z-index: 1; background: #fff; border-bottom: 1px solid #767676; padding: 8px; }
+      main, .bar { max-width: 40rem; margin: 0 auto; }
+      main { padding: 8px; }
+      .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .title { flex: 1 1 10rem; }
+      h1 { font-size: 1.2rem; margin: 0; }
+      h2 { font-size: 1.1rem; margin: 16px 0 8px; }
+      h3 { font-size: 1rem; margin: 0; overflow-wrap: anywhere; }
+      p { margin: 4px 0; }
+      nav { display: flex; gap: 8px; width: 100%; }
+      nav button { flex: 1; }
+      .card { background: #fff; border: 1px solid #767676; border-radius: 8px; padding: 12px; margin: 0 0 8px; }
+      .row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
+      .row > * { flex: 1 1 8rem; min-width: 0; }
+      label { display: flex; flex-direction: column; gap: 2px; }
+      label.check { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; }
+      button, input, select { font: inherit; color: inherit; min-height: 44px; min-width: 44px; }
+      button { border: 1px solid #555; border-radius: 6px; background: #fff; padding: 4px 12px; cursor: pointer; }
+      button[aria-pressed='true'] { background: #0b4f9c; border-color: #0b4f9c; color: #fff; font-weight: 600; }
+      button:disabled, input:disabled, select:disabled { opacity: 0.55; cursor: default; }
+      input, select { width: 100%; border: 1px solid #555; border-radius: 6px; background: #fff; padding: 4px 8px; }
+      input[type='range'] { border: 0; padding: 0; background: transparent; }
+      input[type='checkbox'] { width: 24px; min-width: 24px; min-height: 24px; }
+      fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+      :focus-visible { outline: 3px solid #e67700; outline-offset: 2px; }
+      button.stop { background: #b00020; border-color: #7a0016; color: #fff; font-size: 1.25rem; font-weight: 700; min-height: 64px; flex: 1 1 10rem; }
+      .status { width: 100%; }
+      .alert { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fde8ea; border: 1px solid #b00020; border-radius: 6px; padding: 4px 8px; margin: 0 0 8px; overflow-wrap: anywhere; }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

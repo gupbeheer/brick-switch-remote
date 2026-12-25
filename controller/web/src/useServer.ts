@@ -1,0 +1,156 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { State } from '../../server/src/controller.ts';
+import type { ClientMessage, ServerMessage } from '../../server/src/protocol.ts';
+
+const RECONNECT_MS = 2000;
+/** At most 10 speed messages per second per train. */
+const SPEED_INTERVAL_MS = 100;
+const PIN_KEY = 'seinhuis-tms-pin';
+
+export type Status = 'connecting' | 'open' | 'closed' | 'authRequired';
+export type Send = (m: ClientMessage) => void;
+
+function defaultUrl(): string {
+  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`;
+}
+
+// Storage can be unavailable, for instance when the browser blocks it.
+function storedPin(): string | null {
+  try {
+    return localStorage.getItem(PIN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function storePin(pin: string | null): void {
+  try {
+    if (pin === null) localStorage.removeItem(PIN_KEY);
+    else localStorage.setItem(PIN_KEY, pin);
+  } catch {
+    // The PIN is then asked again after a reconnect.
+  }
+}
+
+/**
+ * Sends the first speed of a train at once and then only the latest one per interval.
+ * A stop goes out at once and drops what is waiting, so no older speed follows it.
+ */
+function speedThrottle(transmit: Send) {
+  const trains = new Map<string, { sentAt: number; waiting?: ClientMessage; timer?: ReturnType<typeof setTimeout> }>();
+
+  function forget(trainId: string): void {
+    clearTimeout(trains.get(trainId)?.timer);
+    trains.delete(trainId);
+  }
+
+  function reset(): void {
+    for (const trainId of [...trains.keys()]) forget(trainId);
+  }
+
+  function send(message: ClientMessage): void {
+    if (message.type === 'stopAll') reset();
+    if (message.type !== 'setSpeed') return transmit(message);
+    if (message.percent === 0) {
+      forget(message.trainId);
+      return transmit(message);
+    }
+    const train = trains.get(message.trainId) ?? { sentAt: -Infinity };
+    trains.set(message.trainId, train);
+    const wait = train.sentAt + SPEED_INTERVAL_MS - Date.now();
+    if (train.timer === undefined && wait <= 0) {
+      train.sentAt = Date.now();
+      return transmit(message);
+    }
+    train.waiting = message;
+    train.timer ??= setTimeout(() => {
+      train.timer = undefined;
+      train.sentAt = Date.now();
+      transmit(train.waiting!);
+    }, wait);
+  }
+
+  return { send, reset };
+}
+
+/**
+ * The connection with the server, reconnecting while it is closed. A message that cannot be
+ * sent now is dropped: nothing may start moving later, when the connection is back.
+ */
+export function useServer(url = defaultUrl()) {
+  const [state, setState] = useState<State | null>(null);
+  const [status, setStatus] = useState<Status>('connecting');
+  const [error, setError] = useState<string | null>(null);
+  const sender = useRef<Send>(() => {});
+
+  useEffect(() => {
+    let socket: WebSocket;
+    let retry: ReturnType<typeof setTimeout>;
+    let disposed = false;
+    /** The PIN sent on this connection, not yet accepted. */
+    let pin: string | null = null;
+    /** Whether the stored PIN is being tried without the user asking. */
+    let automatic = false;
+
+    const throttle = speedThrottle((message) => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      if (message.type === 'auth') pin = message.pin;
+      // It would be refused after the next reconnect.
+      if (message.type === 'setPin') storePin(null);
+      socket.send(JSON.stringify(message));
+    });
+    sender.current = (message) => {
+      setError(null);
+      throttle.send(message);
+    };
+
+    function receive(message: ServerMessage): void {
+      if (message.type === 'state') {
+        if (pin !== null) storePin(pin);
+        pin = null;
+        automatic = false;
+        setState(message.state);
+        setStatus('open');
+      } else if (message.type === 'authRequired') {
+        const known = storedPin();
+        if (known === null) return setStatus('authRequired');
+        automatic = true;
+        pin = known;
+        socket.send(JSON.stringify({ type: 'auth', pin: known } satisfies ClientMessage));
+      } else {
+        if (message.message === 'wrong PIN') storePin(null);
+        if (automatic) setStatus('authRequired');
+        automatic = false;
+        pin = null;
+        setError(message.message);
+      }
+    }
+
+    function connect(): void {
+      pin = null;
+      automatic = false;
+      socket = new WebSocket(url);
+      socket.onmessage = (event) => {
+        if (!disposed) receive(JSON.parse(String(event.data)) as ServerMessage);
+      };
+      socket.onclose = () => {
+        if (disposed) return;
+        throttle.reset();
+        setStatus('closed');
+        retry = setTimeout(connect, RECONNECT_MS);
+      };
+    }
+
+    connect();
+    return () => {
+      disposed = true;
+      clearTimeout(retry);
+      throttle.reset();
+      socket.close();
+    };
+  }, [url]);
+
+  const send = useCallback<Send>((message) => sender.current(message), []);
+  const clearError = useCallback(() => setError(null), []);
+  return { state, status, send, error, clearError };
+}
