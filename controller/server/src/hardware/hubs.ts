@@ -43,6 +43,8 @@ export interface PoweredUPLike {
 const MOTOR_WAIT_MS = 2000;
 const CONNECT_TIMEOUT_MS = 15000;
 const CONNECT_TIMED_OUT = 'connect timed out';
+/** The library reports a discover 1 s after it has stripped the listeners of the hub's peripheral. */
+const DISCOVER_SETTLE_MS = 1200;
 
 function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -117,7 +119,10 @@ export class FakeHubs extends Listeners implements Hubs {
 }
 
 interface Entry {
+  /** The object that is linked, or being linked: commands go here. */
   hub: HubLike;
+  /** The last object discovered for this hub; the next link uses it. */
+  newest: HubLike;
   connected: boolean;
   connecting?: Promise<void>;
   motors: Map<Port, Promise<MotorLike>>;
@@ -202,6 +207,9 @@ export class PoweredUpHubs extends Listeners implements Hubs {
     this.connects++;
     this.updateScan();
     try {
+      // A discover from before the pause may still be on its way.
+      await new Promise((resolve) => setTimeout(resolve, DISCOVER_SETTLE_MS));
+      entry.hub = entry.newest;
       await within(entry.hub.connect(), CONNECT_TIMEOUT_MS, CONNECT_TIMED_OUT);
       entry.connected = true;
       this.changed();
@@ -245,15 +253,26 @@ export class PoweredUpHubs extends Listeners implements Hubs {
   private discovered(hub: HubLike): void {
     const id = hub.uuid;
     const known = this.hubs.get(id);
-    // Replacing a linked hub would lose its state and its disconnect event.
-    if (known?.connected || known?.connecting) return;
-    const entry: Entry = { hub, connected: false, motors: new Map(), latest: new Map() };
+    // Replacing a linked hub would lose its state. The library has stripped the old object's link to the
+    // peripheral, though, so only the new one is sure to report a disconnect. It is not linked itself.
+    if (known?.connected || known?.connecting) {
+      known.newest = hub;
+      this.watch(id, known, hub);
+      return;
+    }
+    const entry: Entry = { hub, newest: hub, connected: false, motors: new Map(), latest: new Map() };
     this.hubs.set(id, entry);
+    this.watch(id, entry, hub);
+    this.changed();
+  }
+
+  private watch(id: string, entry: Entry, hub: HubLike): void {
     hub.on('batteryLevel', () => this.changed());
     // A re-plugged motor is a new device; the old one silently drops commands.
     hub.on('detach', ({ portName }) => entry.motors.delete(portName as Port));
     hub.on('disconnect', () => {
-      if (this.hubs.get(id) !== entry) return;
+      // More than one object can report the same loss.
+      if (this.hubs.get(id) !== entry || (!entry.connected && !entry.connecting)) return;
       entry.connected = false;
       // A connect cut off by the drop may never settle; let a rediscovery replace it.
       entry.connecting = undefined;
@@ -262,6 +281,5 @@ export class PoweredUpHubs extends Listeners implements Hubs {
       entry.latest = new Map();
       this.disconnected(id);
     });
-    this.changed();
   }
 }
