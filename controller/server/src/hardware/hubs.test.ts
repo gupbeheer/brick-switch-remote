@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeHubs, PoweredUpHubs } from './hubs.ts';
 
 class FakeMotor {
@@ -120,6 +120,73 @@ describe('PoweredUpHubs', () => {
     hubs.stopScan();
     await vi.waitFor(() => expect(poweredUp.stops).toBe(1));
     expect(poweredUp.scans).toBe(1);
+  });
+});
+
+describe('PoweredUpHubs motors and rediscovery', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('finds a re-plugged motor again', async () => {
+    const { hubs, hub } = setup();
+    await hubs.connect('h1');
+    await hubs.setPower('h1', 'A', 40);
+    const replugged = new FakeMotor();
+    hub.emit('detach', { portName: 'A' });
+    hub.attached = Promise.resolve(replugged);
+    await hubs.setPower('h1', 'A', 60);
+    expect(hub.motor.powers).toEqual([40]);
+    expect(replugged.powers).toEqual([60]);
+  });
+
+  it('gives up after 2000 ms and never sends that power later', async () => {
+    vi.useFakeTimers();
+    const { hubs, hub } = setup();
+    let attach!: (motor: FakeMotor) => void;
+    hub.attached = new Promise((resolve) => (attach = resolve));
+    await hubs.connect('h1');
+    const outcome = vi.fn();
+    hubs.setPower('h1', 'A', 50).then(outcome, outcome);
+    await vi.advanceTimersByTimeAsync(1999);
+    expect(outcome).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome).toHaveBeenCalledWith(new Error('no motor on port A'));
+    await vi.advanceTimersByTimeAsync(1000);
+    attach(hub.motor);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hub.motor.powers).toEqual([]);
+    await hubs.setPower('h1', 'A', 20);
+    expect(hub.motor.powers).toEqual([20]);
+  });
+
+  it.each(['connecting', 'connected'])('ignores a repeat discover while %s', async (state) => {
+    const { poweredUp, hubs, hub } = setup();
+    const lost = vi.fn();
+    hubs.onDisconnect(lost);
+    let finish!: () => void;
+    hub.connect = () => new Promise<void>((resolve) => (finish = resolve));
+    const connecting = hubs.connect('h1');
+    if (state === 'connected') {
+      finish();
+      await connecting;
+    }
+    poweredUp.emit('discover', new FakeHub());
+    finish();
+    await connecting;
+    expect(hubs.list()).toMatchObject([{ id: 'h1', connected: true }]);
+    hub.emit('disconnect');
+    expect(lost).toHaveBeenCalledWith('h1');
+  });
+
+  it('accepts a rediscovery after the hub drops during connect', async () => {
+    const { poweredUp, hubs, hub } = setup();
+    hub.connect = () => new Promise<void>(() => {});
+    void hubs.connect('h1');
+    hub.emit('disconnect');
+    poweredUp.emit('discover', new FakeHub());
+    await hubs.connect('h1');
+    expect(hubs.list()[0].connected).toBe(true);
   });
 });
 

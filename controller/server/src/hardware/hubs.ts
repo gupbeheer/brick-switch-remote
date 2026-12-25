@@ -28,6 +28,7 @@ interface HubLike {
   connect(): Promise<unknown>;
   waitForDeviceAtPort(port: string): Promise<MotorLike>;
   on(event: 'disconnect' | 'batteryLevel', listener: () => void): unknown;
+  on(event: 'detach', listener: (device: { readonly portName: string }) => void): unknown;
 }
 
 /** The part of node-poweredup's `PoweredUP` that is used here. */
@@ -35,6 +36,16 @@ export interface PoweredUPLike {
   scan(): unknown;
   stop(): void;
   on(event: 'discover', listener: (hub: HubLike) => void): unknown;
+}
+
+/** How long `setPower` waits for a motor to show up on its port. */
+const MOTOR_WAIT_MS = 2000;
+
+function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 }
 
 function clamp(percent: number): number {
@@ -171,7 +182,8 @@ export class PoweredUpHubs extends Listeners implements Hubs {
       motor = entry.hub.waitForDeviceAtPort(port);
       motors.set(port, motor);
     }
-    const device = await motor;
+    // A call that gives up here never sends, even if the motor is plugged in later.
+    const device = await within(motor, MOTOR_WAIT_MS, `no motor on port ${port}`);
     if (!entry.connected || entry.motors !== motors) throw new Error('hub not connected');
     // A newer call wins, so a late motor never starts after it was told to stop.
     if (latest.get(port) !== call) return;
@@ -191,13 +203,19 @@ export class PoweredUpHubs extends Listeners implements Hubs {
 
   private discovered(hub: HubLike): void {
     const id = hub.uuid;
-    if (this.hubs.get(id)?.connected) return;
+    const known = this.hubs.get(id);
+    // Replacing a linked hub would lose its state and its disconnect event.
+    if (known?.connected || known?.connecting) return;
     const entry: Entry = { hub, connected: false, motors: new Map(), latest: new Map() };
     this.hubs.set(id, entry);
     hub.on('batteryLevel', () => this.changed());
+    // A re-plugged motor is a new device; the old one silently drops commands.
+    hub.on('detach', ({ portName }) => entry.motors.delete(portName as Port));
     hub.on('disconnect', () => {
       if (this.hubs.get(id) !== entry) return;
       entry.connected = false;
+      // A connect cut off by the drop may never settle; let a rediscovery replace it.
+      entry.connecting = undefined;
       // New maps, so calls still waiting from before cannot move a reconnected hub.
       entry.motors = new Map();
       entry.latest = new Map();
