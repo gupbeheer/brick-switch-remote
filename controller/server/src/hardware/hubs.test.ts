@@ -16,7 +16,11 @@ class FakeHub extends EventEmitter {
   motor = new FakeMotor();
   waits = 0;
   attached: Promise<FakeMotor> = Promise.resolve(this.motor);
+  disconnects = 0;
   async connect(): Promise<void> {}
+  async disconnect(): Promise<void> {
+    this.disconnects++;
+  }
   waitForDeviceAtPort(_port: string): Promise<FakeMotor> {
     this.waits++;
     return this.attached;
@@ -187,6 +191,74 @@ describe('PoweredUpHubs motors and rediscovery', () => {
     poweredUp.emit('discover', new FakeHub());
     await hubs.connect('h1');
     expect(hubs.list()[0].connected).toBe(true);
+  });
+});
+
+describe('PoweredUpHubs connecting', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('times out after 15000 ms, after which the hub can be added and connected again', async () => {
+    vi.useFakeTimers();
+    const { poweredUp, hubs, hub } = setup();
+    hub.connect = () => new Promise<void>(() => {});
+    const outcome = vi.fn();
+    hubs.connect('h1').then(outcome, outcome);
+    await vi.advanceTimersByTimeAsync(14999);
+    expect(outcome).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome).toHaveBeenCalledWith(new Error('connect timed out'));
+    expect(hubs.list()).toEqual([]);
+    expect(hub.disconnects).toBe(1);
+    poweredUp.emit('discover', new FakeHub());
+    await hubs.connect('h1');
+    expect(hubs.list()).toMatchObject([{ id: 'h1', connected: true }]);
+  });
+
+  it('pauses an active scan while connecting and resumes it afterwards', async () => {
+    const { poweredUp, hubs, hub } = setup();
+    await vi.waitFor(() => expect(poweredUp.scans).toBe(1));
+    let finish!: () => void;
+    hub.connect = () => new Promise<void>((resolve) => (finish = resolve));
+    const connecting = hubs.connect('h1');
+    hubs.scan();
+    await vi.waitFor(() => expect(poweredUp.stops).toBe(1));
+    expect(poweredUp.scans).toBe(1);
+    finish();
+    await connecting;
+    await vi.waitFor(() => expect(poweredUp.scans).toBe(2));
+  });
+
+  it('stays paused until the last connect is done', async () => {
+    const { poweredUp, hubs, hub } = setup();
+    const other = new FakeHub();
+    other.uuid = 'h2';
+    poweredUp.emit('discover', other);
+    await vi.waitFor(() => expect(poweredUp.scans).toBe(1));
+    const finish: (() => void)[] = [];
+    hub.connect = other.connect = () => new Promise<void>((resolve) => finish.push(resolve));
+    const first = hubs.connect('h1');
+    const second = hubs.connect('h2');
+    finish[0]();
+    await first;
+    expect(poweredUp.scans).toBe(1);
+    finish[1]();
+    await second;
+    await vi.waitFor(() => expect(poweredUp.scans).toBe(2));
+  });
+
+  it('does not resume a scan that was stopped during the connect', async () => {
+    const { poweredUp, hubs, hub } = setup();
+    await vi.waitFor(() => expect(poweredUp.scans).toBe(1));
+    let finish!: () => void;
+    hub.connect = () => new Promise<void>((resolve) => (finish = resolve));
+    const connecting = hubs.connect('h1');
+    hubs.stopScan();
+    finish();
+    await connecting;
+    await new Promise((resolve) => setTimeout(resolve));
+    expect([poweredUp.scans, poweredUp.stops]).toEqual([1, 1]);
   });
 });
 

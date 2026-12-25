@@ -26,6 +26,7 @@ interface HubLike {
   readonly name: string;
   readonly batteryLevel: number;
   connect(): Promise<unknown>;
+  disconnect(): Promise<unknown>;
   waitForDeviceAtPort(port: string): Promise<MotorLike>;
   on(event: 'disconnect' | 'batteryLevel', listener: () => void): unknown;
   on(event: 'detach', listener: (device: { readonly portName: string }) => void): unknown;
@@ -40,6 +41,8 @@ export interface PoweredUPLike {
 
 /** How long `setPower` waits for a motor to show up on its port. */
 const MOTOR_WAIT_MS = 2000;
+const CONNECT_TIMEOUT_MS = 15000;
+const CONNECT_TIMED_OUT = 'connect timed out';
 
 function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -125,7 +128,11 @@ interface Entry {
 export class PoweredUpHubs extends Listeners implements Hubs {
   private hubs = new Map<string, Entry>();
   private poweredUp?: Promise<PoweredUPLike>;
+  /** Whether `scan` was requested and not stopped since. */
   private scanning = false;
+  /** Whether the library is scanning now. */
+  private radioScanning = false;
+  private connects = 0;
 
   constructor(poweredUp?: PoweredUPLike) {
     super();
@@ -133,17 +140,13 @@ export class PoweredUpHubs extends Listeners implements Hubs {
   }
 
   scan(): void {
-    if (this.scanning) return;
     this.scanning = true;
-    this.withPoweredUp(async (poweredUp) => {
-      if (this.scanning) await poweredUp.scan();
-    });
+    this.updateScan();
   }
 
   stopScan(): void {
-    if (!this.scanning) return;
     this.scanning = false;
-    this.withPoweredUp((poweredUp) => poweredUp.stop());
+    this.updateScan();
   }
 
   list(): HubInfo[] {
@@ -159,15 +162,19 @@ export class PoweredUpHubs extends Listeners implements Hubs {
     const entry = this.hubs.get(id);
     if (!entry) throw new Error('unknown hub');
     if (entry.connected) return;
-    entry.connecting ??= (async () => {
-      try {
-        await entry.hub.connect();
-        entry.connected = true;
-        this.changed();
-      } finally {
-        entry.connecting = undefined;
-      }
-    })();
+    if (!entry.connecting) {
+      const attempt: Promise<void> = this.link(entry)
+        .catch((error: Error) => {
+          // A newer attempt on this entry must not be thrown away by an old one.
+          const current = entry.connecting === attempt || !entry.connecting;
+          if (error.message === CONNECT_TIMED_OUT && current) this.forget(id, entry);
+          throw error;
+        })
+        .finally(() => {
+          if (entry.connecting === attempt) entry.connecting = undefined;
+        });
+      entry.connecting = attempt;
+    }
     return entry.connecting;
   }
 
@@ -188,6 +195,40 @@ export class PoweredUpHubs extends Listeners implements Hubs {
     // A newer call wins, so a late motor never starts after it was told to stop.
     if (latest.get(port) !== call) return;
     await device.setPower(clamp(percent));
+  }
+
+  private async link(entry: Entry): Promise<void> {
+    // A repeat discover during a connect makes the library drop its listeners, so do not scan now.
+    this.connects++;
+    this.updateScan();
+    try {
+      await within(entry.hub.connect(), CONNECT_TIMEOUT_MS, CONNECT_TIMED_OUT);
+      entry.connected = true;
+      this.changed();
+    } finally {
+      this.connects--;
+      this.updateScan();
+    }
+  }
+
+  private forget(id: string, entry: Entry): void {
+    if (this.hubs.get(id) !== entry || entry.connected) return;
+    this.hubs.delete(id);
+    // A half-made link would keep the hub from advertising again.
+    entry.hub.disconnect().catch((error: unknown) => console.error('Bluetooth disconnect failed', error));
+    this.changed();
+  }
+
+  private updateScan(): void {
+    // Nothing to pause or resume, and no reason to load the library.
+    if (!this.scanning && !this.poweredUp) return;
+    this.withPoweredUp(async (poweredUp) => {
+      const wanted = this.scanning && this.connects === 0;
+      if (wanted === this.radioScanning) return;
+      this.radioScanning = wanted;
+      if (wanted) await poweredUp.scan();
+      else poweredUp.stop();
+    });
   }
 
   private withPoweredUp(action: (poweredUp: PoweredUPLike) => unknown): void {
