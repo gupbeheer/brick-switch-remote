@@ -1,0 +1,89 @@
+README.md
+  s_0587981fd1a1ab::t_74f890a6c3c068 9-10,14,21-41,52-53,58-60,70,81-82,86-91,101-102,113-114,117,119,125,129,132-133
+Seinhuis/Seinhuis.xcodeproj/project.pbxproj
+  s_0587981fd1a1ab::t_dae6caf98b39da 8-19,21-75,78-90,93,96-119,122-132,134-138,141,144-405
+Seinhuis/Seinhuis.xcodeproj/xcshareddata/xcschemes/Seinhuis.xcscheme
+  s_0587981fd1a1ab::t_ad029aa5171be7 1-89
+Seinhuis/Seinhuis/BoxProtocol.swift
+  s_0587981fd1a1ab::t_069d3206426602 4-11,16-18,20-21,24-72
+Seinhuis/Seinhuis/InfoPlist.xcstrings
+  s_0587981fd1a1ab::t_9fb258fc60f84e 1-22
+Seinhuis/Seinhuis/Localizable.xcstrings
+  s_0587981fd1a1ab::t_28d07ad4c336e3 1-506
+Seinhuis/Seinhuis/MainScreen.swift
+  s_0587981fd1a1ab::t_c555da4637004b 3-6,8-9,11-14,21-24,27-28,34-35,38,40,45,49,52,54,56-57,63-64,66-76,80-83,90,92,94-101,104-106,108-116,118,121,123,130,133-134,139,143-146,151,153-161,163-164,167-168,172,175-176,178,180-184,188-190,194-196,199-217
+Seinhuis/Seinhuis/MotorBox.swift
+  s_0587981fd1a1ab::t_9e11631d5d75ae 5-6,8-25,28-29,31-83,85,88-89,92-106,110-114,116-123,126-128,131-138,140-142,146-148,150-154,157-160,167-169,173-238,240-242,245,247,249,252-258,261,264-267,270-273,278-283,286-291,294-299,304-307,309-310,312-313,318,320-333,335,339-343,347-350,356,358-359,362-363,365-366,368-369,371,379,381-387,389-390,400-405,410-413,417-418,424-428,434,436-439,442,446-500
+Seinhuis/Seinhuis/SeinhuisApp.swift
+  s_0587981fd1a1ab::t_6310ec5e0376ed 5-6,10-11,13-16
+Seinhuis/Seinhuis/SettingsScreen.swift
+  s_0587981fd1a1ab::t_71433c10c72d1f 3-5,10-23,25-26,28,31-36,38,40,42,45,48,51,54
+Seinhuis/SeinhuisTests/LocalizationTests.swift
+  s_0587981fd1a1ab::t_c19dc161883344 1-55
+Seinhuis/SeinhuisTests/MotorBoxTests.swift
+  s_0587981fd1a1ab::t_2fa0812cddac1e 1-198
+Seinhuis/session-log.md
+  s_0587981fd1a1ab::t_48cba183db0dca 1,9-30
+Seinhuis/tools/check-strings.sh
+  s_0587981fd1a1ab::t_1b55af7871797d 1-24
+Seinhuis/tools/scanner/.gitignore
+  s_0587981fd1a1ab::t_9acf3a732f8e2a 1-2
+Seinhuis/tools/scanner/Info.plist
+  s_0587981fd1a1ab::t_7246b73583e023 1-7
+Seinhuis/tools/scanner/build.sh
+  s_0587981fd1a1ab::t_0bc9548fa24387 1-8
+Seinhuis/tools/scanner/main.swift
+  s_0587981fd1a1ab::t_0678f15c2926cd 1-53
+docs/plans/2026-12-25-english-i18n-a-series.md
+  s_0587981fd1a1ab::t_37a700ca25af52 1-173
+docs/specs/2026-12-25-english-i18n-a-series-design.md
+  s_0587981fd1a1ab::t_7fd4958c3084e5 1-151
+switch-drive/.gitignore
+  s_0587981fd1a1ab::t_651d21115d8cd7 1,3-6
+switch-drive/LICENSE
+  s_0587981fd1a1ab::t_b7aa0781b79247 3-4,14
+switch-drive/tools/cad
+  s_0587981fd1a1ab::t_ef6f3d46712058 2-4,9,12-13,16
+switch-drive/tools/export.sh
+  s_0587981fd1a1ab::t_eaec4e0c71762b 2-4,6-11,13-19,22-23,26-35,37-38
+Seinhuis/.gitignore
+  s_0587981fd1a1ab::t_ebbad21b689016 1-3
+Seinhuis/Seinhuis/Advertiser.swift
+  s_0587981fd1a1ab::t_06d194bc649a97 1-98
+Seinhuis/Seinhuis/Theme.swift
+  s_0587981fd1a1ab::t_38905da172e90e 3-7,9,12-21
+Seinhuis/Seinhuis/TrackSwitch.swift
+  s_0587981fd1a1ab::t_ce3cb1b62dacbd 3-4,7-17,19-54
+Seinhuis/SeinhuisTests/ASeriesTests.swift
+  s_0587981fd1a1ab::t_92936e5769d16f 1-58
+Seinhuis/SeinhuisTests/BoxProtocolTests.swift
+  s_0587981fd1a1ab::t_4fa4b6fd397603 1-44
+Seinhuis/SeinhuisTests/MotorBoxASeriesTests.swift
+  s_0587981fd1a1ab::t_1b33a5f0ef7312 1-222
+Seinhuis/SeinhuisTests/SearchTests.swift
+  s_0587981fd1a1ab::t_d33f42f18c75db 1-35
+Seinhuis/SeinhuisTests/TrackSwitchTests.swift
+  s_0587981fd1a1ab::t_ec41c95302d500 1-68
+CLAUDE.md
+  s_0587981fd1a1ab::t_a1441af1cfb452 1,3,5-7,9-11,13-20
+Seinhuis/CLAUDE.md
+  s_0587981fd1a1ab::t_594d0b31ee8c8d 3-51
+switch-drive/CLAUDE.md
+  s_0587981fd1a1ab::t_95c7cbcc4aa010 1,3,5-7,9-11,13-19,21,23-26,29-48,50-67,69-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ede7763a9243011e0147eb7f8047e64a8fcc75b3",
+  "prompts": {},
+  "sessions": {
+    "s_0587981fd1a1ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bf4e68ec-626f-432c-b336-b9db9056ffb6",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
