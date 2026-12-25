@@ -1,0 +1,5 @@
+partdown 3
+assembly "Bluetooth train switch drive" {
+  param side: count = 1 in 0..1 "Track switch: 0 right-hand, 1 left-hand"
+  use drive = assembly("drive.asm", mirror: [none, xz][side])
+}

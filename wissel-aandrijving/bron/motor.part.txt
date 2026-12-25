@@ -1,0 +1,22 @@
+partdown 3
+part "M motor" {
+  material "ABS"
+  color "#9aa0a3"
+  mass 31 g
+  bought
+  designation "Mould King M motor (Power Functions M size)"
+  // rough: drawn from the LEGO 8883 M motor, which the Mould King one should match
+  sketch front on yz(-60 mm) {
+    outline = polygon([[-8 mm, 5 mm], [8 mm, 5 mm], [8 mm, 7.4 mm], [10.7 mm, 12.6 mm], [11.6 mm, 17 mm], [10.7 mm, 21.5 mm], [10.7 mm, 25 mm], [8 mm, 27.7 mm], [4.5 mm, 27.7 mm], [0, 28.6 mm], [-4.5 mm, 27.7 mm], [-8 mm, 27.7 mm], [-10.7 mm, 25 mm], [-10.7 mm, 21.5 mm], [-11.6 mm, 17 mm], [-10.7 mm, 12.6 mm], [-8 mm, 7.4 mm]])
+  }
+  body = extrude(front, 48 mm)
+  rear_bevel = chamfer(edges(body.start, body.sides), 1.2 mm)
+  pin_holes = hole(body.end, at: [[8 mm, 17 mm], [-8 mm, 17 mm], [0, 25 mm], [0, 9 mm]], d: 4.8 mm, depth: 8 mm)
+  // Channels in the underside, over studs
+  sketch channel_plan on xy(5 mm) { channels = rect(44 mm, 4.8 mm, center: [-36 mm, 4 mm]) + rect(44 mm, 4.8 mm, center: [-36 mm, -4 mm]) }
+  channels = cut(channel_plan, depth: 1.6 mm, from: -1.6 mm)
+  // rough: round here, but the real one is a cross that turns with the axle
+  sketch drive_plan on body.end { hub = circle(d: 5 mm, center: [0, 17 mm]) }
+  drive_hole = cut(drive_plan, depth: 8.7 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

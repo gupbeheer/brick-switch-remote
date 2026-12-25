@@ -1,0 +1,30 @@
+partdown 3
+assembly "Switch drive" {
+  use base = part("base.part")
+  use lid = part("lid.part")
+  use slider = part("slider.part")
+  use motor = part("motor.part")
+  use gear = part("gear.part")
+  use axle = part("axle.part")
+  use plate = part("plate.part")
+  use track = part("track.part")
+  use rod = part("rod.part")
+  use blade = part("point.part")
+
+  joint track_seat = fixed(base.seat, track.seat, same_way: true)
+  joint lid_seat = fixed(base.seat, lid.seat, same_way: true)
+  joint motor_seat = fixed(base.seat, motor.seat, same_way: true)
+  joint plate_seat = fixed(base.seat, plate.seat, same_way: true)
+
+  // The slider can go 0.3 further each way than drawn here: its blade then bends and holds the points shut
+  frame slide_way = place(origin: [0, 0, 0], z: [0, 1, 0], x: [1, 0, 0])
+  frame shaft = place(origin: [0, 0, 17 mm], z: [1, 0, 0], x: [0, 1, 0])
+  joint slide = prismatic(slide_way, slider.seat, same_way: true, limit: -2.9 mm..2.9 mm, at: -2.9 mm)
+  joint turn = revolute(shaft, gear.bore, same_way: true, follows: slide, per_turn: -25.133 mm, at: 41.54 deg)
+  joint axle_turn = revolute(shaft, axle.bore, same_way: true, follows: slide, per_turn: -25.133 mm, at: 41.54 deg)
+  // why: the rod and the blade's tip only just touch in this drawing
+  // The track's rod has 0.5 of play around the blade each way
+  joint rod_slide = prismatic(slide_way, rod.seat, same_way: true, follows: slide, ratio: 0.8276, at: -2.4 mm)
+  frame point_pivot = place(origin: [32 mm, 78.8 mm, 0], z: [0, 0, 1], x: [1, 0, 0])
+  joint point_turn = revolute(point_pivot, blade.pivot, same_way: true, follows: slide, per_turn: -373 mm, at: 5.6 deg)
+}

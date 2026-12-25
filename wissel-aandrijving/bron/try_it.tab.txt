@@ -1,0 +1,1197 @@
+{
+ "title": "Try it",
+ "show": "world",
+ "format": "4.156",
+ "migratedFrom": "1f7038l=da6og0",
+ "physics": 8,
+ "result": "illustrated",
+ "place": "playroom",
+ "scaleProp": false,
+ "design": {
+  "fixed": true
+ },
+ "joints": {
+  "drive.slide": {
+   "sound": "motor"
+  }
+ },
+ "props": {
+  "lead": {
+   "material": "ABS",
+   "fixed": true,
+   "at": [
+    "design",
+    "-28 mm",
+    "-64 mm",
+    "-3.2 mm"
+   ],
+   "turn": [
+    0,
+    0,
+    "180 deg"
+   ],
+   "color": "#60686c",
+   "shapes": [
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "12 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "44 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "76 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "108 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "140 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "172 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "204 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "236 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "268 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "300 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "332 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "330 mm",
+      "2.4 mm",
+      "6.9 mm"
+     ],
+     "at": [
+      "165 mm",
+      "-20 mm",
+      "6.15 mm"
+     ]
+    },
+    {
+     "box": [
+      "330 mm",
+      "2.4 mm",
+      "6.9 mm"
+     ],
+     "at": [
+      "165 mm",
+      "20 mm",
+      "6.15 mm"
+     ]
+    }
+   ]
+  },
+  "main": {
+   "material": "ABS",
+   "fixed": true,
+   "at": [
+    "design",
+    "232 mm",
+    "-64 mm",
+    "-3.2 mm"
+   ],
+   "turn": [
+    0,
+    0,
+    0
+   ],
+   "color": "#60686c",
+   "shapes": [
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "12 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "44 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "76 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "108 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "140 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "172 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "204 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "236 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "268 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "300 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "332 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "330 mm",
+      "2.4 mm",
+      "6.9 mm"
+     ],
+     "at": [
+      "165 mm",
+      "-20 mm",
+      "6.15 mm"
+     ]
+    },
+    {
+     "box": [
+      "330 mm",
+      "2.4 mm",
+      "6.9 mm"
+     ],
+     "at": [
+      "165 mm",
+      "20 mm",
+      "6.15 mm"
+     ]
+    }
+   ]
+  },
+  "branch": {
+   "material": "ABS",
+   "fixed": true,
+   "at": [
+    "design",
+    "238 mm",
+    "40 mm",
+    "-3.2 mm"
+   ],
+   "turn": [
+    0,
+    0,
+    "23 deg"
+   ],
+   "color": "#60686c",
+   "shapes": [
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "12 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "44 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "76 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "108 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "140 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "172 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "204 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "236 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "268 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "300 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "16 mm",
+      "64 mm",
+      "3.2 mm"
+     ],
+     "at": [
+      "332 mm",
+      0,
+      "1.6 mm"
+     ]
+    },
+    {
+     "box": [
+      "330 mm",
+      "2.4 mm",
+      "6.9 mm"
+     ],
+     "at": [
+      "165 mm",
+      "-20 mm",
+      "6.15 mm"
+     ]
+    },
+    {
+     "box": [
+      "330 mm",
+      "2.4 mm",
+      "6.9 mm"
+     ],
+     "at": [
+      "165 mm",
+      "20 mm",
+      "6.15 mm"
+     ]
+    }
+   ]
+  },
+  "battery": {
+   "material": "ABS",
+   "fixed": true,
+   "at": [
+    "design",
+    "-150 mm",
+    "22 mm",
+    "-3.2 mm"
+   ],
+   "shapes": [
+    {
+     "box": [
+      "64 mm",
+      "32 mm",
+      "30 mm"
+     ],
+     "at": [
+      0,
+      0,
+      "15 mm"
+     ],
+     "color": "#5b6468",
+     "round": "1 mm"
+    },
+    {
+     "box": [
+      "60 mm",
+      "28 mm",
+      "3 mm"
+     ],
+     "at": [
+      0,
+      0,
+      "31 mm"
+     ],
+     "color": "#8b9396",
+     "round": "1 mm"
+    },
+    {
+     "cylinder": [
+      "8 mm",
+      "2 mm"
+     ],
+     "at": [
+      "-20 mm",
+      0,
+      "33 mm"
+     ],
+     "color": "#3f8f5a",
+     "finish": "glow"
+    },
+    {
+     "box": [
+      "24 mm",
+      "16 mm",
+      "8 mm"
+     ],
+     "at": [
+      "16 mm",
+      0,
+      "36 mm"
+     ],
+     "color": "#3b4145",
+     "round": "1 mm"
+    }
+   ]
+  },
+  "cable": {
+   "at": [
+    "design",
+    0,
+    0,
+    "-3.2 mm"
+   ],
+   "fixed": true,
+   "material": "rubber",
+   "shapes": [
+    {
+     "tube": [
+      [
+       "-134 mm",
+       "22 mm",
+       "36 mm"
+      ],
+      [
+       "-118 mm",
+       "22 mm",
+       "34 mm"
+      ],
+      [
+       "-104 mm",
+       "16 mm",
+       "12 mm"
+      ],
+      [
+       "-92 mm",
+       "6 mm",
+       "5 mm"
+      ],
+      [
+       "-76 mm",
+       0,
+       "12 mm"
+      ],
+      [
+       "-60 mm",
+       0,
+       "18 mm"
+      ]
+     ],
+     "d": "3.2 mm",
+     "color": "#25292c",
+     "ghost": true
+    }
+   ]
+  },
+  "phone": {
+   "model": "phone",
+   "at": [
+    "design",
+    "10 mm",
+    "118 mm",
+    "-3.2 mm"
+   ],
+   "turn": [
+    0,
+    0,
+    "188 deg"
+   ]
+  },
+  "ui": {
+   "on": "phone",
+   "at": [
+    0,
+    0,
+    "8.2 mm"
+   ],
+   "shapes": [
+    {
+     "box": [
+      "62 mm",
+      "30 mm",
+      "0.6 mm"
+     ],
+     "at": [
+      0,
+      "27 mm",
+      0
+     ],
+     "round": "0.2 mm",
+     "color": "#f2c21b",
+     "ink": "#20262a",
+     "text": "BRANCH",
+     "ghost": true
+    },
+    {
+     "box": [
+      "62 mm",
+      "30 mm",
+      "0.6 mm"
+     ],
+     "at": [
+      0,
+      "-13 mm",
+      0
+     ],
+     "round": "0.2 mm",
+     "color": "#3f8f5a",
+     "ink": "#ffffff",
+     "text": "MAIN",
+     "ghost": true
+    },
+    {
+     "box": [
+      "62 mm",
+      "14 mm",
+      "0.4 mm"
+     ],
+     "at": [
+      0,
+      "56 mm",
+      0
+     ],
+     "color": "#20262a",
+     "ink": "#ffffff",
+     "text": "SWITCH 1",
+     "ghost": true
+    }
+   ]
+  },
+  "train": {
+   "material": "ABS",
+   "mass": "180 g",
+   "at": [
+    "design",
+    "-150 mm",
+    "-64 mm",
+    "6.8 mm"
+   ],
+   "shapes": [
+    {
+     "box": [
+      "104 mm",
+      "44 mm",
+      "8 mm"
+     ],
+     "at": [
+      0,
+      0,
+      "9 mm"
+     ],
+     "color": "#2f3a45",
+     "round": "1 mm"
+    },
+    {
+     "box": [
+      "100 mm",
+      "46 mm",
+      "14 mm"
+     ],
+     "at": [
+      0,
+      0,
+      "20 mm"
+     ],
+     "color": "#c8372d",
+     "round": "2 mm"
+    },
+    {
+     "box": [
+      "38 mm",
+      "46 mm",
+      "30 mm"
+     ],
+     "at": [
+      "-30 mm",
+      0,
+      "41 mm"
+     ],
+     "color": "#c8372d",
+     "round": "2 mm"
+    },
+    {
+     "box": [
+      "44 mm",
+      "50 mm",
+      "4 mm"
+     ],
+     "at": [
+      "-30 mm",
+      0,
+      "58 mm"
+     ],
+     "color": "#2f3a45",
+     "round": "1 mm"
+    },
+    {
+     "cylinder": [
+      "34 mm",
+      "58 mm"
+     ],
+     "turn": [
+      0,
+      "90 deg",
+      0
+     ],
+     "at": [
+      "20 mm",
+      0,
+      "38 mm"
+     ],
+     "color": "#e8b33a"
+    },
+    {
+     "cylinder": [
+      "14 mm",
+      "20 mm"
+     ],
+     "at": [
+      "34 mm",
+      0,
+      "60 mm"
+     ],
+     "color": "#2f3a45"
+    },
+    {
+     "box": [
+      "22 mm",
+      "47 mm",
+      "14 mm"
+     ],
+     "at": [
+      "-30 mm",
+      0,
+      "44 mm"
+     ],
+     "color": "#bfe0ea"
+    },
+    {
+     "cylinder": [
+      "9 mm",
+      "4 mm"
+     ],
+     "turn": [
+      0,
+      "90 deg",
+      0
+     ],
+     "at": [
+      "51 mm",
+      0,
+      "38 mm"
+     ],
+     "color": "#fff2c0"
+    },
+    {
+     "cylinder": [
+      "16 mm",
+      "5 mm"
+     ],
+     "turn": [
+      "90 deg",
+      0,
+      0
+     ],
+     "at": [
+      "-32 mm",
+      "-20 mm",
+      "8 mm"
+     ],
+     "color": "#3b3f44"
+    },
+    {
+     "cylinder": [
+      "16 mm",
+      "5 mm"
+     ],
+     "turn": [
+      "90 deg",
+      0,
+      0
+     ],
+     "at": [
+      "-32 mm",
+      "20 mm",
+      "8 mm"
+     ],
+     "color": "#3b3f44"
+    },
+    {
+     "cylinder": [
+      "16 mm",
+      "5 mm"
+     ],
+     "turn": [
+      "90 deg",
+      0,
+      0
+     ],
+     "at": [
+      0,
+      "-20 mm",
+      "8 mm"
+     ],
+     "color": "#3b3f44"
+    },
+    {
+     "cylinder": [
+      "16 mm",
+      "5 mm"
+     ],
+     "turn": [
+      "90 deg",
+      0,
+      0
+     ],
+     "at": [
+      0,
+      "20 mm",
+      "8 mm"
+     ],
+     "color": "#3b3f44"
+    },
+    {
+     "cylinder": [
+      "16 mm",
+      "5 mm"
+     ],
+     "turn": [
+      "90 deg",
+      0,
+      0
+     ],
+     "at": [
+      "32 mm",
+      "-20 mm",
+      "8 mm"
+     ],
+     "color": "#3b3f44"
+    },
+    {
+     "cylinder": [
+      "16 mm",
+      "5 mm"
+     ],
+     "turn": [
+      "90 deg",
+      0,
+      0
+     ],
+     "at": [
+      "32 mm",
+      "20 mm",
+      "8 mm"
+     ],
+     "color": "#3b3f44"
+    }
+   ]
+  }
+ },
+ "camera": {
+  "from": [
+   "194 deg",
+   "20 deg"
+  ],
+  "at": [
+   "design",
+   "45 mm",
+   0,
+   "22 mm"
+  ],
+  "span": "470 mm"
+ },
+ "scenes": [
+  {
+   "title": "Set the route",
+   "duration": "16 s",
+   "expect": [
+    "joint of drive.slide under -2.5 mm",
+    "train on lead"
+   ],
+   "inputs": [
+    "drive.track.ymin < -85 mm"
+   ],
+   "steps": [
+    {
+     "t": "0.6 s",
+     "for": "0.3 s",
+     "push": [
+      "phone",
+      0,
+      "27 mm",
+      "9 mm"
+     ],
+     "force": [
+      0,
+      0,
+      "-1 N"
+     ],
+     "button": "Send it down the branch"
+    },
+    {
+     "t": "1 s",
+     "for": "0.35 s",
+     "drive": "drive.slide",
+     "to": "2.9 mm"
+    },
+    {
+     "t": "1.6 s",
+     "for": "1.6 s",
+     "carry": "train",
+     "to": [
+      "design",
+      "50 mm",
+      "-55 mm",
+      "8.2 mm"
+     ],
+     "turn": [
+      0,
+      0,
+      "13 deg"
+     ],
+     "lift": 0,
+     "hand": false
+    },
+    {
+     "t": "3.2 s",
+     "for": "1.8 s",
+     "carry": "train",
+     "to": [
+      "design",
+      "250 mm",
+      "44 mm",
+      "8.2 mm"
+     ],
+     "turn": [
+      0,
+      0,
+      "23 deg"
+     ],
+     "lift": 0,
+     "hand": false
+    },
+    {
+     "t": "5.2 s",
+     "for": "2 s",
+     "carry": "train",
+     "to": [
+      "design",
+      "50 mm",
+      "-55 mm",
+      "8.2 mm"
+     ],
+     "turn": [
+      0,
+      0,
+      "13 deg"
+     ],
+     "lift": 0,
+     "hand": false
+    },
+    {
+     "t": "7.2 s",
+     "for": "1.6 s",
+     "carry": "train",
+     "to": [
+      "design",
+      "-150 mm",
+      "-64 mm",
+      "8.2 mm"
+     ],
+     "turn": [
+      0,
+      0,
+      0
+     ],
+     "lift": 0,
+     "hand": false
+    },
+    {
+     "t": "9.4 s",
+     "for": "0.3 s",
+     "push": [
+      "phone",
+      0,
+      "-13 mm",
+      "9 mm"
+     ],
+     "force": [
+      0,
+      0,
+      "-1 N"
+     ],
+     "button": "Send it straight on"
+    },
+    {
+     "t": "9.8 s",
+     "for": "0.35 s",
+     "drive": "drive.slide",
+     "to": "-2.9 mm"
+    },
+    {
+     "t": "10.4 s",
+     "for": "2.4 s",
+     "carry": "train",
+     "to": [
+      "design",
+      "300 mm",
+      "-64 mm",
+      "8.2 mm"
+     ],
+     "turn": [
+      0,
+      0,
+      0
+     ],
+     "lift": 0,
+     "hand": false
+    },
+    {
+     "t": "13 s",
+     "for": "2.4 s",
+     "carry": "train",
+     "to": [
+      "design",
+      "-150 mm",
+      "-64 mm",
+      "8.2 mm"
+     ],
+     "turn": [
+      0,
+      0,
+      0
+     ],
+     "lift": 0,
+     "hand": false
+    }
+   ]
+  },
+  {
+   "title": "Inside the box",
+   "duration": "4 s",
+   "camera": {
+    "from": [
+     "208 deg",
+     "24 deg"
+    ],
+    "at": [
+     "design",
+     "-6 mm",
+     "-10 mm",
+     "14 mm"
+    ],
+    "span": "150 mm"
+   },
+   "props": {
+    "phone": null,
+    "ui": null,
+    "train": null
+   },
+   "expect": [
+    "joint of drive.slide under -2.5 mm"
+   ],
+   "inputs": [
+    "drive.track.ymin < -85 mm"
+   ],
+   "steps": [
+    {
+     "t": 0,
+     "for": "0.5 s",
+     "change": "drive.lid",
+     "opacity": 0.12
+    },
+    {
+     "t": 0,
+     "for": "0.5 s",
+     "change": "drive.base",
+     "opacity": 0.2
+    },
+    {
+     "t": "1 s",
+     "for": "0.6 s",
+     "drive": "drive.slide",
+     "to": "2.9 mm",
+     "button": "Motor forward"
+    },
+    {
+     "t": "2.6 s",
+     "for": "0.6 s",
+     "drive": "drive.slide",
+     "to": "-2.9 mm",
+     "button": "Motor back"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+partdown 3
+part "Point blade" {
+  material "ABS"
+  color "#3b4145"
+  bought
+  designation ""
+  // rough: the track's own moving blade, simplified
+  sketch plan on xy(0.3 mm) { blade = polygon([[2.5 mm, 2.6 mm], [2.5 mm, -2.4 mm], [-18 mm, -6.6 mm], [-40 mm, -7.6 mm], [-41.5 mm, 2.6 mm], [-39 mm, 3.6 mm]], corner: 0.6 mm) }
+  blade = extrude(plan, 2.9 mm)
+  sketch rail_plan on xy(3 mm) { rail = polygon([[2.5 mm, 0.6 mm], [2.5 mm, -1.8 mm], [-20 mm, 0], [-41 mm, 2.4 mm], [-39 mm, 3.4 mm]]) }
+  rail = extrude(rail_plan, 3.4 mm)
+  frame pivot = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

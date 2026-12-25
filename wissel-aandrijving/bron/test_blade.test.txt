@@ -1,0 +1,42 @@
+{
+ "title": "Test blade",
+ "format": "4.156",
+ "target": 1.5,
+ "body": "drive.slider",
+ "inputs": [
+  "slider.blade_t",
+  "slider.tip_t",
+  "slider.travel"
+ ],
+ "partMaterial": "PETG",
+ "madeFor": {
+  "loads": "source=d1xa4xmc2166136261;axis=z;parts=155qd,1,1 2exv5,1,1 4w1e5,1,1 ajsiy,1,0 nxde6,1,1 ofjm7,1,1 ojxsz,1,1 p2imt,1,1 ttmvw,1,0;155qd:contact=-11.2,3.2,-2.3,2.3 -10.4,10.4,-10.4,10.4 1.2,35,1.2,6.2;2exv5:contact=-11.2,3.2,-11.2,-11.2 -10.4,10.4,-10.4,8.7 1.2,35,5,28.6;4w1e5:contact=-11.2,3.2,-11.2,3.2 -10.4,10.4,-10.4,10.4 1.2,35,1.2,31;nxde6:contact=-11.2,3.2,-11.2,-4.6 -10.4,10.4,-6.288,0.488 1.2,35,13.612,20.388;ofjm7:contact=-11.2,3.2,-11.2,3.2 -10.4,10.4,-10.4,10.4 1.2,35,1.2,11.376;ojxsz:contact=-11.2,3.2,-11.2,3.2 -10.4,10.4,-10.4,10.4 1.2,35,1.2,31;p2imt:contact=-11.2,3.2,-11.2,-4.05 -10.4,10.4,-9.952,4.152 1.2,35,9.948,24.052;ojxsz:material=PETG;4w1e5:material=PETG;slider.blade_t @ slider.blade_t:mm1:3.4=3.4;slider.tip_t @ slider.tip_t:mm1:4.1=4.1;slider.travel @ slider.travel:mm1:6.4=6.4;ojxsz:layout=2560,0,-28,-2.9,15.5,14.4,20.8,33.8;4w1e5:layout=3180,0,-28.6,-2.9,14.1,14.4,20.8,33.8;ofjm7:layout=45400,0,110.1,-16.6,4.1,14.4,20.8,33.8;155qd:layout=691,0,0,-36.8,2.6,14.4,20.8,33.8;#=kiqymh",
+  "touches": "0=1;0:ojxsz=1;0:4w1e5=1;1=1;1:ojxsz=1;1:4w1e5=1;1:ofjm7=1;1:155qd=1",
+  "strength": "formed=",
+  "answer": "source=d1xa4xmc2166136261;axis=z;solid=809777576;strength=2904995891;up=[0,0,1];asked=1143136027;seconds=7"
+ },
+ "partBox": [
+  [-11.2,-10.4,1.2],
+  [3.2,10.4,35]
+ ],
+ "partUp": [0,0,1],
+ "down": [0,0,-1],
+ "duration": 0,
+ "clamps": [
+  {
+   "name": "Plate held by rack and lid",
+   "faces": [
+    "plate flat [0,0,1] from [-6.5,-9.8,26.6] to [3.2,9.8,26.6] 9jei-s0yb-72-4vff-@kupw"
+   ]
+  }
+ ],
+ "forces": [
+  {
+   "name": "Jammed points",
+   "faces": [
+    "blade flat [0,1,0] from [-3.2,6.4,1.8] to [3.2,6.4,6.8] 9jei-o4ff-100-4p9k-@8jwa"
+   ],
+   "force": [0,"-27 N",0]
+  }
+ ]
+}

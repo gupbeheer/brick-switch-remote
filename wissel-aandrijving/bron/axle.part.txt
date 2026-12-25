@@ -1,0 +1,10 @@
+partdown 3
+part "Axle, 2 studs" {
+  material "ABS"
+  color "#b3261e"
+  bought
+  designation "LEGO Technic axle, 2 long (32062)"
+  sketch plan on yz(-20.5 mm) { outline = rect(4.8 mm, 1.8 mm, corner: 0.3 mm) + rect(1.8 mm, 4.8 mm, corner: 0.3 mm) }
+  axle = extrude(plan, 15.9 mm)
+  frame bore = place(origin: [0, 0, 0], z: [1, 0, 0], x: [0, 1, 0])
+}

@@ -1,0 +1,13 @@
+partdown 3
+part "8-tooth gear" {
+  material "ABS"
+  color "#7c8488"
+  bought
+  designation "LEGO Technic gear, 8 teeth (3647 or 10928)"
+  // rough: the tooth shape is a plain involute
+  sketch plan on yz(-11.95 mm) {
+    outline = gear(8, module: 1 mm, backlash: 0.1 mm) - rect(4.95 mm, 1.95 mm) - rect(1.95 mm, 4.95 mm)
+  }
+  gear = extrude(plan, 7.9 mm)
+  frame bore = place(origin: [0, 0, 0], z: [1, 0, 0], x: [0, 1, 0])
+}

@@ -1,0 +1,164 @@
+{
+ "title": "Build it",
+ "about": "Print three parts, fit the motor and clip it to the track",
+ "show": "build",
+ "format": "4.156",
+ "migratedFrom": "5m9vqm=1erngs0",
+ "inputs": [
+  "0 <= main.side <= 1",
+  "base.length = 80 mm",
+  "base.depth = 32 mm",
+  "slider.travel = 6.4 mm"
+ ],
+ "buy": [
+  {
+   "name": "{material} filament, dark gray",
+   "parts": [
+    "base.part",
+    "lid.part"
+   ],
+   "note": "About {parts.mass as mass}, for: {parts}",
+   "inputs": [
+    "material = PLA or PETG or ABS"
+   ]
+  },
+  {
+   "name": "{material} filament, yellow",
+   "parts": [
+    "slider.part"
+   ],
+   "note": "About {parts.mass as mass}, for: {parts}",
+   "inputs": [
+    "material = PLA or PETG or ABS"
+   ]
+  },
+  {
+   "name": "Mould King Bluetooth battery box",
+   "note": "M-0006 or similar, with a socket that takes the M motor's plug. Check in the listing that it works with a phone app, and which batteries it needs.",
+   "count": 1
+  },
+  {
+   "name": "Batteries for the battery box",
+   "note": "If yours isn't rechargeable."
+  }
+ ],
+ "tools": [
+  "3D printer",
+  "Phone with the Mould King app"
+ ],
+ "before": [
+  {
+   "title": "Take off the yellow lever",
+   "note": "Gently spread the two posts and lift the lever out. Keep it.\nLook for a sliding rod with two fingers between the posts.\nIf yours looks different, stop: this drive is drawn for LEGO's own switch."
+  },
+  {
+   "title": "Choose left or right",
+   "note": "The parts are mirror images, so check before you print.\nLook along the track from the single end. Does the branch go right? Leave Track switch at 0.\nDoes it go left? In Editor, open Parts and set Track switch to 1."
+  },
+  {
+   "title": "Print the base first",
+   "note": "Press it on the track before you print the rest.\nIt should grip the studs and lift off by hand.\nToo tight or too loose? Change Hole over a LEGO stud by 0.1 mm and print it again."
+  }
+ ],
+ "flexible": ["drive.lid"],
+ "steps": [
+  {
+   "title": "Check that the points move",
+   "note": "Lay the track flat. Its rod and points stay in it.\nPush the rod to and fro with a finger. It should slide freely both ways.",
+   "moves": [
+    {
+     "add": "drive.rod",
+     "on": "drive.track",
+     "from": "-z"
+    },
+    {
+     "add": "drive.blade",
+     "on": "drive.track",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Press the base onto the track",
+   "note": "First press the plate under the open end of the base. It holds that end level with the track.\nThen press the base over the two lever posts, tall end toward the branching rails.\nKeep the rod's two fingers in the opening in its floor.",
+   "moves": [
+    {
+     "add": "drive.plate",
+     "on": "drive.base",
+     "from": "-z",
+     "by": "press"
+    },
+    {
+     "add": "drive.base",
+     "on": "drive.track",
+     "from": "+z",
+     "by": "press"
+    }
+   ]
+  },
+  {
+   "title": "Fit the axle and gear",
+   "note": "Push the axle into the motor as far as it goes.\nSlide the gear on until it almost touches the motor. It must turn without rubbing.",
+   "moves": [
+    {
+     "add": "drive.axle",
+     "on": "drive.motor",
+     "from": "+x",
+     "by": "press"
+    },
+    {
+     "add": "drive.gear",
+     "on": "drive.axle",
+     "from": "+x",
+     "by": "press"
+    }
+   ]
+  },
+  {
+   "title": "Set the motor in the base",
+   "note": "Gear toward the tall end wall, cable out of the open end.\nPress it down onto the four studs.",
+   "moves": [
+    {
+     "add": "drive.motor",
+     "on": "drive.base",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Drop the slider in",
+   "note": "Blade down, tab up.\nThe blade goes between the rod's two fingers.\nRock the gear a little until the teeth mesh and the slider lies flat.",
+   "moves": [
+    {
+     "add": "drive.slider",
+     "on": "drive.gear",
+     "from": "+z"
+    }
+   ]
+  },
+  {
+   "title": "Connect the battery box",
+   "note": "Plug the motor's cable into the box.\nPair the box with its app, as its leaflet says.\nKeep the cable and box clear of passing trains."
+  },
+  {
+   "title": "Try it with the lid off",
+   "note": "Rest a finger lightly on the slider, so that it can't climb off the gear.\nGive the shortest tap you can, at low speed if the app allows it.\nThe slider should go to one end, and the points with it. Tap the other way to go back."
+  },
+  {
+   "title": "Click the lid on",
+   "note": "Hook its tongue into the tall end wall first.\nLet the yellow tab come up through the slot, wiggling the slider if it catches.\nSwing the other end down, pulling both side arms slightly outward, until they snap under the base.\nPull the lid up to check that both hooks hold. To open it, pull the ledges on the arms outward.",
+   "moves": [
+    {
+     "add": "drive.lid",
+     "on": "drive.base",
+     "from": "+z",
+     "by": "snap"
+    }
+   ]
+  },
+  {
+   "title": "Tap, don't hold",
+   "note": "The slider needs only about a quarter turn of the gear.\nThe motor then stops against the end of the slider's travel. Let go as soon as the points have snapped over, because a stalled motor heats up.\nSwitch the box off when you stop playing.\nRun a slow train over both routes first."
+  }
+ ]
+}

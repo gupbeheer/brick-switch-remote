@@ -1,0 +1,102 @@
+partdown 3
+part "Base" {
+  material "PETG"
+  color "#5b6468"
+  made by print(walls: 3, infill: 25)
+  or made by print(process: "SLS"), material "PA12"
+
+  param length: length = 80 mm "Length, 10 studs"
+  param depth: length = 32 mm "Depth, 4 studs"
+  param wall: length = 2.4 mm "Side wall"
+  param floor_t: length = 5 mm "Floor under the motor"
+  param rim: length = 26.6 mm "Height of the side walls"
+  param top: length = 31 mm "Height with the lid on"
+  param ledge: length = 22.35 mm "Height the slider rests at"
+  param motor_side: length = 11.75 mm "Half width between the motor ribs"
+  param stud_hole: length = 5.3 mm "Hole over a LEGO stud"
+  param stud_grip: length = 4.7 mm "Width between the grip ribs"
+
+  let x0 = 12 mm - length
+  let half = depth / 2
+  let inner = half - wall
+
+  // Tub, 10 by 4 studs
+  sketch tub_plan on xy { outline = rect(length, depth, center: [(x0 + 12 mm) / 2, 0], corner: 2.5 mm) }
+  tub = extrude(tub_plan, rim)
+
+  // Taller end wall that the lid hooks into
+  sketch end_plan on xy { outline = rect(length, depth, center: [(x0 + 12 mm) / 2, 0], corner: 2.5 mm) & rect(wall, depth, center: [12 mm - wall / 2, 0]) }
+  end_wall = extrude(end_plan, top)
+
+  // Room for the motor, open at the rear for its cable
+  sketch room_plan on xy(rim) { room = rect(length + 10 mm, 2 * inner, center: [(x0 - 10 mm + 12 mm - wall) / 2, 0]) }
+  room = cut(room_plan, depth: rim - floor_t)
+
+  // Two posts carry the rack side of the slider
+  sketch post_plan on xy(floor_t - 0.5 mm) {
+    posts = rect(6.4 mm, 4.3 mm, center: [-8.4 mm, inner - 1.65 mm]) + rect(6.4 mm, 4.3 mm, center: [-8.4 mm, 1.65 mm - inner])
+  }
+  posts = extrude(post_plan, ledge - floor_t + 0.5 mm)
+
+  // Block that carries the blade side of the slider
+  sketch rest_plan on xy(floor_t - 0.5 mm) { rest = rect(13.8 mm, inner - 1.1 mm, center: [3.3 mm, (inner + 2.1 mm) / 2]) }
+  rest = extrude(rest_plan, ledge - floor_t + 0.5 mm)
+
+  // Foot under that block, below the gear, so it prints without supports
+  sketch foot_plan on xy(floor_t - 0.5 mm) { foot = rect(4 mm, inner - 1.1 mm, center: [-5 mm, (inner + 2.1 mm) / 2]) }
+  foot = extrude(foot_plan, 6.9 mm)
+
+  // Ribs hold the motor sideways
+  sketch rib_plan on xy(floor_t - 0.5 mm) {
+    ribs = repeat(rect(3 mm, inner + 0.5 mm - motor_side, center: [0, 0]), at: [[-24.5 mm, (inner + 0.5 mm + motor_side) / 2], [-50.5 mm, (inner + 0.5 mm + motor_side) / 2], [-24.5 mm, -(inner + 0.5 mm + motor_side) / 2], [-50.5 mm, -(inner + 0.5 mm + motor_side) / 2]])
+  }
+  ribs = extrude(rib_plan, 15.5 mm)
+
+  // Studs that the motor's underside sits on
+  sketch stud_plan on xy(floor_t - 0.5 mm) { studs = repeat(circle(d: 4.7 mm), at: [[-24 mm, 4 mm], [-24 mm, -4 mm], [-48 mm, 4 mm], [-48 mm, -4 mm]]) }
+  studs = extrude(stud_plan, 1.9 mm)
+
+  // Opening for the track's lever posts
+  sketch lever_plan on xy(8.6 mm) { opening = rect(20.1 mm, 9.2 mm, center: [-0.15 mm, -4 mm]) }
+  lever_opening = cut(lever_plan, depth: 8.7 mm)
+
+  // Channel over the track's rod and raised cover
+  sketch channel_plan on xy(7 mm) { channel = rect(8.8 mm, 33.2 mm, center: [0, 3.4 mm]) }
+  channel = cut(channel_plan, depth: 7.1 mm)
+
+  // Relief over the end of the rod
+  sketch relief_plan on xy(0.8 mm) { relief = rect(5.6 mm, 4 mm, center: [0, -13 mm]) }
+  rod_relief = cut(relief_plan, depth: 0.9 mm)
+
+  // Holes over the studs of the track and of a 2 x 4 plate under the motor
+  sketch socket_plan on xy(2.1 mm) {
+    ribs3 = spin(circle(d: 1 mm, center: [stud_grip / 2 + 0.5 mm, 0]), count: 3)
+    socket = circle(d: stud_hole) - ribs3
+    sockets = repeat(socket, at: [[-8 mm, -12 mm], [8 mm, -12 mm], [-8 mm, 4 mm], [8 mm, 4 mm], [-8 mm, 12 mm], [8 mm, 12 mm], [-64 mm, -12 mm], [-64 mm, -4 mm], [-64 mm, 4 mm], [-64 mm, 12 mm], [-56 mm, -12 mm], [-56 mm, -4 mm], [-56 mm, 4 mm], [-56 mm, 12 mm]])
+  }
+  sockets = cut(socket_plan, depth: 2.2 mm)
+
+  // Notches that the lid's ridges click into
+  sketch notch_plan on yz(-32 mm) {
+    n1 = polygon([[inner - 0.1 mm, 22.9 mm], [inner + 0.85 mm, 23.8 mm], [inner - 0.1 mm, 24.7 mm]])
+    notches = n1 + mirror(n1, across: y)
+  }
+  notch_a = cut(notch_plan, depth: 12.6 mm, from: -6.3 mm)
+  sketch notch_plan_b on yz(-50 mm) {
+    n1 = polygon([[inner - 0.1 mm, 22.9 mm], [inner + 0.85 mm, 23.8 mm], [inner - 0.1 mm, 24.7 mm]])
+    notches = n1 + mirror(n1, across: y)
+  }
+  notch_b = cut(notch_plan_b, depth: 12.6 mm, from: -6.3 mm)
+
+  // Pocket for the lid's tongue
+  sketch tongue_plan on yz(11.1 mm) { pocket = rect(14 mm, 1.7 mm, center: [0, 28.4 mm]) }
+  tongue_pocket = cut(tongue_plan, depth: 1.6 mm)
+
+  // Shallow lines along both long sides
+  sketch line_plan on xz(half) { lines = repeat(slot(from: [-60 mm, 0], to: [-18 mm, 0], width: 1.4 mm), at: [[0, 9 mm], [0, 12.5 mm], [0, 16 mm]]) }
+  front_lines = cut(line_plan, depth: 0.6 mm)
+  back_lines = mirror(front_lines, across: xz)
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

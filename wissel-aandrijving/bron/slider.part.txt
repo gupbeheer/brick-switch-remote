@@ -1,0 +1,50 @@
+partdown 3
+part "Slider" {
+  material "PETG"
+  color "#f2c21b"
+  made by print(walls: 4, infill: 60)
+  or made by print(process: "SLS"), material "PA12"
+
+  // why: the walls inside the base stop the slider, so a stalled motor pushes on the base and not on the track
+  param travel: length = 6.4 mm "Travel from stop to stop"
+  param blade_t: length = 3.4 mm "Thickness of the blade"
+  param tip_t: length = 4.1 mm "Thickness of the tip, in a 5.1 gap"
+  param blade_y: length = -4.35 mm "Middle of the blade"
+  param backlash: length = 0.16 mm "Play in the rack teeth"
+
+  let half = 13.6 mm - travel / 2
+  let pitch = pi
+  let line = 21.15 mm
+  let s = 0.785 mm - backlash / 2
+
+  // Plate that slides across the track
+  sketch plate_plan on yz(-11.2 mm) { plate = rect(2 * half, 4.2 mm, center: [0, 24.5 mm], corner: 0.6 mm) }
+  plate = extrude(plate_plan, 14.4 mm)
+
+  // Rack for the 8-tooth gear, pitch 3.14
+  sketch rack_plan on yz(-11.2 mm) {
+    tooth = polygon([[-s - 0.5 mm, line + 1.35 mm], [-s - 0.455 mm, line + 1.25 mm], [-s + 0.364 mm, line - 1 mm], [s - 0.364 mm, line - 1 mm], [s + 0.455 mm, line + 1.25 mm], [s + 0.5 mm, line + 1.35 mm]])
+    teeth = repeat(tooth, at: [[-1.5 mm * pitch, 0], [-0.5 mm * pitch, 0], [0.5 mm * pitch, 0], [1.5 mm * pitch, 0]])
+  }
+  rack = extrude(rack_plan, 6.8 mm)
+  // Slope that lets the teeth print without supports
+  sketch slope_plan on xz { slope = polygon([[-4 mm, 22.4 mm], [-6.65 mm, 19.75 mm], [-4 mm, 19.75 mm]]) }
+  slope = cut(slope_plan, depth: 30 mm, both: true)
+
+  // Blade that drops between the two fingers of the track's rod
+  sketch blade_plan on yz(-3.2 mm) {
+    blade = polygon([[blade_y - blade_t / 2 - 2 mm, 22.9 mm], [blade_y - blade_t / 2 - 2 mm, 22.4 mm], [blade_y - blade_t / 2, 20.4 mm], [blade_y - blade_t / 2, 7.4 mm], [blade_y - tip_t / 2, 6.8 mm], [blade_y - tip_t / 2, 1.8 mm], [blade_y - tip_t / 2 + 0.6 mm, 1.2 mm], [blade_y + tip_t / 2 - 0.6 mm, 1.2 mm], [blade_y + tip_t / 2, 1.8 mm], [blade_y + tip_t / 2, 6.8 mm], [blade_y + blade_t / 2, 7.4 mm], [blade_y + blade_t / 2, 20.4 mm], [blade_y + blade_t / 2 + 1 mm, 22.4 mm], [blade_y + blade_t / 2 + 1 mm, 22.9 mm]])
+  }
+  blade = extrude(blade_plan, 6.4 mm)
+
+  // Groove for the lid's rail
+  sketch groove_plan on xz { groove = polygon([[-6.5 mm, 24.8 mm], [-8.6 mm, 24.8 mm], [-10.6 mm, 26.8 mm], [-6.5 mm, 26.8 mm]]) }
+  groove = cut(groove_plan, depth: 30 mm, both: true)
+
+  // Thumb tab, which also shows how the points lie
+  sketch tab_plan on yz(-4.5 mm) { tab = path([-3.5 mm, 26 mm], line([-3.5 mm, 31.5 mm]), arc([-1.6 mm, 35 mm], through: [-2.9 mm, 33.6 mm]), arc([1.6 mm, 35 mm], through: [0, 34.2 mm]), arc([3.5 mm, 31.5 mm], through: [2.9 mm, 33.6 mm]), line([3.5 mm, 26 mm])) }
+  tab = extrude(tab_plan, 7.7 mm)
+
+  frame print_bed = place(origin: [3.2 mm, 0, 24 mm], z: [1, 0, 0])
+  frame seat = place(origin: [0, 0, 0], z: [0, 1, 0], x: [1, 0, 0])
+}

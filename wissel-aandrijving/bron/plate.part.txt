@@ -1,0 +1,13 @@
+partdown 3
+part "2 x 4 plate" {
+  material "ABS"
+  color "#a3a9ab"
+  bought
+  designation "LEGO plate 2 x 4 (3020)"
+  sketch plan on xy(-3.2 mm) { outline = rect(15.8 mm, 31.8 mm, center: [-60 mm, 0]) }
+  plate = extrude(plan, 3.2 mm)
+  sketch stud_plan on plate.top { studs = repeat(circle(d: 4.8 mm), at: grid(center: [-60 mm, 0], count: [2, 4], step: [8 mm, 8 mm])) }
+  studs = extrude(stud_plan, 1.7 mm)
+  hollow = shell(open: plate.bottom, wall: 1.2 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

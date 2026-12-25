@@ -1,0 +1,44 @@
+partdown 3
+part "Track switch" {
+  material "ABS"
+  color "#60686c"
+  mass 60 g
+  bought
+  designation "LEGO switch track, plastic (53404 right, 53407 left)"
+  // rough: the block with the lever posts is measured from the LEGO part, and the rails and ties are simplified
+  sketch tie_plan on xy(-3.2 mm) {
+    ties = rect(8 mm, 64 mm, center: [-24 mm, 64 mm]) + rect(28 mm, 64 mm, center: [28 mm, 64 mm]) + rect(16 mm, 64 mm, center: [64 mm, 64 mm]) + rect(16 mm, 64 mm, center: [100 mm, 64 mm]) + rect(16 mm, 64 mm, center: [132 mm, 64 mm]) + rect(16 mm, 64 mm, center: [164 mm, 64 mm]) + rect(16 mm, 64 mm, center: [196 mm, 64 mm]) + rect(8 mm, 64 mm, center: [224 mm, 64 mm])
+    branch = move(turn(rect(16 mm, 64 mm), -15 deg), by: [54 mm, 54 mm]) + move(turn(rect(16 mm, 64 mm), -20 deg), by: [88 mm, 43 mm]) + move(turn(rect(16 mm, 64 mm), -27 deg), by: [120 mm, 30 mm]) + move(turn(rect(16 mm, 64 mm), -32 deg), by: [152 mm, 9 mm]) + move(turn(rect(16 mm, 64 mm), -31 deg), by: [184 mm, -11 mm]) + move(turn(rect(16 mm, 64 mm), -26 deg), by: [212 mm, -28 mm]) + move(turn(rect(8 mm, 64 mm), -23 deg), by: [232 mm, -37.5 mm])
+    block = rect(24 mm, 112 mm, center: [0, 40 mm])
+    outline = ties + branch + block
+  }
+  ties = extrude(tie_plan, 3.2 mm)
+  sketch rail_plan on xy(-0.5 mm) {
+    straight_a = rect(258 mm, 2.4 mm, center: [101 mm, 84 mm])
+    straight_b = rect(258 mm, 2.4 mm, center: [101 mm, 44 mm])
+    branch_a = stroke([[-28 mm, 44 mm], [-2 mm, 43.2 mm], [26 mm, 38.4 mm], [54 mm, 32.8 mm], [82 mm, 23.4 mm], [110 mm, 11 mm], [138 mm, -5.5 mm], [166 mm, -25.8 mm], [194 mm, -43.6 mm], [222 mm, -55 mm], [236 mm, -61 mm]], width: 2.4 mm)
+    branch_b = stroke([[40 mm, 77.4 mm], [68 mm, 69 mm], [96 mm, 60.5 mm], [124 mm, 50.2 mm], [152 mm, 33 mm], [180 mm, 13.6 mm], [208 mm, -4.7 mm], [236 mm, -18.4 mm]], width: 2.4 mm)
+    rails = straight_a + straight_b + branch_a + branch_b
+  }
+  rails = extrude(rail_plan, 6.9 mm)
+  sketch slot_plan on xy(5 mm) { slot = rect(4.9 mm, 102.6 mm, center: [0, 36.9 mm]) }
+  rod_slot = cut(slot_plan)
+
+  // Raised cover over the rod
+  sketch cover_plan on yz(-4 mm) { cover = rect(35 mm, 2.9 mm, center: [25.5 mm, 1.75 mm]) }
+  cover = extrude(cover_plan, 8 mm)
+  sketch cover_stud_plan on xy(3 mm) { s = repeat(circle(d: 4.8 mm), at: [[0, 12 mm], [0, 20 mm], [0, 28 mm]]) }
+  cover_studs = extrude(cover_stud_plan, 1.9 mm)
+
+  // Two posts that held the yellow lever
+  sketch post_side on yz(4 mm) { post = path([-8 mm, -0.5 mm], line([-8 mm, 0]), line([-6.4 mm, 9 mm]), arc([-1.6 mm, 9 mm], through: [-4 mm, 11.4 mm]), line([0, 0]), line([0, -0.5 mm])) }
+  post_a = extrude(post_side, 1.6 mm)
+  post_b = mirror(post_a, across: yz)
+  sketch fin_side on yz(5 mm) { fin = rect(1 mm, 8.5 mm, center: [-4 mm, 3.75 mm]) }
+  fin_a = extrude(fin_side, 4.4 mm)
+  fin_b = mirror(fin_a, across: yz)
+
+  sketch stud_plan on xy(-0.5 mm) { studs = repeat(circle(d: 4.8 mm), at: [[-8 mm, -12 mm], [8 mm, -12 mm], [-8 mm, 4 mm], [8 mm, 4 mm], [-8 mm, 12 mm], [8 mm, 12 mm], [-8 mm, 20 mm], [8 mm, 20 mm], [-8 mm, 28 mm], [8 mm, 28 mm], [-24 mm, 36 mm], [-24 mm, 52 mm], [-24 mm, 60 mm], [-24 mm, 68 mm], [-24 mm, 76 mm], [-24 mm, 92 mm], [24 mm, 92 mm], [32 mm, 92 mm], [60 mm, 92 mm], [68 mm, 92 mm], [96 mm, 92 mm], [104 mm, 92 mm], [128 mm, 92 mm], [136 mm, 92 mm], [160 mm, 36 mm], [160 mm, 52 mm], [160 mm, 60 mm], [160 mm, 68 mm], [160 mm, 76 mm], [160 mm, 92 mm], [168 mm, 36 mm], [168 mm, 52 mm], [168 mm, 60 mm], [168 mm, 68 mm], [168 mm, 76 mm], [168 mm, 92 mm], [192 mm, 36 mm], [192 mm, 52 mm], [192 mm, 60 mm], [192 mm, 68 mm], [192 mm, 76 mm], [192 mm, 92 mm], [200 mm, 36 mm], [200 mm, 52 mm], [200 mm, 60 mm], [200 mm, 68 mm], [200 mm, 76 mm], [200 mm, 92 mm], [224 mm, 36 mm], [224 mm, 52 mm], [224 mm, 60 mm], [224 mm, 68 mm], [224 mm, 76 mm], [224 mm, 92 mm], [133.77 mm, -12.63 mm], [140.55 mm, -16.87 mm], [142.25 mm, 0.94 mm], [149.03 mm, -3.3 mm], [146.49 mm, 7.73 mm], [153.27 mm, 3.49 mm], [150.73 mm, 14.51 mm], [157.51 mm, 10.27 mm], [161.75 mm, 17.06 mm], [166.15 mm, -32.94 mm], [173.01 mm, -37.06 mm], [174.39 mm, -19.23 mm], [181.25 mm, -23.35 mm], [178.51 mm, -12.37 mm], [185.37 mm, -16.49 mm], [182.63 mm, -5.51 mm], [189.49 mm, -9.63 mm], [186.75 mm, 1.35 mm], [193.61 mm, -2.77 mm], [194.99 mm, 15.06 mm], [201.85 mm, 10.94 mm], [196.13 mm, -51.41 mm], [203.32 mm, -54.92 mm], [203.14 mm, -37.03 mm], [210.33 mm, -40.54 mm], [206.65 mm, -29.84 mm], [213.84 mm, -33.35 mm], [210.16 mm, -22.65 mm], [217.35 mm, -26.16 mm], [213.67 mm, -15.46 mm], [220.86 mm, -18.97 mm], [220.68 mm, -1.08 mm], [227.87 mm, -4.59 mm], [221.06 mm, -63.27 mm], [227.31 mm, -48.55 mm], [230.44 mm, -41.18 mm], [233.56 mm, -33.82 mm], [236.69 mm, -26.45 mm], [242.94 mm, -11.73 mm]]) }
+  studs = extrude(stud_plan, 2.2 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

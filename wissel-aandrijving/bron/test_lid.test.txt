@@ -1,0 +1,57 @@
+{
+ "title": "Test lid",
+ "format": "4.156",
+ "target": 1.5,
+ "maxDeflection": "1 mm",
+ "body": "drive.lid",
+ "inputs": [
+  "lid.roof",
+  "lid.hook_at",
+  "lid.hook_w",
+  "lid.hook_t",
+  "lid.reach",
+  "slider.travel",
+  "abs(main.side) <= 1"
+ ],
+ "partMaterial": "PETG",
+ "madeFor": {
+  "loads": "source=d1xa4xmc2166136261;axis=z;parts=155qd,1,1 2exv5,1,1 3qtsf,1,1 ajsiy,1,1 nxde6,1,1 ofjm7,1,1 ojxsz,1,1 p2imt,1,1 ttmvw,1,0;155qd:contact=-68,10.8,-2.3,2.3 -20.1,20.1,-20.1,14.1 -2.8,31,-1,6.2;2exv5:contact=-68,10.8,-60,-12 -20.1,20.1,-11.6,11.6 -2.8,31,5,28.6;3qtsf:contact=-68,10.8,-11.2,3.2 -20.1,20.1,-7.5,13.3 -2.8,31,1.2,31;ajsiy:contact=-68,10.8,-67.9,-52.1 -20.1,20.1,-15.9,15.9 -2.8,31,-2.8,1.7;nxde6:contact=-68,10.8,-20.5,-4.6 -20.1,20.1,-3.4,3.4 -2.8,31,13.6,20.4;ofjm7:contact=-68,10.8,-28,10.8 -20.1,20.1,-20.1,20.1 -2.8,31,-2.8,11.4;ojxsz:contact=-68,10.8,-68,10.8 -20.1,20.1,-16,16 -2.8,31,0,31;p2imt:contact=-68,10.8,-11.9,-4.1 -20.1,20.1,-7.1,7.1 -2.8,31,9.9,24.1;ojxsz:material=PETG;ofjm7:material=ABS;lid.roof @ lid.roof:mm1:2 @ lid.roof=2;lid.hook_at @ lid.hook_at:mm1:-22 @ lid.hook_at=-22;lid.hook_w @ lid.hook_w:mm1:16 @ lid.hook_w=16;lid.hook_t @ lid.hook_t:mm1:2.4 @ lid.hook_t=2.4;lid.reach @ lid.reach:mm1:1.4 @ lid.reach=1.4;slider.travel @ slider.travel:mm1:6.4 @ slider.travel=6.4;abs(main.side) <%3D 1 @ main.side:1:1 @ abs(main.side) <%3D 1=true;ojxsz:layout=2560,0,-28,0,15.5,78.8,40.3,33.8;3qtsf:layout=703,0,-4,2.9,18.1,78.8,40.3,33.8;#=dt09ex",
+  "touches": "0=1;0:ojxsz=1;0:ofjm7=0.94;1=1;1:ojxsz=1;2=1;2:ojxsz=1;2:3qtsf=1",
+  "strength": "formed=",
+  "answer": "source=d1xa4xmc2166136261;axis=z;solid=3357224517;strength=1321238263;up=[0,0,1];asked=1773622722;seconds=21",
+  "edges": "15o9v4n=x -5~-5 -11.8~9.3 near min0:-6.75 max1:-4.5,y 9.5~9.5 -13.6~13.6 near max1:7.2 min2:13.2,z 26.75~26.75 26.75~26.75 near min:26.75 min:26.75|rail flat [1,0,0] from [-6.75,-13.2,25.05] to [-6.75,13.2,26.75] 9jei-lpm3-100-@8xjd|tab_slot concave [0,0,-1] from [-5.7,6,26.75] to [-4.5,7.2,31] 9jei-bkrc-157-o8tl-mtho-@qk33|rail flat [0,1,0] from [-10.2,13.2,25.05] to [-6.75,13.2,26.75] 9jei-lpm3-75-@lhkf"
+ },
+ "partBox": [
+  [-68,-20.15,-2.8],
+  [10.8,20.15,31]
+ ],
+ "partUp": [0,0,1],
+ "down": [0,0,-1],
+ "duration": 0,
+ "clamps": [
+  {
+   "name": "Hooks under the base",
+   "faces": [
+    "hooks flat [0,-0.25,0.97] from [-30,14.6,-0.6] to [-14,16.15,-0.2] 9jei-lpm3-103-@5ooc",
+    "hooks flat [0,0.25,0.97] from [-30,-16.15,-0.6] to [-14,-14.6,-0.2] 9jei-lpm3-103-@ud4h"
+   ]
+  },
+  {
+   "name": "Tongue in the end wall",
+   "faces": [
+    "tongue flat [0,0,1] from [9.55,-6.75,29.1] to [10.8,6.75,29.1] 9jei-lpm3-100-@xa78"
+   ],
+   "rests": true
+  }
+ ],
+ "forces": [
+  {
+   "name": "Slider pushing up",
+   "faces": [
+    "relief flat [0,0,-1] from [-11.8,-13.6,26.75] to [9.3,13.6,26.75] 9jei-lpm3-58-@zt02"
+   ],
+   "spot": ["-5 mm","9.5 mm","26.75 mm"],
+   "force": [0,0,"35 N"]
+  }
+ ]
+}

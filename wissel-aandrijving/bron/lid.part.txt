@@ -1,0 +1,77 @@
+partdown 3
+part "Lid" {
+  material "PETG"
+  color "#5b6468"
+  made by print(walls: 3, infill: 25)
+  or made by print(process: "SLS"), material "PA12"
+
+  param rim: length = 26.6 mm "Height it sits at"
+  param top: length = 31 mm "Height of its top"
+  param roof: length = 2 mm "Thickness of the roof"
+  param over_slider: length = 26.75 mm "Underside above the slider"
+  param slip: length = 0.2 mm "Gap beside the lips"
+  param hook_at: length = -22 mm "Middle of the hooks, along the box"
+  param hook_w: length = 16 mm "Width of each hook"
+  param hook_t: length = 2.4 mm "Thickness of each hook's arm"
+  param reach: length = 1.4 mm "How far each hook goes under the base"
+
+  // Cap, flush with the base
+  sketch cap_plan on xy(rim) { outline = rect(77.3 mm, 32 mm, center: [-29.35 mm, 0], corner: [2.5 mm, 0, 0, 2.5 mm]) }
+  cap = extrude(cap_plan, top - rim)
+
+  // Beveled top edge
+  bevel = chamfer(edges(cap.top, cap.side(outline.bottom) + cap.side(outline.top) + cap.side(outline.left), convex), 1.6 mm)
+
+  // Room for the top of the motor
+  sketch room_plan on xy(rim) { room = rect(60.8 mm, 27.2 mm, center: [-42.2 mm, 0]) }
+  room = cut(room_plan, depth: top - roof - rim, from: rim - top + roof)
+
+  // why: the points snap over only after a firm push, so the slider must not rise off the gear. A springy strip here was too weak
+  // Clearance above the slider
+  sketch relief_plan on xy(over_slider) { relief = rect(21.7 mm, 27.2 mm, center: [-1.25 mm, 0]) }
+  relief = cut(relief_plan, depth: 1 mm)
+
+  // Rail that keeps the slider straight
+  sketch rail_plan on xz(13.2 mm) { rail = polygon([[-6.75 mm, 25.05 mm], [-8.5 mm, 25.05 mm], [-10.75 mm, 27.3 mm], [-6.75 mm, 27.3 mm]]) }
+  rail = extrude(rail_plan, 26.4 mm, down: true)
+
+  // Lips that drop inside the side walls and stiffen the roof
+  sketch lip_plan on xy(22 mm) {
+    lip = rect(47.8 mm, 1.6 mm, center: [-36.1 mm, 13.6 mm - slip - 0.8 mm])
+    lips = lip + mirror(lip, across: x)
+  }
+  lips = extrude(lip_plan, 7.4 mm)
+
+  // why: the gear pushes the slider up hard enough to pop small clicks open, so these grip under the base
+  let gap = 16.15 mm
+  let out = gap + hook_t
+  let tip = 16 mm - reach
+  // Two arms that hook under the base, each with a ledge to pull it free
+  sketch hook_plan on yz(hook_at - hook_w / 2) {
+    arm = polygon([[15 mm, top], [15 mm, rim], [gap, rim], [gap, -0.2 mm], [tip, -0.6 mm], [tip, -0.9 mm], [16.6 mm, -2.8 mm], [17.4 mm, -2.8 mm], [17.4 mm, -1.4 mm], [out, -0.3 mm], [out, 2 mm], [out + 1.6 mm, 3.6 mm], [out + 1.6 mm, 4.4 mm], [out, 6 mm], [out, top - 2 mm], [out - 2 mm, top]])
+    arms = arm + mirror(arm, across: y)
+  }
+  hooks = extrude(hook_plan, hook_w)
+
+  // Tongue that hooks into the end wall
+  // why: its underside slopes, so the lid can hook in at an angle
+  sketch tongue_plan on xz { tongue = polygon([[9 mm, 29.1 mm], [9 mm, 27.7 mm], [9.3 mm, 27.7 mm], [10.8 mm, 28.2 mm], [10.8 mm, 29.1 mm]]) }
+  tongue = extrude(tongue_plan, 13.5 mm, both: true)
+  // Rounded root, so the tongue does not tear off
+  tongue_root = fillet(edges(tongue, cap.side(outline.right), concave), 0.25 mm)
+
+  // why: longer than the tab, so the lid can hook in at an angle
+  // Slot for the yellow thumb tab
+  sketch slot_plan on xy(top) { slot = rect(10.6 mm, 14.4 mm, center: [-0.4 mm, 0], corner: 1.2 mm) }
+  tab_slot = cut(slot_plan)
+
+  // Marks: straight toward the front, branching toward the track
+  sketch mark_plan on xy(top) {
+    straight = stroke([[-4.5 mm, -10.6 mm], [3.5 mm, -10.6 mm]], width: 1 mm)
+    branch = stroke([[-4.5 mm, 12.4 mm], [3.5 mm, 12.4 mm]], width: 1 mm) + stroke([[-2.5 mm, 12.4 mm], [3.2 mm, 9.2 mm]], width: 1 mm)
+  }
+  marks = cut(mark_plan, depth: 0.6 mm)
+
+  frame print_bed = place(origin: [0, 0, top], z: [0, 0, 1])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

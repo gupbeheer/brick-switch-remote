@@ -1,0 +1,9 @@
+.DS_Store
+# Lokaal 3D Builds-programma van Anthropic: niet inchecken, zie CLAUDE.md
+.3d-builds/
+# Berekende uitvoer
+bron/*.mesh.txt
+bron/*.stress.txt
+# Gesneden bestanden uit Bambu Studio
+*.gcode
+*.gcode.3mf

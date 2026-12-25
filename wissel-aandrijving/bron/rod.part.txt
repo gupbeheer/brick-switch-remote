@@ -1,0 +1,13 @@
+partdown 3
+part "Track rod" {
+  material "ABS"
+  color "#3b4145"
+  bought
+  designation ""
+  // rough: only the end of the track's own rod, with its two fingers 5.1 apart
+  sketch strip_plan on xy(-1 mm) { strip = slot(from: [0, -11.8 mm + 2.4 mm], to: [0, 82 mm], width: 4.6 mm) }
+  strip = extrude(strip_plan, 1.2 mm)
+  sketch finger_plan on xy(0) { fingers = rect(3.4 mm, 1.5 mm, center: [0, -7.65 mm]) + rect(3.4 mm, 1.5 mm, center: [0, -1.05 mm]) }
+  fingers = extrude(finger_plan, 6.2 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 1, 0], x: [1, 0, 0])
+}
