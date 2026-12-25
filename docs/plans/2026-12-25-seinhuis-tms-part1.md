@@ -434,17 +434,17 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Write the systemd unit:**
+- [x] **Step 1: Write the systemd unit:**
   - `[Unit] After=bluetooth.target network-online.target`
   - `[Service]`: `User=pi`, `WorkingDirectory=/home/pi/seinhuis-tms/controller`, `ExecStart=/usr/bin/node server/src/main.ts`, `Environment=PORT=8080`, plus the env from Task 8 (for option 1: `NOBLE_BINDINGS=dbus`), `Restart=on-failure`
   - `[Install] WantedBy=multi-user.target`
-- [ ] **Step 2: Write `controller/CLAUDE.md`:**
+- [x] **Step 2: Write `controller/CLAUDE.md`:**
   - What it is, with a link to the spec.
   - Commands: test, dev, build, start, hardware check.
   - Pi install steps: Node 24, clone, `npm install`, `npm run build:web`, copy the unit to `/etc/systemd/system/`, then `systemctl enable --now seinhuis-tms`.
   - The chosen Bluetooth option, and the rule that Bluetooth tests run in a terminal with Bluetooth access, never in Claude's shell.
 - [ ] **Step 3: By hand on the Pi.** Install as written, reboot, and open `http://<pi-name>.local:8080` from the iPad. Expected: the page loads, hubs connect and switches throw.
-- [ ] **Step 4: Commit** `git commit -m "Add Raspberry Pi deployment for Seinhuis TMS"`
+- [x] **Step 4: Commit** `git commit -m "Add Raspberry Pi deployment for Seinhuis TMS"`
 
 ### Task 14: Final check
 
