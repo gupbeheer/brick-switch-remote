@@ -130,12 +130,14 @@ export function cellAt(layout: Pick<Layout, 'cells'>, x: number, y: number): Cel
 export function openEnds(
   layout: Pick<Layout, 'width' | 'height' | 'cells'>,
 ): Array<{ x: number; y: number; point: Point }> {
+  // Indexed, so that a full 64 x 64 grid stays quick to redraw.
+  const byPosition = new Map(layout.cells.map((cell) => [`${cell.x},${cell.y}`, cell]));
   return layout.cells.flatMap(({ x, y, ...shape }) =>
     points(shape)
       .filter((point) => {
         const next = neighbour(x, y, point);
         if (next.x < 0 || next.y < 0 || next.x >= layout.width || next.y >= layout.height) return true;
-        const other = cellAt(layout, next.x, next.y);
+        const other = byPosition.get(`${next.x},${next.y}`);
         return !other || !points(other).includes(opposite(point));
       })
       .map((point) => ({ x, y, point })),
