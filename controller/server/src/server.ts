@@ -16,6 +16,9 @@ const WRONG_PINS_PER_WINDOW = 10;
 const WRONG_PIN_WINDOW_MS = 60_000;
 const WRONG_PIN_DELAY_MS = 1000;
 
+/** Above the limit of the protocol, so that a message just over it gets an error and not a close. */
+const MAX_PAYLOAD_BYTES = 2 * MAX_MESSAGE_BYTES;
+
 const HEARTBEAT_MS = 5000;
 /** A client that has not answered a ping for this long is gone. */
 const PONG_TIMEOUT_MS = 15_000;
@@ -48,12 +51,10 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.stopAll();
     case 'throwSwitch':
       return controller.throwSwitch(message.switchId, message.position);
-    case 'pairBox':
-      return controller.pairBox(message.boxId);
-    case 'scanHubs':
-      return controller.scanHubs();
-    case 'connectHub':
-      return controller.connectHub(message.hubId);
+    case 'deviceAction':
+      return controller.deviceAction(message.deviceId, message.action);
+    case 'driverAction':
+      return controller.driverAction(message.driver, message.action);
     case 'saveTrain':
       return controller.saveTrain(message.train);
     case 'deleteTrain':
@@ -62,10 +63,12 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.saveSwitch(message.switch);
     case 'deleteSwitch':
       return controller.deleteSwitch(message.id);
-    case 'saveBox':
-      return controller.saveBox(message.box);
-    case 'deleteBox':
-      return controller.deleteBox(message.id);
+    case 'saveDevice':
+      return controller.saveDevice(message.device);
+    case 'deleteDevice':
+      return controller.deleteDevice(message.id);
+    case 'saveDriverSettings':
+      return controller.saveDriverSettings(message.driver, message.settings);
     case 'setPin':
       return controller.setPin(message.pin);
     case 'dismissError':
@@ -181,15 +184,31 @@ export async function startServer(opts: {
   }
 
   async function receive(socket: WebSocket, client: Client, raw: string): Promise<void> {
-    if (closed || client.wrongPins >= WRONG_PINS_PER_CLIENT) return;
+    if (closed) return;
+    // A client that guessed too often is only still heard when it stops the trains.
+    const lockedOut = client.wrongPins >= WRONG_PINS_PER_CLIENT;
     try {
       const message = parseClientMessage(raw);
-      if (message.type === 'auth') authorise(socket, client, message.pin);
       // The emergency stop works from every browser, also without the PIN.
-      else if (!client.authorised && message.type !== 'stopAll') refuse(socket, 'PIN required');
-      else await run(controller, message);
+      if (message.type === 'stopAll') await run(controller, message);
+      else if (lockedOut) return;
+      else if (message.type === 'auth') authorise(socket, client, message.pin);
+      else if (!client.authorised) refuse(socket, 'PIN required');
+      else {
+        await run(controller, message);
+        if (message.type === 'setPin' && message.pin !== null) signOutOthers(socket);
+      }
     } catch (error) {
-      refuse(socket, error instanceof Error ? error.message : String(error));
+      if (!lockedOut) refuse(socket, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  /** A new PIN counts at once: every browser but the one that set it has to enter it. */
+  function signOutOthers(own: WebSocket): void {
+    for (const [socket, client] of clients) {
+      if (socket === own || !client.authorised) continue;
+      client.authorised = false;
+      send(socket, { type: 'authRequired', pinChanged: true });
     }
   }
 
@@ -199,7 +218,7 @@ export async function startServer(opts: {
       response.destroy();
     });
   });
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_PAYLOAD_BYTES });
 
   http.on('upgrade', (request, stream, head) => {
     const reject = (status: string) => {

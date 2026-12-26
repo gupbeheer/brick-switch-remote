@@ -1,20 +1,19 @@
 import { useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
+import { defaults } from '../../../server/src/drivers/fields.ts';
+import type { DeviceConfig, DriverInfo, Role, Settings as Values, TrainConfig } from '../../../server/src/drivers/types.ts';
+import { DeviceActions, DeviceStatusLine, fittingActions } from '../components/Device.tsx';
+import { FieldsForm } from '../components/FieldsForm.tsx';
 import { t } from '../i18n/i18n.ts';
 import type { Send } from '../useServer.ts';
 import { TrackEditor, mayLeaveEditor, newId } from './TrackEditor.tsx';
 
-type Box = State['config']['boxes'][number];
-type Switch = State['config']['switches'][number];
-type Train = State['config']['trains'][number];
-
-/** Runs `save` with the fields of the form; a form that adds something is emptied afterwards. */
-function submit(save: (fields: FormData) => void, reset = false) {
-  return (event: FormEvent<HTMLFormElement>) => {
+/** Runs `save` instead of sending the form to the server as a page load. */
+function submit(save: () => void) {
+  return (event: FormEvent) => {
     event.preventDefault();
-    save(new FormData(event.currentTarget));
-    if (reset) event.currentTarget.reset();
+    save();
   };
 }
 
@@ -31,180 +30,314 @@ function Buttons({ onDelete }: { onDelete?: () => void }) {
   );
 }
 
-function NameField({ value }: { value?: string }) {
+function NameField({ value, onChange }: { value: string; onChange: (name: string) => void }) {
   return (
     <label>
       {t('name')}
-      <input name="name" defaultValue={value} maxLength={40} autoComplete="off" />
+      <input value={value} onChange={({ target }) => onChange(target.value)} maxLength={40} autoComplete="off" />
     </label>
   );
 }
 
-function BoxForm({ box, send }: { box?: Box; send: Send }) {
-  const save = (fields: FormData) =>
-    send({ type: 'saveBox', box: { id: box?.id ?? newId(), name: String(fields.get('name')), kind: 'aseries' } });
+const driverName = (id: string) => t(`drivers.${id}.name`);
+
+interface DeviceProps {
+  device: DeviceConfig;
+  driver: DriverInfo;
+  state: State;
+  send: Send;
+}
+
+function DeviceForm({ device, driver, state, send }: DeviceProps) {
+  const [name, setName] = useState(device.name);
+  const [settings, setSettings] = useState(device.settings);
   return (
-    <form className="card" aria-label={box?.name || t(box ? 'box' : 'newBox')} onSubmit={submit(save, !box)}>
-      {!box && <h3>{t('newBox')}</h3>}
-      <NameField value={box?.name} />
-      <Buttons onDelete={box && (() => send({ type: 'deleteBox', id: box.id }))} />
+    <form
+      className="card"
+      aria-label={device.name || t('device')}
+      onSubmit={submit(() => send({ type: 'saveDevice', device: { ...device, name, settings } }))}
+    >
+      <DeviceStatusLine device={device} state={state} />
+      {fittingActions(state, device).length > 0 && (
+        <div className="row">
+          <DeviceActions device={device} state={state} send={send} />
+        </div>
+      )}
+      <NameField value={name} onChange={setName} />
+      <FieldsForm
+        driver={driver.id}
+        fields={driver.deviceFields}
+        value={settings}
+        found={state.found[driver.id]}
+        onChange={setSettings}
+      />
+      <Buttons onDelete={() => send({ type: 'deleteDevice', id: device.id })} />
     </form>
   );
 }
 
-function SwitchForm({ item, boxes, send }: { item?: Switch; boxes: Box[]; send: Send }) {
-  const save = (fields: FormData) =>
-    send({
-      type: 'saveSwitch',
-      switch: {
-        id: item?.id ?? newId(),
-        name: String(fields.get('name')),
-        boxId: String(fields.get('boxId')),
-        output: fields.get('output') === 'B' ? 'B' : 'A',
-        power: Number(fields.get('power')),
-        ms: Number(fields.get('ms')),
-        straightIsForward: fields.has('straightIsForward'),
-      },
-    });
+function NewDeviceForm({ state, send }: { state: State; send: Send }) {
+  const [draft, setDraft] = useState<{ driver: string; name: string; settings: Values } | null>(null);
+  const driver = state.drivers.find((item) => item.id === draft?.driver);
+  const save = () => {
+    if (!draft) return;
+    send({ type: 'saveDevice', device: { id: newId(), ...draft } });
+    setDraft(null);
+  };
+  const choose = (id: string) => {
+    const next = state.drivers.find((item) => item.id === id)!;
+    setDraft({ driver: id, name: draft?.name ?? '', settings: defaults(next.deviceFields) });
+  };
   return (
-    <form className="card" aria-label={item?.name || t(item ? 'switch' : 'newSwitch')} onSubmit={submit(save, !item)}>
-      {!item && <h3>{t('newSwitch')}</h3>}
-      <NameField value={item?.name} />
-      <div className="row">
-        <label>
-          {t('box')}
-          <select name="boxId" defaultValue={item?.boxId}>
-            {boxes.map((box) => (
-              <option key={box.id} value={box.id}>
-                {box.name || t('box')}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('output')}
-          <select name="output" defaultValue={item?.output}>
-            <option>A</option>
-            <option>B</option>
-          </select>
-        </label>
-      </div>
-      <div className="row">
-        <label>
-          {t('power')}
-          <input name="power" type="number" min={1} max={100} required defaultValue={item?.power ?? 60} />
-        </label>
-        <label>
-          {t('runTime')}
-          <input name="ms" type="number" min={10} max={2000} required defaultValue={item?.ms ?? 50} />
-        </label>
-      </div>
-      <label className="check">
-        <input name="straightIsForward" type="checkbox" defaultChecked={item?.straightIsForward ?? true} />
-        {t('straightIsForward')}
+    <form className="card" aria-label={t('addDevice')} onSubmit={submit(save)}>
+      <h3>{t('addDevice')}</h3>
+      <label>
+        {t('driver')}
+        <select value={draft?.driver ?? ''} onChange={({ target }) => choose(target.value)} required>
+          <option value="" disabled>
+            {t('choose')}
+          </option>
+          {state.drivers.map((item) => (
+            <option key={item.id} value={item.id}>
+              {driverName(item.id)}
+            </option>
+          ))}
+        </select>
       </label>
-      <Buttons onDelete={item && (() => send({ type: 'deleteSwitch', id: item.id }))} />
+      {draft && driver && (
+        <>
+          <NameField value={draft.name} onChange={(name) => setDraft({ ...draft, name })} />
+          <FieldsForm
+            driver={driver.id}
+            fields={driver.deviceFields}
+            value={draft.settings}
+            found={state.found[driver.id]}
+            onChange={(settings) => setDraft({ ...draft, settings })}
+          />
+          <Buttons />
+        </>
+      )}
     </form>
   );
 }
 
-function TrainForm({ train, hubs, send }: { train?: Train; hubs: State['hubs']; send: Send }) {
-  const save = (fields: FormData) =>
-    send({
-      type: 'saveTrain',
-      train: {
-        id: train?.id ?? newId(),
-        name: String(fields.get('name')),
-        hubId: String(fields.get('hubId')),
-        port: fields.get('port') === 'B' ? 'B' : 'A',
-      },
-    });
-  // The hub of a saved train stays a choice while it is not found.
-  const missing = train && !hubs.some((hub) => hub.id === train.hubId) ? train.hubId : undefined;
+function Devices({ state, send }: { state: State; send: Send }) {
   return (
-    <form className="card" aria-label={train?.name || t(train ? 'unnamed' : 'newTrain')} onSubmit={submit(save, !train)}>
-      {!train && <h3>{t('newTrain')}</h3>}
-      <NameField value={train?.name} />
-      <div className="row">
-        <label>
-          {t('hub')}
-          {/* The key selects the saved hub again when it is found. */}
-          <select key={hubs.map((hub) => hub.id).join()} name="hubId" defaultValue={train?.hubId ?? ''} required>
-            {!train && (
-              <option value="" disabled>
-                {t('chooseHub')}
-              </option>
+    <>
+      <h2>{t('devices')}</h2>
+      {state.drivers.map((driver) => {
+        const devices = state.config.devices.filter((device) => device.driver === driver.id);
+        // A driver with actions is shown without devices too: a hub has to be found before it can be added.
+        if (devices.length === 0 && driver.driverActions.length === 0) return null;
+        const found = state.found[driver.id] ?? [];
+        return (
+          <section key={driver.id}>
+            <h3>{driverName(driver.id)}</h3>
+            {driver.driverActions.length > 0 && (
+              <div className="row">
+                {driver.driverActions.map((action) => (
+                  <button
+                    key={action}
+                    type="button"
+                    onClick={() => send({ type: 'driverAction', driver: driver.id, action })}
+                  >
+                    {t(`drivers.${driver.id}.actions.${action}`)}
+                  </button>
+                ))}
+              </div>
             )}
-            {missing !== undefined && <option value={missing}>{`${t('hubNotFound')} (${missing})`}</option>}
-            {hubs.map((hub) => (
-              <option key={hub.id} value={hub.id}>
-                {hub.name}
-              </option>
+            {found.length > 0 && <p>{t('found', { names: found.map((item) => item.name).join(', ') })}</p>}
+            {devices.map((device) => (
+              <DeviceForm key={JSON.stringify(device)} device={device} driver={driver} state={state} send={send} />
             ))}
-          </select>
-        </label>
-        <label>
-          {t('port')}
-          <select name="port" defaultValue={train?.port}>
-            <option>A</option>
-            <option>B</option>
-          </select>
-        </label>
+          </section>
+        );
+      })}
+      <NewDeviceForm state={state} send={send} />
+    </>
+  );
+}
+
+interface DriverSettingsProps {
+  driver: DriverInfo;
+  state: State;
+  send: Send;
+  /** How many commands the tab has sent. */
+  commands: number;
+  serverError: string | null;
+  connected: boolean;
+}
+
+function DriverSettingsForm({ driver, state, send, commands, serverError, connected }: DriverSettingsProps) {
+  const saved = state.config.drivers[driver.id] ?? {};
+  const [settings, setSettings] = useState(saved);
+  /** The save that is not answered yet: what may be put back, and when it was sent. */
+  const [sent, setSent] = useState<{ typed: Values | null; at: State; command: number } | null>(null);
+
+  // The server answers a refused save with an error and an accepted one with a new state.
+  if (sent && !connected) {
+    setSent(null);
+  } else if (sent && state !== sent.at && (serverError === null || !sent.typed)) {
+    // A typed secret must not stay in the page.
+    setSettings(saved);
+    setSent(null);
+  } else if (sent?.typed && commands !== sent.command) {
+    // A later error may be about that other command.
+    setSent({ ...sent, typed: null });
+  } else if (sent?.typed && serverError !== null) {
+    setSettings(sent.typed);
+    setSent(null);
+  }
+
+  const save = () => {
+    send({ type: 'saveDriverSettings', driver: driver.id, settings });
+    setSent({ typed: settings, at: state, command: commands + 1 });
+  };
+  const change = (next: Values) => {
+    setSent(null);
+    // Clear works at once, like removing the PIN.
+    if (Object.values(next).includes(null as never)) {
+      send({ type: 'saveDriverSettings', driver: driver.id, settings: next });
+      setSettings(saved);
+    } else setSettings(next);
+  };
+  return (
+    <form className="card" aria-label={driverName(driver.id)} onSubmit={submit(save)}>
+      <h3>{driverName(driver.id)}</h3>
+      <FieldsForm
+        driver={driver.id}
+        fields={driver.driverFields}
+        value={settings}
+        found={state.found[driver.id]}
+        secretsSet={state.secretsSet[driver.id]}
+        onChange={change}
+      />
+      <div className="row">
+        <button type="submit">{t('save')}</button>
       </div>
-      <Buttons onDelete={train && (() => send({ type: 'deleteTrain', id: train.id }))} />
     </form>
   );
 }
 
-function Hardware({ state, send }: { state: State; send: Send }) {
-  const { boxes, switches, trains, hasPin } = state.config;
+const fieldsOf = (driver: DriverInfo, role: Role) => (role === 'train' ? driver.trainFields : driver.switchFields);
+
+interface ItemProps {
+  role: Role;
+  /** Absent for the form that adds one. */
+  item?: TrainConfig;
+  state: State;
+  send: Send;
+}
+
+/** A train or a switch: a device whose driver has the role, and that driver's fields. */
+function ItemForm({ role, item, state, send }: ItemProps) {
+  const [name, setName] = useState(item?.name ?? '');
+  const [deviceId, setDeviceId] = useState(item?.deviceId);
+  /** The settings as edited, and the driver they are for. */
+  const [edited, setEdited] = useState<{ driver: string; settings: Values } | null>(() => {
+    const driver = state.config.devices.find((device) => device.id === item?.deviceId)?.driver;
+    return item && driver ? { driver, settings: item.settings } : null;
+  });
+
+  const devices = state.config.devices.filter((device) =>
+    state.drivers.some((driver) => driver.id === device.driver && driver.roles.includes(role)),
+  );
+  const device = devices.find((other) => other.id === deviceId) ?? devices[0];
+  if (!device) return item ? null : <p>{t('needDevice')}</p>;
+  const driver = state.drivers.find((other) => other.id === device.driver)!;
+  const fields = fieldsOf(driver, role);
+  // Another driver has other settings, so they start at its defaults.
+  const settings = edited?.driver === driver.id ? edited.settings : defaults(fields);
+
+  const save = () => {
+    const next = { id: item?.id ?? newId(), name, deviceId: device.id, settings };
+    send(role === 'train' ? { type: 'saveTrain', train: next } : { type: 'saveSwitch', switch: next });
+    if (item) return;
+    setName('');
+    setDeviceId(undefined);
+    setEdited(null);
+  };
+  const remove = () => send({ type: role === 'train' ? 'deleteTrain' : 'deleteSwitch', id: item!.id });
+  const title = role === 'train' ? 'newTrain' : 'newSwitch';
+  const fallback = item ? (role === 'train' ? 'unnamed' : 'switch') : title;
+
+  return (
+    <form className="card" aria-label={item?.name || t(fallback)} onSubmit={submit(save)}>
+      {!item && <h3>{t(title)}</h3>}
+      <NameField value={name} onChange={setName} />
+      <label>
+        {t('device')}
+        <select value={device.id} onChange={({ target }) => setDeviceId(target.value)}>
+          {devices.map((other) => (
+            <option key={other.id} value={other.id}>
+              {other.name || driverName(other.driver)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <FieldsForm
+        driver={driver.id}
+        fields={fields}
+        value={settings}
+        found={state.found[driver.id]}
+        onChange={(next) => setEdited({ driver: driver.id, settings: next })}
+      />
+      <Buttons onDelete={item && remove} />
+    </form>
+  );
+}
+
+function Items({ role, title, state, send }: { role: Role; title: ReactNode; state: State; send: Send }) {
+  const items = role === 'train' ? state.config.trains : state.config.switches;
+  return (
+    <>
+      <h2>{title}</h2>
+      {items.map((item) => (
+        <ItemForm key={JSON.stringify(item)} role={role} item={item} state={state} send={send} />
+      ))}
+      <ItemForm role={role} state={state} send={send} />
+    </>
+  );
+}
+
+function Hardware({ state, send, serverError, connected = true }: Props) {
+  const { hasPin } = state.config;
+  const [commands, setCommands] = useState(0);
+  const counted: Send = (message) => {
+    setCommands((count) => count + 1);
+    send(message);
+  };
   // The keys hold the whole item, so a change made in another browser shows up in the form.
   return (
     <>
-      <h2>{t('boxes')}</h2>
-      {boxes.map((box) => (
-        <BoxForm key={JSON.stringify(box)} box={box} send={send} />
-      ))}
-      <BoxForm send={send} />
+      <Devices state={state} send={counted} />
 
-      <h2>{t('switches')}</h2>
-      {switches.map((item) => (
-        <SwitchForm key={JSON.stringify(item)} item={item} boxes={boxes} send={send} />
-      ))}
-      {boxes.length === 0 ? <p>{t('needBox')}</p> : <SwitchForm boxes={boxes} send={send} />}
+      {state.drivers.some((driver) => driver.driverFields.length > 0) && <h2>{t('driverSettings')}</h2>}
+      {state.drivers
+        .filter((driver) => driver.driverFields.length > 0)
+        .map((driver) => (
+          <DriverSettingsForm
+            key={JSON.stringify([driver.id, state.config.drivers[driver.id], state.secretsSet[driver.id]])}
+            driver={driver}
+            state={state}
+            send={counted}
+            commands={commands}
+            serverError={serverError}
+            connected={connected}
+          />
+        ))}
 
-      <h2>{t('trains')}</h2>
-      <div className="card">
-        <button type="button" onClick={() => send({ type: 'scanHubs' })}>
-          {t('scan')}
-        </button>
-        <h3>{t('hubs')}</h3>
-        {state.hubs.length === 0 && <p>{t('noHubs')}</p>}
-        {state.hubs.map((hub) => {
-          const busy = state.busy.includes(hub.id);
-          return (
-            <div className="row" key={hub.id}>
-              <span>
-                {hub.name} · {t(hub.connected ? 'hubConnected' : 'hubNotConnected')}
-              </span>
-              {!hub.connected && (
-                <button type="button" disabled={busy} onClick={() => send({ type: 'connectHub', hubId: hub.id })}>
-                  {t(busy ? 'connecting' : 'connect')}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {trains.map((train) => (
-        <TrainForm key={JSON.stringify(train)} train={train} hubs={state.hubs} send={send} />
-      ))}
-      <TrainForm hubs={state.hubs} send={send} />
+      <Items role="switch" title={t('switches')} state={state} send={counted} />
+      <Items role="train" title={t('trains')} state={state} send={counted} />
 
       <h2>{t('pin')}</h2>
       <form
         className="card"
-        onSubmit={submit((fields) => send({ type: 'setPin', pin: String(fields.get('pin')) }), true)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          counted({ type: 'setPin', pin: String(new FormData(event.currentTarget).get('pin')) });
+          event.currentTarget.reset();
+        }}
       >
         <p>{t(hasPin ? 'pinSet' : 'noPin')}</p>
         <label>
@@ -215,7 +348,7 @@ function Hardware({ state, send }: { state: State; send: Send }) {
         <div className="row">
           <button type="submit">{t('save')}</button>
           {hasPin && (
-            <button type="button" onClick={() => send({ type: 'setPin', pin: null })}>
+            <button type="button" onClick={() => counted({ type: 'setPin', pin: null })}>
               {t('removePin')}
             </button>
           )}
@@ -249,7 +382,7 @@ export function Settings({ state, send, serverError, connected }: Props) {
         ))}
       </nav>
       {tab === 'general' ? (
-        <Hardware state={state} send={send} />
+        <Hardware state={state} send={send} serverError={serverError} connected={connected} />
       ) : (
         <TrackEditor state={state} send={send} serverError={serverError} connected={connected} />
       )}

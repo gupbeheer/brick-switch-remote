@@ -1,20 +1,20 @@
-import type { BoxConfig, SwitchConfig, TrainConfig } from './config.ts';
 import type { Position, State } from './controller.ts';
+import type { DeviceConfig, Settings, SwitchConfig, TrainConfig } from './drivers/types.ts';
 
 export type ClientMessage =
   | { type: 'auth'; pin: string }
   | { type: 'setSpeed'; trainId: string; percent: number }
   | { type: 'stopAll' }
   | { type: 'throwSwitch'; switchId: string; position: Position }
-  | { type: 'pairBox'; boxId: string }
-  | { type: 'scanHubs' }
-  | { type: 'connectHub'; hubId: string }
+  | { type: 'deviceAction'; deviceId: string; action: string }
+  | { type: 'driverAction'; driver: string; action: string }
   | { type: 'saveTrain'; train: TrainConfig }
   | { type: 'deleteTrain'; id: string }
   | { type: 'saveSwitch'; switch: SwitchConfig }
   | { type: 'deleteSwitch'; id: string }
-  | { type: 'saveBox'; box: BoxConfig }
-  | { type: 'deleteBox'; id: string }
+  | { type: 'saveDevice'; device: DeviceConfig }
+  | { type: 'deleteDevice'; id: string }
+  | { type: 'saveDriverSettings'; driver: string; settings: Settings }
   | { type: 'setPin'; pin: string | null }
   | { type: 'dismissError'; index: number }
   | { type: 'saveLayout'; layout: unknown; baseVersion: number }
@@ -22,7 +22,8 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { type: 'state'; state: State }
-  | { type: 'authRequired' }
+  /** `pinChanged`: this browser was signed out, so a PIN it remembers is no longer the right one. */
+  | { type: 'authRequired'; pinChanged?: true }
   /** Sent regularly: a client that hears nothing for a while knows the connection is dead. */
   | { type: 'heartbeat' }
   | { type: 'error'; message: string };
@@ -37,7 +38,7 @@ const number: Check = (value) => typeof value === 'number' && Number.isFinite(va
 const integer: Check = (value) => Number.isInteger(value);
 const position: Check = (value) => value === 'straight' || value === 'turn';
 const pin: Check = (value) => value === null || typeof value === 'string';
-// The controller checks the whole layout before it saves.
+// The controller checks the whole layout, and all settings, before it saves.
 const object: Check = (value) => typeof value === 'object' && value !== null;
 // The id is all that is needed here; the controller checks the rest before it saves.
 const item: Check = (value) => typeof (value as { id?: unknown } | null | undefined)?.id === 'string';
@@ -47,15 +48,15 @@ const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   setSpeed: { trainId: string, percent: number },
   stopAll: {},
   throwSwitch: { switchId: string, position },
-  pairBox: { boxId: string },
-  scanHubs: {},
-  connectHub: { hubId: string },
+  deviceAction: { deviceId: string, action: string },
+  driverAction: { driver: string, action: string },
   saveTrain: { train: item },
   deleteTrain: { id: string },
   saveSwitch: { switch: item },
   deleteSwitch: { id: string },
-  saveBox: { box: item },
-  deleteBox: { id: string },
+  saveDevice: { device: item },
+  deleteDevice: { id: string },
+  saveDriverSettings: { driver: string, settings: object },
   setPin: { pin },
   dismissError: { index: number },
   saveLayout: { layout: object, baseVersion: number },

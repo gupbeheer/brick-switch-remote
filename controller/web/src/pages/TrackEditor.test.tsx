@@ -17,17 +17,22 @@ function layout(cells: Cell[] = [], version = 3, blocks: Layout['blocks'] = []):
 }
 
 const item = (id: string, name: string) => ({
-  id, name, boxId: 'b', output: 'A' as const, power: 60, ms: 50, straightIsForward: true,
+  id, name, deviceId: 'b', settings: {},
 });
 
 function state(saved: Layout = layout()): State {
   return {
-    config: { boxes: [], switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')], trains: [], hasPin: false },
+    config: {
+      version: 2, drivers: {}, devices: [], trains: [], hasPin: false,
+      switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')],
+    },
     layout: saved,
-    hubs: [],
+    drivers: [],
+    devices: {},
+    found: {},
+    secretsSet: {},
     speeds: {},
     switchPositions: {},
-    pairedBoxes: [],
     busy: [],
     errors: [],
   };

@@ -5,6 +5,8 @@
   "type": "module",
   "dependencies": {
     "@stoprocent/bleno": "^0.13.1",
+    "aedes": "^2.2.1",
+    "mqtt": "^5.18.1",
     "node-poweredup": "^10.1.0",
     "ws": "^8.23.4"
   },

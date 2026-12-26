@@ -1,5 +1,6 @@
 import type { networkInterfaces } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import type { Config } from './config.ts';
 
 /** `controller/server/data`, wherever the server is started from. */
 export function defaultDataDir(): string {
@@ -22,4 +23,13 @@ export function serverUrls(
     .map(({ address }) => address);
   const hosts = ['localhost', `${hostname.replace(/\.local$/i, '')}.local`, ...addresses];
   return hosts.map((host) => `http://${host}:${port}`);
+}
+
+/** The boards that may log in to the built-in MQTT broker, and their password ('' when none is set). */
+export function mqttBoards(config: Config): { names: Set<string>; password: string } {
+  const boards = config.devices.filter((device) => device.driver === 'mqtt');
+  return {
+    names: new Set(boards.map((device) => String(device.settings.board))),
+    password: String(config.drivers.mqtt?.boardPassword ?? ''),
+  };
 }

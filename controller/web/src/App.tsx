@@ -28,7 +28,7 @@ function Alert({ text, onDismiss }: { text: string; onDismiss?: () => void }) {
 }
 
 export function App() {
-  const { state, status, send, error, clearError } = useServer();
+  const { state, status, send, error, clearError, pinChanged } = useServer();
   const [page, setPage] = useState<'drive' | 'settings'>('drive');
   const [stops, setStops] = useState(0);
   const [stopNotSent, setStopNotSent] = useState(false);
@@ -90,6 +90,7 @@ export function App() {
               send({ type: 'auth', pin: String(new FormData(event.currentTarget).get('pin')) });
             }}
           >
+            {pinChanged && <p>{t('pinChanged')}</p>}
             <label>
               {t('pin')}
               <input name="pin" type="password" inputMode="numeric" autoComplete="current-password" required />

@@ -170,6 +170,34 @@ describe('useServer', () => {
     expect(socket().sent).toEqual([]);
   });
 
+  it('forgets the PIN and sends nothing by itself when the PIN was changed', () => {
+    const { result } = renderHook(() => useServer());
+    act(() => socket().receive({ type: 'authRequired' }));
+    act(() => result.current.send({ type: 'auth', pin: '1234' }));
+    act(() => socket().receive({ type: 'state', state }));
+    act(() => {
+      result.current.send(speed(40));
+      result.current.send(speed(60));
+    });
+    const sent = socket().sent.length;
+
+    act(() => socket().receive({ type: 'authRequired', pinChanged: true }));
+    expect(result.current.status).toBe('authRequired');
+    expect(result.current.pinChanged).toBe(true);
+    wait(1000);
+    expect(socket().sent).toHaveLength(sent);
+
+    act(() => socket().close());
+    wait(2000);
+    act(() => socket().receive({ type: 'authRequired' }));
+    expect(socket().sent).toEqual([]);
+    expect(result.current.pinChanged).toBe(true);
+
+    act(() => result.current.send({ type: 'auth', pin: '5678' }));
+    act(() => socket().receive({ type: 'state', state }));
+    expect(result.current.pinChanged).toBe(false);
+  });
+
   it('remembers an accepted PIN and forgets a refused one', () => {
     const { result } = renderHook(() => useServer());
     act(() => socket().receive({ type: 'authRequired' }));

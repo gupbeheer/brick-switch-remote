@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { newSwitch } from './config.ts';
 import { emptyLayout } from './layout/layout.ts';
 import { parseClientMessage } from './protocol.ts';
 
@@ -8,15 +7,15 @@ const messages = [
   { type: 'setSpeed', trainId: 't1', percent: -40 },
   { type: 'stopAll' },
   { type: 'throwSwitch', switchId: 's1', position: 'turn' },
-  { type: 'pairBox', boxId: 'b1' },
-  { type: 'scanHubs' },
-  { type: 'connectHub', hubId: 'h1' },
-  { type: 'saveTrain', train: { id: 't1', name: 'Red', hubId: 'h1', port: 'A' } },
+  { type: 'saveTrain', train: { id: 't1', name: 'Red', deviceId: 'd1', settings: { port: 'A' } } },
   { type: 'deleteTrain', id: 't1' },
-  { type: 'saveSwitch', switch: newSwitch('s1', 'b1', 'A') },
+  { type: 'saveSwitch', switch: { id: 's1', name: 'Yard', deviceId: 'b1', settings: { index: 0 } } },
   { type: 'deleteSwitch', id: 's1' },
-  { type: 'saveBox', box: { id: 'b1', name: 'Box', kind: 'aseries' } },
-  { type: 'deleteBox', id: 'b1' },
+  { type: 'saveDevice', device: { id: 'b1', name: 'Box', driver: 'aseries', settings: {} } },
+  { type: 'deleteDevice', id: 'b1' },
+  { type: 'deviceAction', deviceId: 'b1', action: 'pair' },
+  { type: 'driverAction', driver: 'poweredUp', action: 'scan' },
+  { type: 'saveDriverSettings', driver: 'mqtt', settings: { boardPassword: 'abcdefgh' } },
   { type: 'setPin', pin: '1234' },
   { type: 'setPin', pin: null },
   { type: 'dismissError', index: 0 },
@@ -48,8 +47,18 @@ describe('parseClientMessage', () => {
     ['a fractional x', '{"type":"setManualSwitch","x":1.5,"y":0,"position":"turn"}', 'x'],
     ['a y that is no number', '{"type":"setManualSwitch","x":1,"y":"0","position":"turn"}', 'y'],
     ['a bad manual position', '{"type":"setManualSwitch","x":1,"y":0,"position":null}', 'position'],
+    ['a device without id', '{"type":"saveDevice","device":{}}', 'device'],
+    ['a device id that is no text', '{"type":"deleteDevice","id":1}', 'id'],
+    ['a device action without action', '{"type":"deviceAction","deviceId":"b1"}', 'action'],
+    ['a driver action without driver', '{"type":"driverAction","action":"scan"}', 'driver'],
+    ['driver settings that are no object', '{"type":"saveDriverSettings","driver":"mqtt","settings":"x"}', 'settings'],
   ])('rejects %s', (_, raw, reason) => {
     expect(() => parseClientMessage(raw)).toThrow(reason);
+  });
+
+  it.each(['pairBox', 'scanHubs', 'connectHub', 'saveBox', 'deleteBox'])('no longer knows %s', (type) => {
+    expect(() => parseClientMessage(JSON.stringify({ type, boxId: 'b1', hubId: 'h1', id: 'b1', box: { id: 'b1' } })))
+      .toThrow('unknown type');
   });
 
   it('accepts a saveLayout with a full 64 x 64 layout', () => {

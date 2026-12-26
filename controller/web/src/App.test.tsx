@@ -44,6 +44,14 @@ describe('App on the PIN screen', () => {
     expect(MockSocket.last.sent).toEqual([{ type: 'stopAll' }, { type: 'stopAll' }]);
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('says that the PIN was changed', () => {
+    render(<App />);
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'authRequired' }) }));
+    expect(screen.queryByText('The PIN was changed. Enter the new PIN.')).toBeNull();
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'authRequired', pinChanged: true }) }));
+    expect(screen.getByText('The PIN was changed. Enter the new PIN.')).toBeTruthy();
+  });
 });
 
 describe('App with unsaved track changes', () => {
@@ -62,9 +70,9 @@ describe('App with unsaved track changes', () => {
   it('asks before the Drive page replaces the editor', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const state = {
-      config: { boxes: [], switches: [], trains: [], hasPin: false },
+      config: { version: 2, devices: [], drivers: {}, switches: [], trains: [], hasPin: false },
       layout: { version: 0, width: 8, height: 6, cells: [], blocks: [] },
-      hubs: [], speeds: {}, switchPositions: {}, pairedBoxes: [], busy: [], errors: [],
+      drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, busy: [], errors: [],
     };
     render(<App />);
     act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));

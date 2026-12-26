@@ -2,7 +2,9 @@ import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NetworkInterfaceInfo } from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dataDir, defaultDataDir, serverUrls } from './startup.ts';
+import { emptyConfig } from './config.ts';
+import type { Config } from './config.ts';
+import { dataDir, defaultDataDir, mqttBoards, serverUrls } from './startup.ts';
 
 const serverData = resolve(fileURLToPath(new URL('.', import.meta.url)), '../data');
 
@@ -50,5 +52,23 @@ describe('serverUrls', () => {
 
   it('does not add .local twice', () => {
     expect(serverUrls(80, 'Studio.local', {})).toEqual(['http://localhost:80', 'http://Studio.local:80']);
+  });
+});
+
+describe('mqttBoards', () => {
+  it('names the MQTT devices and gives their password', () => {
+    const config: Config = {
+      ...emptyConfig(),
+      drivers: { mqtt: { boardPassword: 'abcdefgh' } },
+      devices: [
+        { id: 'm1', name: 'Yard', driver: 'mqtt', settings: { board: 'yard' } },
+        { id: 'b1', name: 'Box', driver: 'aseries', settings: {} },
+      ],
+    };
+    expect(mqttBoards(config)).toEqual({ names: new Set(['yard']), password: 'abcdefgh' });
+  });
+
+  it('gives an empty password when none is set', () => {
+    expect(mqttBoards(emptyConfig())).toEqual({ names: new Set(), password: '' });
   });
 });
