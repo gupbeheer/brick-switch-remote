@@ -8,6 +8,7 @@ User=pi
 WorkingDirectory=/home/pi/seinhuis-tms/controller
 ExecStart=/usr/bin/node server/src/main.ts
 Environment=PORT=8080
+Environment=MQTT_PORT=1883
 # Bluetooth option 1 (BlueZ over D-Bus) is PROVISIONAL until the hardware check
 # has run on the Pi. Fallbacks, see controller/CLAUDE.md:
 #   2 (raw HCI):    replace the line below with NOBLE_MULTI_ROLE=1 and SEINHUIS_ADVERTISER=bleno

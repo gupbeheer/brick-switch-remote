@@ -300,10 +300,10 @@ controller/web/src/
 
 **Security flag:** `none`
 
-- [ ] **Step 1: `controller/CLAUDE.md`:** a short "Drivers" section: where drivers live, how to add one (folder with `info.ts` and `driver.ts`, one line in `drivers/index.ts`, labels in both language files, run `driverContract`); the MQTT port and env vars; the topic table by reference to the spec; `config.v1.json.bak`.
-- [ ] **Step 2: Unit file:** add `Environment=MQTT_PORT=1883`.
-- [ ] **Step 3: Run the whole suite:** `cd controller && npm test` — Expected: all pass.
-- [ ] **Step 4: Typecheck and build:** `cd controller && npx tsc -p server && npx tsc -p web && npm run build:web` — Expected: no errors.
-- [ ] **Step 5: Purity and names:** `grep -n "^import" controller/server/src/drivers/types.ts controller/server/src/drivers/fields.ts controller/server/src/drivers/*/info.ts` — Expected: only `import type` lines or imports of each other; `git ls-files controller | grep -i lego` — Expected: no output; `grep -rn "aSeriesBox\|pairedBoxes" controller/server/src controller/web/src` — Expected: no output.
+- [x] **Step 1: `controller/CLAUDE.md`:** a short "Drivers" section: where drivers live, how to add one (folder with `info.ts` and `driver.ts`, one line in `drivers/index.ts`, labels in both language files, run `driverContract`); the MQTT port and env vars; the topic table by reference to the spec; `config.v1.json.bak`.
+- [x] **Step 2: Unit file:** add `Environment=MQTT_PORT=1883`.
+- [x] **Step 3: Run the whole suite:** `cd controller && npm test` — Expected: all pass.
+- [x] **Step 4: Typecheck and build:** `cd controller && npx tsc -p server && npx tsc -p web && npm run build:web` — Expected: no errors.
+- [x] **Step 5: Purity and names:** `grep -n "^import" controller/server/src/drivers/types.ts controller/server/src/drivers/fields.ts controller/server/src/drivers/*/info.ts` — Expected: only `import type` lines or imports of each other; `git ls-files controller | grep -i lego` — Expected: no output; `grep -rn "aSeriesBox\|pairedBoxes" controller/server/src controller/web/src` — Expected: no output.
 - [ ] **Step 6: By hand** (the user, in Terminal; Bluetooth): start the server on the existing part 1 config and see it converted; throw an A Series switch; drive the Powered Up train; put a train motor on an A Series output and drive it while throwing a switch on the other output; with `npx mqtt sub -h <mac> -u b1 -P <password> -t 'seinhuis/b1/switch/+/set'` and `npx mqtt pub … -t seinhuis/b1/switch/0/state -m straight -r` act as a board and throw a switch from the page.
-- [ ] **Step 7: Commit** `git commit -m "Document the TMS drivers"`
+- [x] **Step 7: Commit** `git commit -m "Document the TMS drivers"`
