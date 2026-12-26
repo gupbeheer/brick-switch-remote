@@ -379,8 +379,13 @@ export class Engine {
         if (record.plan !== run) return;
       } else {
         if (!record.place) throw new Error(`${this.trainName(trainId)} is not placed`);
+        const turned = reversed(this.host.layout(), record.place, this.host.positions());
+        // Flipping the motor without turning the place would drive against the route.
+        if (turned.toward === record.place.toward) {
+          throw new Error(`cannot turn round at ${record.place.x},${record.place.y}`);
+        }
         // The arrival stays: leaving again uses the stop time of the way in.
-        record.place = reversed(this.host.layout(), record.place, this.host.positions());
+        record.place = turned;
         record.backwards = !record.backwards;
         this.notify();
       }

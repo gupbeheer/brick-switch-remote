@@ -333,6 +333,17 @@ describe('direction', () => {
     expect(ctx.engine.state().trains.t1).toMatchObject({ place: null, run: 'idle', backwards: false });
   });
 
+  it('a reverse that cannot turn the train ends the plan and keeps the direction', async () => {
+    const ctx = shuttle([reverse, wait(1)]);
+    const before = ctx.engine.state().trains.t1.place;
+    // No other end to face: here the cell is gone and no layout change was handled yet.
+    ctx.layout = { ...ctx.layout, cells: ctx.layout.cells.filter((c) => !(c.x === before!.x && c.y === before!.y)) };
+    ctx.engine.startPlan('t1');
+    await ctx.advance(1);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: before, run: 'idle', backwards: false });
+    expect(ctx.reports).toEqual([`Train 1: cannot turn round at ${before!.x},${before!.y}`]);
+  });
+
   it('placing resets the direction', async () => {
     const ctx = shuttle([reverse, wait(1)]);
     ctx.engine.startPlan('t1');

@@ -148,6 +148,8 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   its path through that cell. Driving on from there, the time to leave the block is the
   stop time of the way it came in (the same stretch, driven backwards), unless a `start`
   time for the new place exists. A train placed by hand and then reversed needs one.
+  If the cell has no other end to face, the step fails: the plan ends with "cannot turn
+  round at <x>,<y>", and the train keeps its place and direction.
 - Pause: the current step finishes (a drive ends at its stop point, a wait runs out),
   then the plan holds. Resume continues with the next step.
 - Stop: brakes now; the plan ends; a train that was moving is no longer placed and its
