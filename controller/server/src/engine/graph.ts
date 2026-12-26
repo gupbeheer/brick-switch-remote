@@ -1,6 +1,6 @@
 // Walks the drawn track from cell to cell: routes, the block ahead, turning a place around.
 // Pure: no runtime imports but geometry.ts, because the web page may load this file.
-import { cellAt, neighbour, opposite, paths, type Cell, type Layout, type Point } from '../layout/geometry.ts';
+import { cellAt, neighbour, opposite, paths, type Block, type Cell, type Layout, type Point } from '../layout/geometry.ts';
 import type { Position } from '../controller.ts';
 
 /** A cell and a point on its edge. */
@@ -29,7 +29,7 @@ export interface RouteStep {
 export interface NeededSwitch {
   x: number;
   y: number;
-  /** Null for a switch that no motor is linked to. */
+  /** Null for a manual switch. */
   switchId: string | null;
   position: Position;
 }
@@ -65,6 +65,33 @@ function positionOf(cell: Cell, positions: Positions): Position | null {
   return (cell.switchId === undefined ? null : positions[cell.switchId]) ?? null;
 }
 
+/** A motorised switch that nothing can throw: no train may pass it. */
+const unlinked = (cell: Cell): boolean => cell.kind === 'switch' && cell.switchId === undefined;
+const noMotor = (x: number, y: number): string => `switch at ${x},${y} has no motor linked`;
+
+function needed(cell: Cell, position: Position | null): NeededSwitch | null {
+  return position === null ? null : { x: cell.x, y: cell.y, switchId: cell.switchId ?? null, position };
+}
+
+/** What standing in a cell and facing a branch end asks of its switch. */
+function neededAtStart(cell: Cell | undefined, toward: Point): NeededSwitch | null {
+  // The shared end has two ways, so it asks nothing.
+  const ways = cell ? exits(cell, toward) : [];
+  return ways.length === 1 ? needed(cell!, ways[0].role) : null;
+}
+
+const switchKey = (s: NeededSwitch): string => `${s.x},${s.y}`;
+
+/** The first switch that is needed in another position than earlier in the list. */
+function clash(switches: NeededSwitch[]): NeededSwitch | undefined {
+  const first = new Map<string, Position>();
+  return switches.find((s) => {
+    const earlier = first.get(switchKey(s));
+    if (earlier === undefined) first.set(switchKey(s), s.position);
+    return earlier !== undefined && earlier !== s.position;
+  });
+}
+
 /** A cell walked through, linked back to the start. */
 interface Node {
   x: number;
@@ -75,6 +102,8 @@ interface Node {
   needs: NeededSwitch | null;
   /** The walk has been in another block than the first. */
   left: boolean;
+  /** The switch positions needed so far, by cell; only kept while they limit the walk. */
+  set: ReadonlyMap<string, Position>;
   parent: Node | null;
 }
 
@@ -100,18 +129,28 @@ function routeTo(last: Node): Route {
   return { steps, switches, end: { blockId: last.blockId, x: last.x, y: last.y, toward: last.exit } };
 }
 
-/** The route over the fewest cells to a stop point of the block, never turning around. */
-export function findRoute(layout: Layout, from: Place, toBlockId: string): Route | { error: string } {
-  const target = layout.blocks.find((b) => b.id === toBlockId);
-  if (!target) return { error: 'no such block' };
+/** Whether every position in `a` is also in `b`. */
+const within = (a: ReadonlyMap<string, Position>, b: ReadonlyMap<string, Position>): boolean =>
+  [...a].every(([cell, position]) => b.get(cell) === position);
+
+/** Breadth-first search; with `oneWay`, a branch may not need one switch in two positions. */
+function search(layout: Layout, from: Place, target: Block, oneWay: boolean): Route | { error: string } {
+  const toBlockId = target.id;
+  const own = cellAt(layout, from.x, from.y);
+  const needs = neededAtStart(own, from.toward);
+  if (needs && unlinked(own!)) return { error: noMotor(from.x, from.y) };
 
   const start: Node = {
     x: from.x, y: from.y, entry: null, exit: from.toward,
-    blockId: from.blockId, needs: null, left: false, parent: null,
+    blockId: from.blockId, needs, left: false,
+    set: new Map(oneWay && needs ? [[switchKey(needs), needs.position]] : []),
+    parent: null,
   };
   const queue = [start];
-  const seen = new Set([stateKey(start)]);
+  // Per state, the switch positions it was reached with.
+  const seen = new Map([[stateKey(start), [start.set]]]);
   let outside: string | null = null;
+  let motorless: string | null = null;
   let reached = false;
 
   // The queue grows while it is read, so this is breadth first.
@@ -127,25 +166,55 @@ export function findRoute(layout: Layout, from: Place, toBlockId: string): Route
       outside ??= `${x},${y}`;
       continue;
     }
+    if (unlinked(cell)) {
+      motorless ??= noMotor(x, y);
+      continue;
+    }
     const left = node.left || blockId !== from.blockId;
     const arrived = blockId === toBlockId && (toBlockId !== from.blockId || left);
     reached ||= arrived;
     for (const { exit, role } of ways) {
       if (cell.kind === 'manualSwitch' && cell.manualPosition && cell.manualPosition !== role) continue;
-      const needs = role === null ? null : { x, y, switchId: cell.switchId ?? null, position: role };
-      const next: Node = { x, y, entry, exit, blockId, needs, left, parent: node };
+      const needs = needed(cell, role);
+      let { set } = node;
+      if (oneWay && needs) {
+        const earlier = set.get(switchKey(needs));
+        if (earlier !== undefined && earlier !== role) continue;
+        set = new Map(set).set(switchKey(needs), needs.position);
+      }
+      const next: Node = { x, y, entry, exit, blockId, needs, left, set, parent: node };
       if (arrived && target.stopPoints.some((s) => s.x === x && s.y === y && s.toward === exit)) {
         return routeTo(next);
       }
-      if (seen.has(stateKey(next))) continue;
-      seen.add(stateKey(next));
+      // Reached before with no more switches fixed: nothing new can follow from here.
+      const before = seen.get(stateKey(next)) ?? [];
+      if (before.some((earlier) => within(earlier, set))) continue;
+      seen.set(stateKey(next), [...before, set]);
       queue.push(next);
     }
   }
 
   if (outside !== null) return { error: `track at ${outside} is in no block` };
+  if (motorless !== null) return { error: motorless };
   if (reached) return { error: `${toBlockId} has no stop point in this direction` };
   return { error: `no route to ${toBlockId}` };
+}
+
+/** The route over the fewest cells to a stop point of the block, never turning around. */
+export function findRoute(layout: Layout, from: Place, toBlockId: string): Route | { error: string } {
+  const target = layout.blocks.find((b) => b.id === toBlockId);
+  if (!target) return { error: 'no such block' };
+
+  // All switches are set before departure. The search that minds this is only run when the
+  // shortest route breaks it, because it can visit far more states.
+  let route = search(layout, from, target, false);
+  if ('error' in route) return route;
+  const both = clash(route.switches);
+  if (both) {
+    route = search(layout, from, target, true);
+    if ('error' in route) return { error: `route needs switch at ${both.x},${both.y} both ways` };
+  }
+  return { ...route, switches: [...new Map(route.switches.map((s) => [switchKey(s), s])).values()] };
 }
 
 /** Follows the switches as they are until the track enters another block. */
@@ -163,6 +232,7 @@ export function nextBlock(
     const cell = cellAt(layout, x, y);
     const ways = cell ? exits(cell, entry) : [];
     if (!cell || ways.length === 0) return { error: `track ends at ${x},${y}` };
+    if (unlinked(cell)) return { error: noMotor(x, y) };
     // From a branch end there is only one way, however the switch is set.
     if (ways.length === 1) return ways[0].exit;
     const position = positionOf(cell, positions);
@@ -170,6 +240,10 @@ export function nextBlock(
     return way ? way.exit : { error: `switch at ${x},${y} has no known position` };
   };
 
+  if (!('entered' in from)) {
+    const own = cellAt(layout, x, y);
+    if (neededAtStart(own, from.toward) && unlinked(own!)) return { error: noMotor(x, y) };
+  }
   const first = 'entered' in from ? through(from.entered.point) : from.toward;
   if (typeof first !== 'number') return first;
   let exit: Point = first;
@@ -189,6 +263,7 @@ export function nextBlock(
     if (cell.kind === 'buffer') return { error: `track ends at ${x},${y}` };
     const blockId = blockOf(layout, x, y);
     if (blockId === null) return { error: `track at ${x},${y} is in no block` };
+    if (unlinked(cell)) return { error: noMotor(x, y) };
     if (blockId !== current) return { wayOut, blockId, wayIn: { x, y, point: entry } };
     const on = through(entry);
     if (typeof on !== 'number') return on;

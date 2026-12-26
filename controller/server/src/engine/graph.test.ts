@@ -120,6 +120,30 @@ function gap(): Layout {
   return { ...base, blocks: base.blocks.filter((b) => b.id !== 'east') };
 }
 
+/** A reversing loop: out of the stem over w at (2,3), round, and back into the stem. */
+function balloon(): Layout {
+  const loop = pieces([
+    [3, 3, 6, 1], [4, 2, 5, 2], [5, 2, 6, 3], [6, 3, 7, 4], [6, 4, 0, 5], [5, 5, 1, 6],
+    [4, 5, 2, 7], [3, 4, 3, 7],
+  ]);
+  return layout(
+    [...pieces([[0, 3, 6, 2], [1, 3, 6, 2]]), switchCell(2, 3, 0, 'right', 'w'), ...loop],
+    [
+      block('stem', [[0, 3], [1, 3]], [[1, 3, 2], [1, 3, 6]]),
+      block('loop', [[2, 3], ...loop.map((c): [number, number] => [c.x, c.y])]),
+    ],
+  );
+}
+
+/** The siding layout with the motor of one switch not linked. */
+function motorless(switchId: string): Layout {
+  const base = siding();
+  return {
+    ...base,
+    cells: base.cells.map((cell): Cell => (cell.switchId === switchId ? { ...cell, switchId: undefined } : cell)),
+  };
+}
+
 const home = place('home', 4, 4, 6);
 
 describe('keys and blockOf', () => {
@@ -198,6 +222,41 @@ describe('findRoute', () => {
     expect(found.end).toEqual(from);
   });
 
+  it('refuses a route that needs one switch both ways', () => {
+    expect(findRoute(balloon(), place('stem', 1, 3, 2), 'stem'))
+      .toEqual({ error: 'route needs switch at 2,3 both ways' });
+  });
+
+  it('lists a switch once that is passed twice the same way', () => {
+    const base = siding();
+    const stops = [{ x: 2, y: 1, toward: 3 as Point }];
+    const onSwitch = { ...base, blocks: base.blocks.map((b) => (b.id === 'home' ? { ...b, stopPoints: stops } : b)) };
+    expect(route(findRoute(onSwitch, place('home', 2, 1, 3), 'home')).switches).toEqual([
+      { x: 2, y: 1, switchId: 'w1', position: 'turn' },
+      { x: 6, y: 1, switchId: 'w2', position: 'turn' },
+    ]);
+  });
+
+  it('needs the switch a train stands on, facing a branch', () => {
+    const at = place('home', 2, 1, 3);
+    const w2 = { x: 6, y: 1, switchId: 'w2', position: 'turn' };
+    expect(route(findRoute(siding(), at, 'east')).switches)
+      .toEqual([{ x: 2, y: 1, switchId: 'w1', position: 'turn' }, w2]);
+    expect(route(findRoute(manual('straight'), at, 'east')).switches)
+      .toEqual([{ x: 2, y: 1, switchId: null, position: 'turn' }, w2]);
+    // Facing the shared end asks nothing of the switch stood on.
+    expect(route(findRoute(siding(6), place('home', 2, 1, 6), 'siding')).switches).toEqual([w2]);
+  });
+
+  it('refuses a motorised switch with no motor linked', () => {
+    const error = { error: 'switch at 2,1 has no motor linked' };
+    expect(findRoute(motorless('w1'), home, 'siding')).toEqual(error);
+    expect(findRoute(motorless('w1'), home, 'main')).toEqual(error);
+    expect(findRoute(motorless('w1'), place('home', 2, 1, 3), 'east')).toEqual(error);
+    expect(findRoute(motorless('w2'), place('siding', 4, 2, 2), 'east'))
+      .toEqual({ error: 'switch at 6,1 has no motor linked' });
+  });
+
   it('goes straight over a crossing', () => {
     const eight = layout(
       [
@@ -250,6 +309,16 @@ describe('nextBlock', () => {
     const error = { error: 'switch at 2,1 has no known position' };
     expect(nextBlock(siding(), home, { w1: null })).toEqual(error);
     expect(nextBlock(manual(null), home, {})).toEqual(error);
+  });
+
+  it('refuses a motorised switch with no motor linked', () => {
+    const error = { error: 'switch at 2,1 has no motor linked' };
+    expect(nextBlock(motorless('w1'), home, {})).toEqual(error);
+    expect(nextBlock(motorless('w1'), place('home', 2, 1, 3), {})).toEqual(error);
+    expect(nextBlock(motorless('w1'), { entered: port(2, 1, 6) }, {})).toEqual(error);
+    // The first cell of the next block, entered from a branch end.
+    expect(nextBlock(motorless('w2'), place('siding', 4, 2, 2), {}))
+      .toEqual({ error: 'switch at 6,1 has no motor linked' });
   });
 
   it('refuses a track end', () => {
