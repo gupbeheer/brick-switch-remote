@@ -2,7 +2,7 @@
 import type { KeyboardEvent } from 'react';
 import type { Position } from '../../../server/src/controller.ts';
 import { openEnds, paths, points, usedBounds } from '../../../server/src/layout/geometry.ts';
-import type { Cell, Layout, Path, Point } from '../../../server/src/layout/geometry.ts';
+import type { Cell, Layout, Path, Point, StopPoint } from '../../../server/src/layout/geometry.ts';
 import { BASE_CELL_PX } from './zoom.ts';
 
 /** Size of a cell in the units of the viewBox. */
@@ -26,6 +26,8 @@ interface Props {
   markOpenEnds?: boolean;
   selected?: { x: number; y: number } | null;
   labelOf?: (cell: Cell) => string;
+  /** Drawn as arrows in the direction of travel. */
+  stopPoints?: StopPoint[];
   onCellTap?: (x: number, y: number) => void;
 }
 
@@ -104,7 +106,7 @@ function Track({ cell, position }: { cell: Cell; position: Position | null | und
 }
 
 export function TrackDrawing(props: Props) {
-  const { layout, cellPx, crop, positionOf, outlined, markOpenEnds, selected, labelOf, onCellTap } = props;
+  const { layout, cellPx, crop, positionOf, outlined, markOpenEnds, selected, labelOf, stopPoints, onCellTap } = props;
   const { minX, minY, maxX, maxY } = view(layout, crop);
   const columns = maxX - minX + 1;
   const rows = maxY - minY + 1;
@@ -161,6 +163,22 @@ export function TrackDrawing(props: Props) {
                 const [cx, cy] = pointAt(x, y, point, 0.25);
                 return (
                   <circle key={point} data-open-end cx={cx} cy={cy} r={SIZE * 0.12} fill="#d9480f" stroke="#fff" strokeWidth={2} />
+                );
+              })}
+            {stopPoints
+              ?.filter((stop) => stop.x === x && stop.y === y)
+              .map(({ toward }) => {
+                const [cx, cy] = pointAt(x, y, toward, 0.3);
+                return (
+                  <path
+                    key={toward}
+                    data-stop-point={`${x},${y},${toward}`}
+                    d="M 0 -9 L 8 7 L -8 7 Z"
+                    transform={`translate(${cx} ${cy}) rotate(${toward * 45})`}
+                    fill="#0b4f9c"
+                    stroke="#fff"
+                    strokeWidth={2}
+                  />
                 );
               })}
             {cell && outlined?.(cell) && <rect data-outline {...frame} stroke="#b00020" strokeWidth={4} />}

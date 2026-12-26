@@ -1,0 +1,437 @@
+// The track editor: a draft of the layout that only reaches the server on Save.
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import type { State } from '../../../server/src/controller.ts';
+import { BLOCK_COLORS, SPEED_CLASSES, SYMBOL_KINDS, cellAt, openEnds } from '../../../server/src/layout/geometry.ts';
+import type { Cell, Hand, Layout, SpeedClass, SymbolKind } from '../../../server/src/layout/geometry.ts';
+import { t } from '../i18n/i18n.ts';
+import { TrackDrawing } from '../track/TrackDrawing.tsx';
+import { apply, canRedo, canUndo, isDirty, newDraft, redo, undo } from '../track/draft.ts';
+import type { Draft, Edit, Tool } from '../track/draft.ts';
+import type { Send } from '../useServer.ts';
+
+const CELL_PX = 40;
+const MODES = ['track', 'blocks', 'stops', 'links'] as const;
+type Mode = (typeof MODES)[number];
+const MODE_KEYS: Record<Mode, string> = {
+  track: 'modeTrack', blocks: 'modeBlocks', stops: 'modeStops', links: 'modeLinks',
+};
+const KIND_KEYS: Record<SymbolKind, string> = {
+  straight: 'pieceStraight',
+  curve: 'pieceCurve',
+  switch: 'pieceSwitch',
+  manualSwitch: 'pieceManual',
+  crossing: 'pieceCrossing',
+  crossingDiagonal: 'pieceCrossingDiagonal',
+  buffer: 'pieceBuffer',
+};
+const SPEED_KEYS: Record<SpeedClass, string> = {
+  fast: 'speedFast', normal: 'speedNormal', slow: 'speedSlow', crawl: 'speedCrawl',
+};
+// The texts that `apply` throws, which are English only.
+const REFUSALS: Record<string, string> = {
+  'empty cell': 'refusedEmptyCell',
+  'unknown block': 'refusedUnknownBlock',
+  'a block name has 1 to 40 characters': 'refusedName',
+  'block id in use': 'refusedBlockId',
+  'outside the grid': 'refusedOutside',
+  'not in a block': 'refusedNoBlock',
+  'at most 2 stop points per block': 'refusedStopPoints',
+  'only a switch can be linked': 'refusedLink',
+  'only a switch can be mirrored': 'refusedMirror',
+  'the grid is 4 to 64 cells per side': 'refusedGridSize',
+  'cells outside the new size': 'refusedShrink',
+};
+/** The server's refusal of a save that is based on an older version. */
+const CHANGED_ELSEWHERE = 'the layout was changed elsewhere';
+
+const TOOLS: Tool[] = [
+  ...SYMBOL_KINDS.flatMap((kind): Tool[] =>
+    kind === 'switch' || kind === 'manualSwitch' ? [{ kind, hand: 'left' }, { kind, hand: 'right' }] : [{ kind }],
+  ),
+  'eraser',
+];
+
+function pieceName(kind: SymbolKind, hand?: Hand): string {
+  const name = t(KIND_KEYS[kind]);
+  return hand ? `${name} ${t(hand === 'left' ? 'handLeft' : 'handRight')}` : name;
+}
+
+const toolName = (tool: Tool): string => (tool === 'eraser' ? t('eraser') : pieceName(tool.kind, tool.hand));
+
+// Not randomUUID: browsers only have that on https and localhost.
+export function newId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+interface Session {
+  /** The saved layout the draft started from. */
+  base: Layout;
+  draft: Draft;
+  /** What the last Save sent. */
+  sent: Layout | null;
+}
+
+const fresh = (saved: Layout): Session => ({ base: saved, draft: newDraft(saved), sent: null });
+
+/** Manual positions are the server's: throwing a switch by hand is not an edit. */
+const withoutPositions = (layout: Layout): Layout => ({
+  ...layout,
+  cells: layout.cells.map(({ manualPosition: _, ...cell }) => cell),
+});
+
+const differs = (a: Layout, b: Layout): boolean => isDirty(newDraft(withoutPositions(a)), withoutPositions(b));
+
+// A draft with changes is kept while the editor is not shown, so that a visit to another
+// page loses nothing. The browser asks before it is closed or reloaded.
+let kept: Session | null = null;
+const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+
+function keep(session: Session | null): void {
+  kept = session;
+  if (session) window.addEventListener('beforeunload', warn);
+  else window.removeEventListener('beforeunload', warn);
+}
+
+export const hasUnsavedDraft = (): boolean => kept !== null;
+export const forgetDraft = (): void => keep(null);
+
+/** A small drawing of what a palette button places. */
+function ToolIcon({ tool }: { tool: Tool }) {
+  if (tool === 'eraser') {
+    return (
+      <svg width={32} height={32} viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M 8 8 L 24 24 M 24 8 L 8 24" stroke="#b00020" strokeWidth={4} />
+      </svg>
+    );
+  }
+  const cell: Cell = { x: 0, y: 0, rotation: 0, ...tool };
+  return (
+    <span aria-hidden="true">
+      <TrackDrawing layout={{ version: 0, width: 1, height: 1, cells: [cell], blocks: [] }} cellPx={32} crop={false} />
+    </span>
+  );
+}
+
+function Row({ children }: { children: ReactNode }) {
+  return <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '8px 0' }}>{children}</div>;
+}
+
+export function TrackEditor({ state, send, serverError }: { state: State; send: Send; serverError: string | null }) {
+  const saved = state.layout;
+  const [session, setSession] = useState<Session>(() => kept ?? fresh(saved));
+  const [mode, setMode] = useState<Mode>('track');
+  const [tool, setTool] = useState<Tool>({ kind: 'straight' });
+  const [selected, setSelected] = useState<{ x: number; y: number } | null>(null);
+  const [blockId, setBlockId] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+
+  const { base, draft, sent } = session;
+  const { layout } = draft;
+  const dirty = differs(layout, base);
+
+  // The saved layout changed: take it over when nothing is lost by that.
+  if (saved.version !== base.version) {
+    if (!dirty || !differs(layout, saved)) setSession(fresh(saved));
+    // Our own save arrived, with more edits made since.
+    else if (sent && !differs(sent, saved)) setSession({ base: saved, draft, sent: null });
+  }
+  const changedElsewhere = dirty && (saved.version !== base.version || serverError === CHANGED_ELSEWHERE);
+
+  useEffect(() => keep(dirty ? session : null), [dirty, session]);
+
+  function edit(change: Edit): boolean {
+    try {
+      const next = apply(draft, change);
+      setSession({ ...session, draft: next });
+      setRefusal(null);
+      return true;
+    } catch (error) {
+      setRefusal(REFUSALS[(error as Error).message] ?? 'refused');
+      return false;
+    }
+  }
+
+  const block = layout.blocks.find(({ id }) => id === blockId);
+  const selectedCell = selected ? cellAt(layout, selected.x, selected.y) : undefined;
+  const hasStopPoint = layout.blocks.some((b) => b.stopPoints.some((s) => s.x === selected?.x && s.y === selected.y));
+
+  function tap(x: number, y: number): void {
+    // A disabled fieldset does not stop clicks on the drawing.
+    if (grid.current?.closest('fieldset:disabled')) return;
+    setSelected({ x, y });
+    setRefusal(null);
+    if (mode === 'track') edit({ type: 'tap', x, y, tool });
+    else if (mode === 'stops') edit({ type: 'tapStopPoint', x, y });
+    else if (mode === 'blocks') {
+      if (block) edit({ type: 'toggleBlockCell', blockId: block.id, x, y });
+      else setRefusal('chooseBlock');
+    } else {
+      const cell = cellAt(layout, x, y);
+      if (cell?.kind !== 'switch') setRefusal(cell ? 'refusedLink' : 'refusedEmptyCell');
+    }
+  }
+
+  function addBlock(): void {
+    let number = 1;
+    while (layout.blocks.some((b) => b.name === t('blockName', { number }))) number++;
+    const id = newId();
+    if (edit({ type: 'addBlock', id, name: t('blockName', { number }) })) setBlockId(id);
+  }
+
+  function save(): void {
+    setSession({ ...session, sent: layout });
+    // The protocol gets this message type with the server side of saving.
+    send({ type: 'saveLayout', layout, baseVersion: base.version } as unknown as Parameters<Send>[0]);
+  }
+
+  function load(): void {
+    setSession(fresh(saved));
+    setRefusal(null);
+  }
+
+  function resize(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    edit({ type: 'resize', width: Number(fields.get('width')), height: Number(fields.get('height')) });
+  }
+
+  const switchName = (id: string | undefined) => state.config.switches.find((item) => item.id === id);
+
+  function positionOf(cell: Cell) {
+    if (cell.kind === 'manualSwitch') {
+      // The saved position is the newest one; a draft may be older than the last throw.
+      const now = cellAt(saved, cell.x, cell.y);
+      return now?.manualPosition ?? null;
+    }
+    return (cell.switchId !== undefined && state.switchPositions[cell.switchId]) || null;
+  }
+
+  function labelOf(cell: Cell): string {
+    const item = switchName(cell.switchId);
+    const name = item ? `, ${item.name || t('switch')}` : '';
+    return `${pieceName(cell.kind, cell.hand)}, ${cell.x + 1}, ${cell.y + 1}${name}`;
+  }
+
+  return (
+    <>
+      {changedElsewhere && (
+        <div className="alert">
+          <span>{t('changedElsewhere')}</span>
+          <button type="button" onClick={load}>
+            {t('loadSaved')}
+          </button>
+        </div>
+      )}
+      <Row>
+        {MODES.map((name) => (
+          <button
+            key={name}
+            type="button"
+            aria-pressed={mode === name}
+            onClick={() => {
+              setMode(name);
+              setRefusal(null);
+            }}
+          >
+            {t(MODE_KEYS[name])}
+          </button>
+        ))}
+      </Row>
+      <Row>
+        <button type="button" disabled={!canUndo(draft)} onClick={() => setSession({ ...session, draft: undo(draft) })}>
+          {t('undo')}
+        </button>
+        <button type="button" disabled={!canRedo(draft)} onClick={() => setSession({ ...session, draft: redo(draft) })}>
+          {t('redo')}
+        </button>
+        <button type="button" disabled={!dirty} onClick={save}>
+          {t('save')}
+        </button>
+        <button
+          type="button"
+          disabled={!dirty}
+          onClick={() => {
+            if (window.confirm(t('discardConfirm'))) load();
+          }}
+        >
+          {t('discard')}
+        </button>
+        <span>{t('openEnds', { count: openEnds(layout).length })}</span>
+      </Row>
+
+      {mode === 'track' && (
+        <Row>
+          {TOOLS.map((item) => {
+            const name = toolName(item);
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={name === toolName(tool)}
+                style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 72 }}
+                onClick={() => setTool(item)}
+              >
+                <ToolIcon tool={item} />
+                <span>{name}</span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            disabled={!selected}
+            onClick={() => selected && edit({ type: 'mirror', ...selected })}
+          >
+            {t('mirror')}
+          </button>
+        </Row>
+      )}
+
+      {mode === 'blocks' && (
+        <>
+          <Row>
+            {layout.blocks.map((item) => (
+              <button key={item.id} type="button" aria-pressed={item.id === blockId} onClick={() => setBlockId(item.id)}>
+                <span
+                  aria-hidden="true"
+                  style={{ display: 'inline-block', width: 16, height: 16, marginRight: 8, background: item.color }}
+                />
+                {item.name}
+              </button>
+            ))}
+            <button type="button" onClick={addBlock}>
+              {t('addBlock')}
+            </button>
+          </Row>
+          {block && (
+            <div className="card">
+              {/* Committed on leaving the field, so that typing is one undo step. */}
+              <form
+                key={`${block.id}:${block.name}`}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  (document.activeElement as HTMLElement | null)?.blur();
+                }}
+              >
+                <label>
+                  {t('name')}
+                  <input
+                    defaultValue={block.name}
+                    maxLength={40}
+                    autoComplete="off"
+                    onBlur={({ target }) => {
+                      if (!edit({ type: 'updateBlock', id: block.id, name: target.value })) target.value = block.name;
+                    }}
+                  />
+                </label>
+              </form>
+              <Row>
+                {BLOCK_COLORS.map((color, index) => (
+                  <button
+                    key={color}
+                    type="button"
+                    aria-label={t('colorNumber', { number: index + 1 })}
+                    aria-pressed={block.color === color}
+                    style={{ width: 44, background: color, border: block.color === color ? '4px solid #111' : undefined }}
+                    onClick={() => edit({ type: 'updateBlock', id: block.id, color })}
+                  />
+                ))}
+              </Row>
+              <label>
+                {t('speedClass')}
+                <select
+                  value={block.speedClass}
+                  onChange={({ target }) =>
+                    edit({ type: 'updateBlock', id: block.id, speedClass: target.value as SpeedClass })
+                  }
+                >
+                  {SPEED_CLASSES.map((speedClass) => (
+                    <option key={speedClass} value={speedClass}>
+                      {t(SPEED_KEYS[speedClass])}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Row>
+                <button type="button" onClick={() => edit({ type: 'deleteBlock', id: block.id })}>
+                  {t('deleteBlock')}
+                </button>
+              </Row>
+            </div>
+          )}
+        </>
+      )}
+
+      {mode === 'stops' && (
+        <Row>
+          <button
+            type="button"
+            disabled={!hasStopPoint}
+            onClick={() => selected && edit({ type: 'deleteStopPoint', ...selected })}
+          >
+            {t('deleteStopPoint')}
+          </button>
+        </Row>
+      )}
+
+      {mode === 'links' &&
+        (selected && selectedCell?.kind === 'switch' ? (
+          <div role="group" aria-label={t('cellSwitch')}>
+            <Row>
+              {[undefined, ...state.config.switches].map((item) => {
+                const elsewhere =
+                  item && layout.cells.some((cell) => cell !== selectedCell && cell.switchId === item.id);
+                return (
+                  <button
+                    key={item?.id ?? ''}
+                    type="button"
+                    aria-pressed={selectedCell.switchId === item?.id}
+                    onClick={() => edit({ type: 'link', ...selected, switchId: item?.id ?? null })}
+                  >
+                    {item ? item.name || t('switch') : t('noLink')}
+                    {elsewhere && ` ${t('linkedElsewhere')}`}
+                  </button>
+                );
+              })}
+            </Row>
+          </div>
+        ) : (
+          <p>{t('chooseSwitchCell')}</p>
+        ))}
+
+      {refusal && (
+        <div className="alert" role="alert">
+          <span>{t(refusal)}</span>
+        </div>
+      )}
+
+      <div ref={grid} role="group" aria-label={t('trackDrawing')} style={{ overflow: 'auto', maxHeight: '70vh' }}>
+        <TrackDrawing
+          layout={layout}
+          cellPx={CELL_PX}
+          crop={false}
+          markOpenEnds
+          selected={selected}
+          positionOf={positionOf}
+          labelOf={labelOf}
+          stopPoints={layout.blocks.flatMap((item) => item.stopPoints)}
+          onCellTap={tap}
+        />
+      </div>
+
+      {/* The key shows the new size after a resize, undo or load. */}
+      <form key={`${layout.width}x${layout.height}`} className="row" noValidate onSubmit={resize}>
+        <label>
+          {t('gridWidth')}
+          <input name="width" type="number" defaultValue={layout.width} />
+        </label>
+        <label>
+          {t('gridHeight')}
+          <input name="height" type="number" defaultValue={layout.height} />
+        </label>
+        <button type="submit">{t('apply')}</button>
+      </form>
+    </>
+  );
+}

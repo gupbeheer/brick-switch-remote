@@ -162,4 +162,16 @@ describe('TrackDrawing', () => {
     expect(Number(tint.getAttribute('fill-opacity'))).toBeLessThan(0.5);
     expect(at(container, 5, 3).querySelector('[data-tint]')).toBeNull();
   });
+
+  it('draws an arrow for every stop point, pointing toward its point', () => {
+    const stops = [{ x: 2, y: 1, toward: 2 as const }, { x: 5, y: 3, toward: 6 as const }];
+    const { container } = render(
+      <TrackDrawing layout={layout([straight, points])} cellPx={48} crop stopPoints={stops} />,
+    );
+    expect(container.querySelectorAll('[data-stop-point]')).toHaveLength(2);
+    const arrow = at(container, 2, 1).querySelector('[data-stop-point="2,1,2"]')!;
+    // Drawn pointing up, then turned 90 degrees to the east, right of the centre of the cell.
+    expect(arrow.getAttribute('transform')).toBe('translate(136.8 72) rotate(90)');
+    expect(at(container, 5, 3).querySelector('[data-stop-point="5,3,6"]')).not.toBeNull();
+  });
 });
