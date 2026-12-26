@@ -355,6 +355,49 @@ describe('drive', () => {
     expect(ctx.engine.state().reserved.north).toBeUndefined();
   });
 
+  it('two trains whose routes share only a crossing block: the second waits', async () => {
+    // Two lines with buffers, crossing at (3,3): Left to Right, and Top to Bottom.
+    const layout = layoutOf(
+      [
+        { x: 0, y: 3, kind: 'buffer', rotation: 4 }, { x: 6, y: 3, kind: 'buffer', rotation: 0 },
+        { x: 3, y: 0, kind: 'buffer', rotation: 6 }, { x: 3, y: 6, kind: 'buffer', rotation: 2 },
+        { x: 3, y: 3, kind: 'crossing', rotation: 0 },
+        ...[1, 2, 4, 5].map((x) => piece(x, 3, 6, 2)),
+        ...[1, 2, 4, 5].map((y) => piece(3, y, 0, 4)),
+      ],
+      [
+        block('left', 'Left', 'normal', [[0, 3], [1, 3], [2, 3]], [[1, 3, 2]]),
+        block('cross', 'Cross', 'normal', [[3, 3]], []),
+        block('right', 'Right', 'normal', [[4, 3], [5, 3], [6, 3]], [[5, 3, 2]]),
+        block('top', 'Top', 'normal', [[3, 0], [3, 1], [3, 2]], [[3, 1, 4]]),
+        block('bottom', 'Bottom', 'normal', [[3, 4], [3, 5], [3, 6]], [[3, 5, 4]]),
+      ],
+    );
+    const left = place('left', 1, 3, 2);
+    const top = place('top', 3, 1, 4);
+    const ctx = setup(layout, [
+      train('t1', 'Train 1', timingsFor(layout, left, 'right')),
+      train('t2', 'Train 2', timingsFor(layout, top, 'bottom')),
+    ]);
+    ctx.engine.place('t1', 'left', 1, 3, 2);
+    ctx.engine.place('t2', 'top', 3, 1, 4);
+    const first = ctx.engine.drive('t1', 'right');
+    const second = ctx.engine.drive('t2', 'bottom');
+    await ctx.advance(10);
+    expect(ctx.engine.state().trains.t2.waiting).toBe('waiting for Cross (Train 1)');
+    expect(ctx.engine.state().reserved).toEqual({ left: 't1', cross: 't1', right: 't1', top: 't2' });
+    // Cross is left at 3000 and released after the 2000 ms margin.
+    await ctx.advance(4989);
+    expect(ctx.percents('t2')).toEqual([]);
+    await ctx.advance(1);
+    expect(ctx.engine.state().trains.t2.waiting).toBeNull();
+    expect(ctx.engine.state().reserved.cross).toBe('t2');
+    expect(ctx.percents('t2')[0]?.[0]).toBe(5000);
+    await ctx.advance(10_000);
+    expect(await first).toBe('arrived');
+    expect(await second).toBe('arrived');
+  });
+
   it('second train waits', async () => {
     const ctx = ovalSetup();
     ctx.engine.place('t2', 'west', 0, 2, 0);
