@@ -273,7 +273,7 @@ controller/
 
 **Does NOT cover:** sending or saving (Task 8).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - Tap with `{kind:"straight"}` on an empty cell places it at rotation 0; the same tool again rotates it to 1, then 2 … 7, then 0.
   - Tap with a right switch on a left switch replaces it (rotation kept); tap with a curve on a switch drops its `switchId`; tap with a `switch` on a `manualSwitch` drops `manualPosition`.
   - `mirror` swaps `hand` on a switch kind and refuses on a straight.
@@ -285,10 +285,10 @@ controller/
   - `resize` to 30 × 20 works; shrinking while a cell lies outside throws "cells outside the new size"; sizes outside 4..64 throw.
   - Undo/redo restore the exact previous layouts; a new edit after undo clears `future`; after 51 edits `past` holds 50.
   - `isDirty` is false for a new draft and true after an edit; false again after undoing it.
-- [ ] **Step 2: Run** `cd controller && npx vitest run web/src/track/draft.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement** as pure functions over immutable copies; `version` is never changed by the draft.
-- [ ] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p web`.
-- [ ] **Step 5: Commit** `git commit -m "Add the TMS track editor draft"`
+- [x] **Step 2: Run** `cd controller && npx vitest run web/src/track/draft.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement** as pure functions over immutable copies; `version` is never changed by the draft.
+- [x] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p web`.
+- [x] **Step 5: Commit** `git commit -m "Add the TMS track editor draft"`
 
 ### Task 8: Track editor UI
 
