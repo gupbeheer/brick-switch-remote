@@ -2,12 +2,14 @@ import type { Position } from '../controller.ts';
 
 export type Role = 'train' | 'switch';
 
-export type Field =
+/** `tuning` marks a field that does not change wiring: a switch keeps its known position. */
+export type Field = { tuning?: boolean } & (
   | { key: string; type: 'number'; min: number; max: number; step?: number; unit?: string; default: number }
   | { key: string; type: 'boolean'; default: boolean }
   | { key: string; type: 'choice'; options: string[]; default: string }
   | { key: string; type: 'text'; pattern: string; maxLength: number; default: string; secret?: boolean }
-  | { key: string; type: 'found'; default: '' }; // one of the driver's found items (e.g. a scanned hub)
+  | { key: string; type: 'found'; default: '' } // one of the driver's found items (e.g. a scanned hub)
+);
 
 export type Settings = Record<string, number | boolean | string>;
 

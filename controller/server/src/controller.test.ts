@@ -559,6 +559,34 @@ describe('config edits', () => {
   });
 });
 
+describe('switch position after a change', () => {
+  const save = (more: SwitchConfig['settings'], deviceId = 'b1') =>
+    controller.saveSwitch({ id: 's1', name: 'Yard', deviceId, settings: pulse('A', more) });
+
+  beforeEach(async () => {
+    await controller.saveDevice({ ...BOX, id: 'b2' });
+    await controller.throwSwitch('s1', 'turn');
+  });
+
+  it.each<[string, SwitchConfig['settings']]>([
+    ['power', { power: 80 }],
+    ['pulse time', { ms: 120 }],
+    ['power and pulse time', { power: 80, ms: 120 }],
+  ])('is kept when only tuning changes: %s', async (_, more) => {
+    await save(more);
+    expect(controller.state().switchPositions.s1).toBe('turn');
+  });
+
+  it.each<[string, SwitchConfig['settings'], string?]>([
+    ['the direction', { straightIsForward: false }],
+    ['the output, along with tuning', { output: 'B', power: 80 }],
+    ['the device, along with tuning', { ms: 120 }, 'b2'],
+  ])('is unknown when more changes: %s', async (_, more, deviceId) => {
+    await save(more, deviceId);
+    expect(controller.state().switchPositions.s1).toBeNull();
+  });
+});
+
 describe('secrets', () => {
   it('are blanked in the state, kept by "" and cleared by null', async () => {
     await controller.saveDriverSettings('mqtt', { boardPassword: 'abcdefgh' });

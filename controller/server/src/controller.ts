@@ -48,9 +48,24 @@ function sameSettings(a: Settings, b: Settings): boolean {
   return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
 }
 
-/** Whether a train or switch still drives the same thing in the same way; names do not count. */
-function sameWiring(old: Config, next: Config, a: TrainConfig | SwitchConfig, b: TrainConfig | SwitchConfig): boolean {
-  if (a.deviceId !== b.deviceId || !sameSettings(a.settings, b.settings)) return false;
+/** `settings` without the fields that only tune. */
+function wiringOf(settings: Settings, fields: readonly Field[]): Settings {
+  const tuning = new Set(fields.filter((field) => field.tuning).map((field) => field.key));
+  return Object.fromEntries(Object.entries(settings).filter(([key]) => !tuning.has(key)));
+}
+
+/**
+ * Whether a train or switch still drives the same thing in the same way; names do not count, and
+ * neither do the tuning fields among `fields`.
+ */
+function sameWiring(
+  old: Config,
+  next: Config,
+  a: TrainConfig | SwitchConfig,
+  b: TrainConfig | SwitchConfig,
+  fields: readonly Field[] = [],
+): boolean {
+  if (a.deviceId !== b.deviceId || !sameSettings(wiringOf(a.settings, fields), wiringOf(b.settings, fields))) return false;
   const before = old.devices.find((device) => device.id === a.deviceId)!;
   const after = next.devices.find((device) => device.id === b.deviceId)!;
   return before.driver === after.driver && sameSettings(before.settings, after.settings);
@@ -379,8 +394,12 @@ export class Controller {
     // The position of a switch that is wired differently is not known.
     for (const item of old.switches) {
       const now = next.switches.find((s) => s.id === item.id);
-      if (!now) this.#positions.delete(item.id);
-      else if (this.#positions.has(item.id) && !sameWiring(old, next, item, now)) this.#positions.set(item.id, null);
+      if (!now) {
+        this.#positions.delete(item.id);
+        continue;
+      }
+      const { switchFields } = this.#deviceOf(old, item.deviceId)!.driver.info;
+      if (this.#positions.has(item.id) && !sameWiring(old, next, item, now, switchFields)) this.#positions.set(item.id, null);
     }
     this.#config = next;
     for (const driver of this.#drivers) driver.configure(partFor(next, driver.info.id));

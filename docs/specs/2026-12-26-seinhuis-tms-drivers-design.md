@@ -103,6 +103,7 @@ interface Driver {
 }
 ```
 
+- `tuning: true` marks a field that does not change wiring; changing only such fields keeps a switch's known position.
 - The registry (`server/src/drivers/index.ts`) lists the drivers. Adding a driver is a
   folder plus one line there, plus its labels in `en.json` and `nl.json`.
 - Labels: `drivers.<id>.name`, `drivers.<id>.fields.<key>`, `drivers.<id>.status.<status>`,
