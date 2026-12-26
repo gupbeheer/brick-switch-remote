@@ -1,0 +1,78 @@
+import type { Position } from '../controller.ts';
+
+export type Role = 'train' | 'switch';
+
+export type Field =
+  | { key: string; type: 'number'; min: number; max: number; step?: number; unit?: string; default: number }
+  | { key: string; type: 'boolean'; default: boolean }
+  | { key: string; type: 'choice'; options: string[]; default: string }
+  | { key: string; type: 'text'; pattern: string; maxLength: number; default: string; secret?: boolean }
+  | { key: string; type: 'found'; default: '' }; // one of the driver's found items (e.g. a scanned hub)
+
+export type Settings = Record<string, number | boolean | string>;
+
+export interface DriverInfo {
+  id: string; // 'poweredUp' | 'aseries' | 'mqtt'
+  roles: Role[];
+  driverFields: Field[]; // once per driver, e.g. the MQTT board password
+  deviceFields: Field[];
+  trainFields: Field[]; // empty when 'train' is not in roles
+  switchFields: Field[];
+  deviceActions: string[]; // e.g. ['pair'], ['connect']
+  driverActions: string[]; // e.g. ['scan']
+}
+
+export interface DeviceStatus {
+  ready: boolean; // commands can be sent now
+  status: string; // i18n key part: 'paired' | 'notPaired' | 'connected' | 'disconnected' | 'online' | 'offline'
+  battery?: number | null;
+}
+
+export interface DeviceConfig {
+  id: string;
+  name: string;
+  driver: string;
+  settings: Settings;
+}
+
+export interface TrainConfig {
+  id: string;
+  name: string;
+  deviceId: string;
+  settings: Settings;
+}
+
+export interface SwitchConfig {
+  id: string;
+  name: string;
+  deviceId: string;
+  settings: Settings;
+}
+
+/** The part of the config that belongs to one driver. */
+export interface DriverConfig {
+  settings: Settings;
+  devices: DeviceConfig[];
+  trains: TrainConfig[];
+  switches: SwitchConfig[];
+}
+
+export interface Driver {
+  readonly info: DriverInfo;
+  start(): Promise<void>;
+  close(): Promise<void>;
+  /** Cross-item rules the field checks cannot see. A message names the problem; null is fine. */
+  check(config: DriverConfig): string | null;
+  /** Called with the new config after every accepted change, and once before start(). */
+  configure(config: DriverConfig): void;
+  status(): { devices: Record<string, DeviceStatus>; found: { id: string; name: string }[] };
+  deviceAction(deviceId: string, action: string): Promise<void>;
+  driverAction(action: string): Promise<void>;
+  setSpeed(train: TrainConfig, percent: number): Promise<void>; // -100..100
+  throwSwitch(item: SwitchConfig, position: Position): Promise<void>; // resolves once the switch is there
+  /** Stops everything this driver moves. Must settle within 1 s; never throws for one failed item. */
+  stopAll(): Promise<void>;
+  onChange(cb: () => void): void;
+  /** A device reports a switch position on its own (MQTT boards do). */
+  onPosition(cb: (switchId: string, position: Position | null) => void): void;
+}
