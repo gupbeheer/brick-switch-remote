@@ -34,10 +34,12 @@ timings without changing plans or layouts.
 
 ## Terms
 
-- **Way in / way out** of a block: the boundary where a route enters or leaves it,
-  written as the cell and the point on that cell's edge (`{x, y, point}`).
-- **Place**: where a train stands: `{ blockId, toward }`, at the block's stop point that
-  has that direction (a `StopPoint` from part 2). A train is placed by tapping a stop point.
+- **Port**: a cell and a point on its edge, `{x, y, point}`, written as the key `"x,y,point"`.
+- **Way in / way out** of a block: the port where a route enters a block's cell (the
+  entry point) or leaves it (the exit point).
+- **Place**: where a train stands and which way it faces: `{ blockId, x, y, toward }`,
+  the cell it stands on and the point it will leave that cell through. Placing by tapping
+  uses a stop point of the block, so `x, y, toward` are that stop point's.
 - **Leg**: the run from one place to the stop point of another block, along one route.
 
 ## Architecture
@@ -51,8 +53,9 @@ New folder `server/src/engine/`:
   (`{ switchId | cell, position }`), and the target stop point. Routes never turn
   around. Motorised switches may be set either way; a manual switch's recorded position
   is used if known, otherwise both ways are tried and the needed position is reported.
-  A route ends at the target block's first stop point (in `stopPoints` order) whose
-  direction matches the direction the route travels there. No route, a cell in no block,
+  A route ends at the first cell of the target block, along the way, that has a stop
+  point whose `toward` is the point the route leaves that cell through. A route to the
+  train's own block must leave the block first (round a loop). No route, a cell in no block,
   or a target without a matching stop point gives an error naming why.
 - `timing.ts` (pure): from a route, the train's timings and its class speeds, builds the
   schedule of a leg: for each block the time it is entered, the time it is left, and the
@@ -81,16 +84,20 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 
 ## Timings and calibration
 
-- Stored per train in config: `timings: Array<{ blockId, wayIn, wayOut?, ms }>`.
-  An entry with `wayOut` is the block time (way in to way out); one without is the stop
-  time (way in to the stop point the train passes in that direction).
+- Stored per train in config: `timings: Array<{ blockId, kind, from, to, ms }>`, ports as
+  keys:
+  - `block`: from way in to way out.
+  - `stop`: from way in to the stop point reached in that direction (`to` is null).
+  - `start`: from a stop point (`from` is its place key `x,y,toward`) to way out.
+- Leaving the start block uses its `start` time. Without one, and when the train arrived
+  there by a plan, it uses block time minus stop time of the way it came in.
 - `timingsStale: boolean` per train: set when its class speeds change; shown as
   "recalibrate". Old timings stay usable.
 - Calibration (Drive page, per placed train, no plan running):
   1. Calibrate: the train ramps up to the class speed of its block and drives, following
      the switches as they are now. The engine predicts the next block from the graph.
-  2. "Passing": the train has just entered the next block. Records the block time of the
-     block it left (unless that was the starting block, entered at no known time) and
+  2. "Passing": the train has just entered the next block. Records the time of the block
+     it left (a `start` time for the starting block, a `block` time for later ones) and
      makes the next block current; the train ramps to that block's speed.
   3. "At stop point": records the stop time for the current block and way in.
   4. Stop: brakes. The train is no longer placed.
@@ -124,9 +131,10 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   it starts again after the last, otherwise it ends.
 - `driveTo`: finds the route from the train's place, reserves, sets switches, departs,
   and ends at the target's stop point. A route error ends the plan with that error.
-- `reverse`: the train stands; its place becomes the same block with the opposite
-  direction. Driving on from there, the time to leave the block is the stop time
-  measured in the old direction (the same stretch, driven backwards).
+- `reverse`: the train stands; its place becomes the same cell facing the other end of
+  its path through that cell. Driving on from there, the time to leave the block is the
+  stop time of the way it came in (the same stretch, driven backwards), unless a `start`
+  time for the new place exists. A train placed by hand and then reversed needs one.
 - Pause: the current step finishes (a drive ends at its stop point, a wait runs out),
   then the plan holds. Resume continues with the next step.
 - Stop: brakes now; the plan ends; a train that was moving is no longer placed and its
@@ -148,7 +156,7 @@ against the layout on save, as other references are checked.
 'calibrating', step: number | null, waiting: string | null, manualSwitch: {x, y,
 position} | null }>, reserved: Record<blockId, trainId> }`.
 
-Commands (PIN required): `placeTrain {trainId, blockId, toward}`, `unplaceTrain
+Commands (PIN required): `placeTrain {trainId, blockId, x, y, toward}` (must be a stop point of the block), `unplaceTrain
 {trainId}`, `startPlan {trainId}`, `pausePlan {trainId}`, `stopPlan {trainId}`,
 `savePlan {plan}`, `deletePlan {trainId}`, `calibrate {trainId, mark: 'start' |
 'passing' | 'atStop' | 'stop'}`, `saveEngineSettings {marginMs}`,
