@@ -662,7 +662,7 @@ export class Controller {
   }
 
   #world(): World {
-    return { positions: Object.fromEntries(this.#positions), speeds: Object.fromEntries(this.#speeds) };
+    return { positions: Object.fromEntries(this.#positions), speeds: Object.fromEntries(this.#speeds), reserved: {} };
   }
 
   #aspectOf(item: SignalConfig, world: World): Aspect {
