@@ -378,24 +378,24 @@ git commit -m "Controller: lights, follow and signals"
 
 **Security flag:** `security` (PIN gate, input validation)
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 - protocol: each new type parses; `setLight` with `on: 'yes'` → `setLight: missing or invalid on`; `setSignal` with aspect `red` → `setSignal: missing or invalid aspect`; `saveLight` without an id → refused.
 - server: each new message without the PIN gets `authRequired` and does not reach the controller; with the PIN it calls the matching controller method.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run server/src/protocol.test.ts server/src/server.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement** with a `boolean` and an `aspect` check in `fields`, and six `case`s in `server.ts`.
+- [x] **Step 3: Implement** with a `boolean` and an `aspect` check in `fields`, and six `case`s in `server.ts`.
 
-- [ ] **Step 4: Run**
+- [x] **Step 4: Run**
 
 Run: `npx vitest run server/src/protocol.test.ts server/src/server.test.ts server/src/shutdown.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/server/src
