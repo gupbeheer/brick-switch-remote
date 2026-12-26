@@ -1,0 +1,21 @@
+controller/server/src/lights.test.ts
+  s_904cad706d0095::t_09d73ea231b016 110-114
+controller/server/src/lights.ts
+  s_904cad706d0095::t_b7754342755c3b 43,45-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7057839965c45bb379128e8cda25274b2813b583",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
