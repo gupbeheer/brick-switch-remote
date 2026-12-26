@@ -440,7 +440,7 @@ describe('calibration', () => {
 });
 
 describe('switches during calibration', () => {
-  it('holds the motorised switches ahead in the current block, and frees them once passed', async () => {
+  it('holds the motorised switches ahead, and those passed until their block is released', async () => {
     const ctx = setup(siding(), [train('t1', 'Train 1')], [], { w1: 'straight', w2: 'straight' });
     ctx.engine.place('t1', 'home', 4, 4, 6);
     expect(ctx.engine.routeOf('w1')).toBeNull();
@@ -451,9 +451,16 @@ describe('switches during calibration', () => {
     expect(ctx.engine.routeOf('w2')).toBeNull();
     await ctx.advance(1000);
     await ctx.engine.calibrate('t1', 'passing');
-    // In Main: w1 is behind, w2 is the way into East.
+    // In Main: w1 is behind, held until Home is released after the margin (2000 ms).
+    expect(ctx.engine.routeOf('w1')).toBe('t1');
+    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
+    await ctx.advance(1999);
+    expect(ctx.engine.routeOf('w1')).toBe('t1');
+    await ctx.advance(1);
+    expect(ctx.engine.state().reserved.home).toBeUndefined();
     expect(ctx.engine.routeOf('w1')).toBeNull();
     expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+    // w2 is the way into East.
     expect(ctx.engine.routeOf('w2')).toBe('t1');
     expect(ctx.engine.routeOfCell(6, 1)).toBe('t1');
     // A plain track cell on the path is no switch.
@@ -466,7 +473,7 @@ describe('switches during calibration', () => {
     expect(ctx.engine.routeOf('w2')).toBeNull();
   });
 
-  it('holds a manual switch ahead, and frees it once passed', async () => {
+  it('holds a manual switch ahead, and once passed until its block is released', async () => {
     const ctx = setup(manual('turn'), [train('t1', 'Train 1')]);
     ctx.engine.place('t1', 'home', 4, 4, 6);
     expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
@@ -474,6 +481,9 @@ describe('switches during calibration', () => {
     expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
     await ctx.advance(1000);
     await ctx.engine.calibrate('t1', 'passing');
+    // Behind the train now, held until Home is released after the margin.
+    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
+    await ctx.advance(2000);
     expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
     await ctx.engine.calibrate('t1', 'stop');
     // Over the turn: Siding was timed.

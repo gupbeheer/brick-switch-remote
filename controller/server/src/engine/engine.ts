@@ -64,6 +64,8 @@ interface Calibration extends Motion {
   next: { wayOut: Port; blockId: string; wayIn: Port };
   /** The cells from the current place or way in to the next block's way in: its switches are locked. */
   path: Array<{ x: number; y: number }>;
+  /** Paths through blocks left: their switches stay held until the block is released. */
+  left: Array<{ blockId: string; path: Array<{ x: number; y: number }> }>;
   timings: Timing[];
 }
 
@@ -201,7 +203,9 @@ export class Engine {
       if (calibration) {
         const cell = cellAt(layout, x, y);
         const isSwitch = cell?.kind === 'switch' || cell?.kind === 'manualSwitch';
-        if (isSwitch && calibration.path.some((c) => c.x === x && c.y === y)) return trainId;
+        const on = (path: Array<{ x: number; y: number }>): boolean => path.some((c) => c.x === x && c.y === y);
+        const held = calibration.left.some((l) => this.reserved.get(l.blockId) === trainId && on(l.path));
+        if (isSwitch && (on(calibration.path) || held)) return trainId;
       }
       if (!leg || leg.phase === 'waiting') continue;
       const needs = leg.route.switches.some((s) =>
@@ -506,7 +510,7 @@ export class Engine {
     }
     const run: Calibration = {
       blockId: place.blockId, from: placeKey(place), start: true, enteredAt: this.clock.now(), next,
-      path: this.pathTo(place, next.wayIn), timings: [], speed: 0, ramp: [],
+      path: this.pathTo(place, next.wayIn), left: [], timings: [], speed: 0, ramp: [],
     };
     record.calibration = run;
     record.run = 'calibrating';
@@ -530,6 +534,8 @@ export class Engine {
       return;
     }
     const left = run.blockId;
+    run.left = run.left.filter((l) => this.reserved.get(l.blockId) === trainId);
+    run.left.push({ blockId: left, path: run.path });
     run.blockId = next.blockId;
     run.from = portKey(next.wayIn);
     run.start = false;
