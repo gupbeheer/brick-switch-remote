@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { newSwitch } from './config.ts';
+import { emptyLayout } from './layout/layout.ts';
 import { parseClientMessage } from './protocol.ts';
 
 const messages = [
@@ -19,6 +20,8 @@ const messages = [
   { type: 'setPin', pin: '1234' },
   { type: 'setPin', pin: null },
   { type: 'dismissError', index: 0 },
+  { type: 'saveLayout', layout: emptyLayout(), baseVersion: 0 },
+  { type: 'setManualSwitch', x: 2, y: 3, position: 'turn' },
 ];
 
 describe('parseClientMessage', () => {
@@ -39,12 +42,35 @@ describe('parseClientMessage', () => {
     ['a train that is no object', '{"type":"saveTrain","train":"t1"}', 'train'],
     ['a switch without id', '{"type":"saveSwitch","switch":{}}', 'switch'],
     ['a missing pin', '{"type":"setPin"}', 'pin'],
+    ['a layout without baseVersion', '{"type":"saveLayout","layout":{}}', 'baseVersion'],
+    ['a baseVersion that is no number', '{"type":"saveLayout","layout":{},"baseVersion":"0"}', 'baseVersion'],
+    ['a missing layout', '{"type":"saveLayout","baseVersion":0}', 'layout'],
+    ['a fractional x', '{"type":"setManualSwitch","x":1.5,"y":0,"position":"turn"}', 'x'],
+    ['a y that is no number', '{"type":"setManualSwitch","x":1,"y":"0","position":"turn"}', 'y'],
+    ['a bad manual position', '{"type":"setManualSwitch","x":1,"y":0,"position":null}', 'position'],
   ])('rejects %s', (_, raw, reason) => {
     expect(() => parseClientMessage(raw)).toThrow(reason);
   });
 
-  it('rejects a message over 16 KB', () => {
-    const raw = JSON.stringify({ type: 'auth', pin: 'é'.repeat(8192) });
-    expect(() => parseClientMessage(raw)).toThrow('too large');
+  it('accepts a saveLayout with a full 64 x 64 layout', () => {
+    const positions = Array.from({ length: 64 * 64 }, (_, i) => ({ x: i % 64, y: Math.floor(i / 64) }));
+    const layout = {
+      version: 0,
+      width: 64,
+      height: 64,
+      cells: positions.map((p) => ({ ...p, kind: 'crossingDiagonal', rotation: 7 })),
+      blocks: [{ id: 'k1', name: 'All', color: '#e6194b', speedClass: 'normal', cells: positions, stopPoints: [] }],
+    };
+    const message = { type: 'saveLayout', layout, baseVersion: 0 };
+    expect(parseClientMessage(JSON.stringify(message))).toEqual(message);
+  });
+
+  it('accepts a message of 1 MiB and refuses one byte more', () => {
+    const empty = JSON.stringify({ type: 'auth', pin: '' });
+    // Two bytes per character: the limit counts bytes.
+    const room = 1024 * 1024 - empty.length;
+    const pin = 'é'.repeat(Math.floor(room / 2)) + 'x'.repeat(room % 2);
+    expect(parseClientMessage(JSON.stringify({ type: 'auth', pin })).type).toBe('auth');
+    expect(() => parseClientMessage(JSON.stringify({ type: 'auth', pin: `${pin}x` }))).toThrow('message too large');
   });
 });

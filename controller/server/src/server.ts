@@ -70,6 +70,10 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.setPin(message.pin);
     case 'dismissError':
       return controller.dismissError(message.index);
+    case 'saveLayout':
+      return controller.saveLayout(message.layout, message.baseVersion);
+    case 'setManualSwitch':
+      return controller.setManualSwitch(message.x, message.y, message.position);
   }
 }
 

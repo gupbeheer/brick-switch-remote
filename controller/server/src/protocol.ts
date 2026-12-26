@@ -16,7 +16,9 @@ export type ClientMessage =
   | { type: 'saveBox'; box: BoxConfig }
   | { type: 'deleteBox'; id: string }
   | { type: 'setPin'; pin: string | null }
-  | { type: 'dismissError'; index: number };
+  | { type: 'dismissError'; index: number }
+  | { type: 'saveLayout'; layout: unknown; baseVersion: number }
+  | { type: 'setManualSwitch'; x: number; y: number; position: Position };
 
 export type ServerMessage =
   | { type: 'state'; state: State }
@@ -25,14 +27,18 @@ export type ServerMessage =
   | { type: 'heartbeat' }
   | { type: 'error'; message: string };
 
-export const MAX_MESSAGE_BYTES = 16 * 1024;
+/** Room for a full 64 x 64 layout. */
+export const MAX_MESSAGE_BYTES = 1024 * 1024;
 
 type Check = (value: unknown) => boolean;
 
 const string: Check = (value) => typeof value === 'string';
 const number: Check = (value) => typeof value === 'number' && Number.isFinite(value);
+const integer: Check = (value) => Number.isInteger(value);
 const position: Check = (value) => value === 'straight' || value === 'turn';
 const pin: Check = (value) => value === null || typeof value === 'string';
+// The controller checks the whole layout before it saves.
+const object: Check = (value) => typeof value === 'object' && value !== null;
 // The id is all that is needed here; the controller checks the rest before it saves.
 const item: Check = (value) => typeof (value as { id?: unknown } | null | undefined)?.id === 'string';
 
@@ -52,6 +58,8 @@ const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   deleteBox: { id: string },
   setPin: { pin },
   dismissError: { index: number },
+  saveLayout: { layout: object, baseVersion: number },
+  setManualSwitch: { x: integer, y: integer, position },
 };
 
 /** Throws an `Error` with the reason. The reason never quotes the message, which may hold the PIN. */
