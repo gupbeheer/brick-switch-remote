@@ -2,6 +2,7 @@
 [Unit]
 Description=Seinhuis TMS
 After=bluetooth.target network-online.target
+Wants=network-online.target
 
 [Service]
 User=pi
@@ -15,6 +16,7 @@ Environment=MQTT_PORT=1883
 #   3 (USB dongle): option 2 plus BLENO_HCI_DEVICE_ID=1
 Environment=NOBLE_BINDINGS=dbus
 Restart=on-failure
+RestartSec=2
 
 [Install]
 WantedBy=multi-user.target
