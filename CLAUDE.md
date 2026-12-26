@@ -12,6 +12,7 @@ Throw LEGO track switches with a motor, controlled from an iPhone or iPad. Publi
 
 ## Folders
 - `Seinhuis/`: the app that drives the motor box over Bluetooth. See `Seinhuis/CLAUDE.md`.
+- `controller/`: Seinhuis TMS, a Node server and web page that drives trains and switches. See `controller/CLAUDE.md`.
 - `switch-drive/`: the 3D-printed housing with motor that throws the switch. See `switch-drive/CLAUDE.md`.
 
 ## How they fit together

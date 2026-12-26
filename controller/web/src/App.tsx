@@ -1,0 +1,110 @@
+import { useCallback, useEffect, useState } from 'react';
+import { EmergencyStop } from './components/EmergencyStop.tsx';
+import { t } from './i18n/i18n.ts';
+import { Drive } from './pages/Drive.tsx';
+import { Settings } from './pages/Settings.tsx';
+import { useServer } from './useServer.ts';
+import type { Send, Status } from './useServer.ts';
+
+const STATUS: Record<Status, string> = {
+  connecting: 'statusConnecting',
+  open: 'statusOpen',
+  closed: 'statusClosed',
+  authRequired: 'statusAuthRequired',
+};
+
+function Alert({ text, onDismiss }: { text: string; onDismiss?: () => void }) {
+  return (
+    <div className="alert" role="alert">
+      <span>{text}</span>
+      {onDismiss && (
+        <button type="button" onClick={onDismiss}>
+          {t('dismiss')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function App() {
+  const { state, status, send, error, clearError } = useServer();
+  const [page, setPage] = useState<'drive' | 'settings'>('drive');
+  const [stops, setStops] = useState(0);
+  const [stopNotSent, setStopNotSent] = useState(false);
+
+  const emergencyStop = useCallback<Send>(
+    (message) => {
+      send(message);
+      setStops((count) => count + 1);
+      // On the PIN screen there is a connection, and the server takes a stop without the PIN.
+      setStopNotSent(status !== 'open' && status !== 'authRequired');
+    },
+    [send, status],
+  );
+
+  // Or the warning would come back at the next lost connection, without a new press.
+  useEffect(() => {
+    if (status === 'open' || status === 'authRequired') setStopNotSent(false);
+  }, [status]);
+
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <div className="title">
+            <h1>Seinhuis TMS</h1>
+          </div>
+          <EmergencyStop send={emergencyStop} />
+          <p className="status" role="status">
+            {t(STATUS[status])}
+          </p>
+          {status !== 'authRequired' && (
+            <nav>
+              {(['drive', 'settings'] as const).map((name) => (
+                <button key={name} type="button" aria-pressed={page === name} onClick={() => setPage(name)}>
+                  {t(name)}
+                </button>
+              ))}
+            </nav>
+          )}
+        </div>
+      </header>
+      <main>
+        {stopNotSent && <Alert text={t('stopNotSent')} />}
+        {error !== null && <Alert text={t('serverError', { message: error })} onDismiss={clearError} />}
+        {status === 'authRequired' ? (
+          <form
+            className="card"
+            onSubmit={(event) => {
+              event.preventDefault();
+              send({ type: 'auth', pin: String(new FormData(event.currentTarget).get('pin')) });
+            }}
+          >
+            <label>
+              {t('pin')}
+              <input name="pin" type="password" inputMode="numeric" autoComplete="current-password" required />
+            </label>
+            <div className="row">
+              <button type="submit">{t('unlock')}</button>
+            </div>
+          </form>
+        ) : (
+          state && (
+            <>
+              {state.errors.map((message, index) => (
+                <Alert key={`${index}:${message}`} text={message} onDismiss={() => send({ type: 'dismissError', index })} />
+              ))}
+              <fieldset disabled={status !== 'open'}>
+                {page === 'drive' ? (
+                  <Drive state={state} send={send} stops={stops} />
+                ) : (
+                  <Settings state={state} send={send} />
+                )}
+              </fieldset>
+            </>
+          )
+        )}
+      </main>
+    </>
+  );
+}
