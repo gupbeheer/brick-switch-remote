@@ -12,6 +12,7 @@
   "dismiss": "Sluiten",
   "pin": "Pincode",
   "unlock": "Ontgrendelen",
+  "pinChanged": "De pincode is gewijzigd. Voer de nieuwe pincode in.",
   "trains": "Treinen",
   "noTrains": "Nog geen treinen. Voeg er een toe bij Instellingen.",
   "unnamed": "Naamloos",

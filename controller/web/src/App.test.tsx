@@ -44,6 +44,14 @@ describe('App on the PIN screen', () => {
     expect(MockSocket.last.sent).toEqual([{ type: 'stopAll' }, { type: 'stopAll' }]);
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('says that the PIN was changed', () => {
+    render(<App />);
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'authRequired' }) }));
+    expect(screen.queryByText('The PIN was changed. Enter the new PIN.')).toBeNull();
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'authRequired', pinChanged: true }) }));
+    expect(screen.getByText('The PIN was changed. Enter the new PIN.')).toBeTruthy();
+  });
 });
 
 describe('App with unsaved track changes', () => {

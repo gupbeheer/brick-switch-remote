@@ -83,6 +83,8 @@ export function useServer(url = defaultUrl()) {
   const [state, setState] = useState<State | null>(null);
   const [status, setStatus] = useState<Status>('connecting');
   const [error, setError] = useState<string | null>(null);
+  /** Whether the PIN screen is up because another browser changed the PIN. */
+  const [pinChanged, setPinChanged] = useState(false);
   const sender = useRef<Send>(() => {});
 
   useEffect(() => {
@@ -111,8 +113,16 @@ export function useServer(url = defaultUrl()) {
         if (pin !== null) storePin(pin);
         pin = null;
         automatic = false;
+        setPinChanged(false);
         setState(message.state);
         setStatus('open');
+      } else if (message.type === 'authRequired' && message.pinChanged) {
+        // Trying the old PIN would only count as a wrong one, and nothing that waits may follow.
+        storePin(null);
+        throttle.reset();
+        setError(null);
+        setPinChanged(true);
+        setStatus('authRequired');
       } else if (message.type === 'authRequired') {
         const known = storedPin();
         if (known === null) return setStatus('authRequired');
@@ -166,5 +176,5 @@ export function useServer(url = defaultUrl()) {
 
   const send = useCallback<Send>((message) => sender.current(message), []);
   const clearError = useCallback(() => setError(null), []);
-  return { state, status, send, error, clearError };
+  return { state, status, send, error, clearError, pinChanged };
 }

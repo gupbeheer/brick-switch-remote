@@ -22,7 +22,8 @@ export type ClientMessage =
 
 export type ServerMessage =
   | { type: 'state'; state: State }
-  | { type: 'authRequired' }
+  /** `pinChanged`: this browser was signed out, so a PIN it remembers is no longer the right one. */
+  | { type: 'authRequired'; pinChanged?: true }
   /** Sent regularly: a client that hears nothing for a while knows the connection is dead. */
   | { type: 'heartbeat' }
   | { type: 'error'; message: string };

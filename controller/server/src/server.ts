@@ -208,7 +208,7 @@ export async function startServer(opts: {
     for (const [socket, client] of clients) {
       if (socket === own || !client.authorised) continue;
       client.authorised = false;
-      send(socket, { type: 'authRequired' });
+      send(socket, { type: 'authRequired', pinChanged: true });
     }
   }
 

@@ -302,9 +302,14 @@ describe('with a PIN', () => {
     }
     changer.send({ type: 'setPin', pin: '5678' });
     await changer.state();
-    while ((await other.next()).type !== 'authRequired');
-    other.send({ type: 'setSpeed', trainId: 't1', percent: 30 });
-    expect(await other.next()).toEqual(error('PIN required'));
+    let message = await other.next();
+    while (message.type === 'state') message = await other.next();
+    expect(message).toEqual({ type: 'authRequired', pinChanged: true });
+    // Being signed out is no wrong PIN: what it still sends does not lock this client out.
+    for (let i = 0; i < 5; i++) {
+      other.send({ type: 'setSpeed', trainId: 't1', percent: 30 });
+      expect(await other.next()).toEqual(error('PIN required'));
+    }
     changer.send({ type: 'setSpeed', trainId: 't1', percent: 40 });
     await changer.state((s) => s.speeds.t1 === 40);
     // No state went to the other one in between.

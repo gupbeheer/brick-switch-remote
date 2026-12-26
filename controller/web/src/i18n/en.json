@@ -12,6 +12,7 @@
   "dismiss": "Dismiss",
   "pin": "PIN",
   "unlock": "Unlock",
+  "pinChanged": "The PIN was changed. Enter the new PIN.",
   "trains": "Trains",
   "noTrains": "No trains yet. Add one in Settings.",
   "unnamed": "Unnamed",
