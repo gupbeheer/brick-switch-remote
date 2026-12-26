@@ -1,0 +1,207 @@
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Cell, Layout } from './geometry.ts';
+import { emptyLayout, loadLayout, parseLayout, saveLayout } from './layout.ts';
+
+const sample = (): Layout => ({
+  version: 3,
+  width: 24,
+  height: 16,
+  cells: [
+    { x: 0, y: 0, kind: 'straight', rotation: 0 },
+    { x: 1, y: 0, kind: 'switch', rotation: 0, hand: 'right', switchId: 's1' },
+    { x: 2, y: 0, kind: 'manualSwitch', rotation: 0, hand: 'left', manualPosition: null },
+    { x: 3, y: 0, kind: 'straight', rotation: 0 },
+  ],
+  blocks: [
+    {
+      id: 'k1', name: 'Yard', color: '#e6194b', speedClass: 'normal',
+      cells: [{ x: 0, y: 0 }, { x: 1, y: 0 }],
+      stopPoints: [{ x: 0, y: 0, toward: 2 }],
+    },
+    { id: 'k2', name: 'Main', color: '#4363d8', speedClass: 'slow', cells: [{ x: 3, y: 0 }], stopPoints: [] },
+  ],
+});
+
+/** The sample with one thing changed; typed loosely so that it can be made invalid. */
+const changed = (change: (layout: any) => void): unknown => {
+  const layout = sample();
+  change(layout);
+  return layout;
+};
+
+let dir: string;
+let path: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'tms-layout-'));
+  path = join(dir, 'layout.json');
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('emptyLayout', () => {
+  it('is a 24 x 16 grid at version 0 with nothing on it', () => {
+    expect(emptyLayout()).toEqual({ version: 0, width: 24, height: 16, cells: [], blocks: [] });
+    expect(parseLayout(emptyLayout())).toEqual(emptyLayout());
+  });
+});
+
+describe('parseLayout', () => {
+  it('accepts a valid layout', () => {
+    expect(parseLayout(sample())).toEqual(sample());
+    expect(parseLayout(sample(), new Set(['s1']))).toEqual(sample());
+  });
+
+  it.each<[string, (l: any) => void, string]>([
+    ['a missing version', (l) => delete l.version, 'version'],
+    ['a negative version', (l) => (l.version = -1), 'version'],
+    ['a fractional version', (l) => (l.version = 1.5), 'version'],
+    ['width 3', (l) => (l.width = 3), 'width'],
+    ['width 65', (l) => (l.width = 65), 'width'],
+    ['height 3', (l) => (l.height = 3), 'height'],
+    ['height 65', (l) => (l.height = 65), 'height'],
+    ['cells that are no list', (l) => (l.cells = {}), 'cells'],
+    ['a cell that is no object', (l) => (l.cells[0] = null), 'cells[0]'],
+    ['a cell right of the grid', (l) => (l.cells[3].x = 24), 'cells[3].x'],
+    ['a cell below the grid', (l) => (l.cells[3].y = 16), 'cells[3].y'],
+    ['a cell left of the grid', (l) => (l.cells[3].x = -1), 'cells[3].x'],
+    ['two cells on one position', (l) => (l.cells[3].x = 0), 'cells[3]: duplicate'],
+    ['an unknown kind', (l) => (l.cells[0].kind = 'loop'), 'cells[0].kind'],
+    ['rotation 8', (l) => (l.cells[3].rotation = 8), 'cells[3].rotation: must be 0..7'],
+    ['rotation 1.5', (l) => (l.cells[3].rotation = 1.5), 'cells[3].rotation'],
+    ['a hand on a straight', (l) => (l.cells[0].hand = 'left'), 'cells[0].hand'],
+    ['a switch without a hand', (l) => delete l.cells[1].hand, 'cells[1].hand'],
+    ['a manual switch without a hand', (l) => delete l.cells[2].hand, 'cells[2].hand'],
+    ['an unknown hand', (l) => (l.cells[1].hand = 'up'), 'cells[1].hand'],
+    ['a switchId on a manual switch', (l) => (l.cells[2].switchId = 's2'), 'cells[2].switchId'],
+    ['an empty switchId', (l) => (l.cells[1].switchId = ''), 'cells[1].switchId'],
+    ['a manual position on a switch', (l) => (l.cells[1].manualPosition = null), 'cells[1].manualPosition'],
+    ['an unknown manual position', (l) => (l.cells[2].manualPosition = 'left'), 'cells[2].manualPosition'],
+    ['blocks that are no list', (l) => (l.blocks = null), 'blocks'],
+    ['an empty block id', (l) => (l.blocks[0].id = ''), 'blocks[0].id'],
+    ['duplicate block ids', (l) => (l.blocks[1].id = 'k1'), 'blocks[1].id: duplicate'],
+    ['a blank block name', (l) => (l.blocks[0].name = '   '), 'blocks[0].name'],
+    ['a block name that is no text', (l) => (l.blocks[0].name = 5), 'blocks[0].name'],
+    ['a color outside the palette', (l) => (l.blocks[0].color = 'url(x)'), 'blocks[0].color'],
+    ['an unknown speed class', (l) => (l.blocks[0].speedClass = 'warp'), 'blocks[0].speedClass'],
+    ['block cells that are no list', (l) => (l.blocks[0].cells = 1), 'blocks[0].cells'],
+    ['a cell in two blocks', (l) => l.blocks[1].cells.push({ x: 0, y: 0 }), 'blocks[1].cells[1]'],
+    ['a cell twice in one block', (l) => l.blocks[1].cells.push({ x: 3, y: 0 }), 'blocks[1].cells[1]'],
+    ['a block cell without track', (l) => l.blocks[1].cells.push({ x: 9, y: 9 }), 'blocks[1].cells[1]'],
+    ['stop points that are no list', (l) => delete l.blocks[0].stopPoints, 'blocks[0].stopPoints'],
+    [
+      'a third stop point',
+      (l) => l.blocks[0].stopPoints.push({ x: 0, y: 0, toward: 6 }, { x: 1, y: 0, toward: 2 }),
+      'blocks[0].stopPoints',
+    ],
+    [
+      'a stop point outside its block',
+      (l) => (l.blocks[0].stopPoints[0] = { x: 3, y: 0, toward: 2 }),
+      'blocks[0].stopPoints[0]',
+    ],
+    [
+      'a stop point toward a point its cell lacks',
+      (l) => (l.blocks[0].stopPoints[0].toward = 0),
+      'blocks[0].stopPoints[0].toward',
+    ],
+    [
+      'two stop points on one cell and point',
+      (l) => l.blocks[0].stopPoints.push({ x: 0, y: 0, toward: 2 }),
+      'blocks[0].stopPoints[1]',
+    ],
+    [
+      'one switch on two cells',
+      (l) => Object.assign(l.cells[3], { kind: 'switch', hand: 'left', switchId: 's1' }),
+      'cells[3].switchId',
+    ],
+  ])('refuses %s, naming the field', (_, change, field) => {
+    expect(() => parseLayout(changed(change))).toThrow(field);
+  });
+
+  it('refuses something that is no object', () => {
+    expect(() => parseLayout(null)).toThrow('layout');
+    expect(() => parseLayout([])).toThrow('layout');
+  });
+
+  it('refuses a link to a switch that does not exist, when the ids are given', () => {
+    expect(() => parseLayout(sample(), new Set(['s2']))).toThrow('cells[1].switchId');
+  });
+
+  it('accepts two stop points on one cell in different directions', () => {
+    const layout = parseLayout(changed((l) => l.blocks[0].stopPoints.push({ x: 0, y: 0, toward: 6 })));
+    expect(layout.blocks[0].stopPoints).toHaveLength(2);
+  });
+
+  it('trims block names and cuts them to 40 characters', () => {
+    const layout = parseLayout(changed((l) => {
+      l.blocks[0].name = '  Yard  ';
+      l.blocks[1].name = `${'a'.repeat(39)}\u{1F682}bc`;
+    }));
+    expect(layout.blocks.map((block) => block.name)).toEqual(['Yard', `${'a'.repeat(39)}\u{1F682}`]);
+  });
+
+  it('drops extra fields', () => {
+    const extra = changed((l) => {
+      l.note = 'x';
+      l.cells[0].note = 'x';
+      l.blocks[0].note = 'x';
+      l.blocks[0].cells[0].note = 'x';
+      l.blocks[0].stopPoints[0].note = 'x';
+    });
+    expect(parseLayout(extra)).toStrictEqual(sample());
+  });
+
+  it('parses a full 64 x 64 grid', () => {
+    const cells: Cell[] = Array.from({ length: 64 * 64 }, (_, i) => (
+      { x: i % 64, y: Math.floor(i / 64), kind: 'straight', rotation: 0 }
+    ));
+    expect(parseLayout({ version: 0, width: 64, height: 64, cells, blocks: [] }).cells).toHaveLength(4096);
+  });
+});
+
+describe('loadLayout and saveLayout', () => {
+  it('gives an empty layout without a warning when there is no file', async () => {
+    expect(await loadLayout(path)).toEqual({ layout: emptyLayout(), warning: null });
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it.each([
+    ['corrupt JSON', '{"version":', 'not valid JSON'],
+    ['an invalid layout', JSON.stringify({ ...emptyLayout(), width: 3 }), 'width'],
+  ])('moves %s aside and says why', async (_, text, reason) => {
+    await writeFile(path, text);
+    const { layout, warning } = await loadLayout(path);
+    expect(layout).toEqual(emptyLayout());
+    expect(warning).toContain('layout.json.bak');
+    expect(warning).toContain(reason);
+    expect(await readdir(dir)).toEqual(['layout.json.bak']);
+    expect(await readFile(`${path}.bak`, 'utf8')).toBe(text);
+  });
+
+  it('round-trips, leaving only the file, readable by the owner', async () => {
+    await saveLayout(path, sample());
+    await saveLayout(path, sample());
+    expect(await loadLayout(path)).toEqual({ layout: sample(), warning: null });
+    expect(await readdir(dir)).toEqual(['layout.json']);
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  it('replaces the file by renaming a temporary file, not by writing into it', async () => {
+    await saveLayout(path, emptyLayout());
+    const before = (await stat(path)).ino;
+    await saveLayout(path, sample());
+    expect((await stat(path)).ino).not.toBe(before);
+  });
+
+  it('writes nothing for an invalid layout', async () => {
+    await expect(saveLayout(path, { ...sample(), width: 3 })).rejects.toThrow('width');
+    expect(await readdir(dir)).toEqual([]);
+  });
+});
