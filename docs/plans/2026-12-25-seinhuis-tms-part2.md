@@ -90,7 +90,7 @@ controller/
 
 **Does NOT cover:** routes through the graph (part 3).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - At rotation 0, `paths` gives exactly the spec's table: straight 6–2; curve 6–1; `switch` right: 6–2 `straight` and 6–3 `turn`; left: 6–2 `straight` and 6–1 `turn`; `manualSwitch` the same as `switch`; crossing 6–2 and 0–4; crossingDiagonal 6–2 and 7–3; buffer none. Non-switch paths have `role: null`.
   - Rotation adds to every point modulo 8: a straight at rotation 1 is 7–3; a right switch at rotation 2 is 0–4 straight and 0–5 turn.
   - `points` of a buffer at rotation 0 is `[6]`; of a straight at rotation 0 is `[2, 6]`.
@@ -98,10 +98,10 @@ controller/
   - `openEnds`: two straights side by side (rotation 0 at (0,0) and (1,0)) have open ends only at (0,0) point 6 and (1,0) point 2; a diagonal straight at (0,1) rotation 3 (points 1 and 5) and one at (1,0) rotation 3 are joined (1↔5); a straight at (0,0) next to a straight rotated 2 (vertical) at (1,0) gives four open ends; a cell at the grid edge pointing out is an open end.
   - `usedBounds` of no cells is `null`; of cells at (2,3) and (5,1) is `{minX: 2, minY: 1, maxX: 5, maxY: 3}`.
   - `BLOCK_COLORS` has 12 distinct entries.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/layout/geometry.test.ts` — Expected: FAIL (module not found).
-- [ ] **Step 3: Implement** `geometry.ts` with a table of paths at rotation 0 per kind and hand, rotated on the fly. No runtime imports.
-- [ ] **Step 4: Run** the same command — Expected: PASS. Then `cd controller && npx tsc -p server`.
-- [ ] **Step 5: Commit** `git commit -m "Add TMS layout geometry"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/layout/geometry.test.ts` — Expected: FAIL (module not found).
+- [x] **Step 3: Implement** `geometry.ts` with a table of paths at rotation 0 per kind and hand, rotated on the fly. No runtime imports.
+- [x] **Step 4: Run** the same command — Expected: PASS. Then `cd controller && npx tsc -p server`.
+- [x] **Step 5: Commit** `git commit -m "Add TMS layout geometry"`
 
 ### Task 2: Layout parse, load and save
 
