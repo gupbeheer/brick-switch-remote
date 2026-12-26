@@ -12,7 +12,9 @@ A Node server with a web page that drives Powered Up trains and throws track swi
 - Start: `npm start`
 - Hardware check: the script is not written yet.
 
-Environment: `PORT` (default 8080), `DATA_DIR` (default `server/data`).
+Environment: `PORT` (default 8080), `DATA_DIR` (default `server/data`). `DATA_DIR` holds `config.json` (boxes, switches, trains, PIN) and `layout.json` (the track drawing); a bad file is moved to `.bak`.
+
+Track layout (part 2, [spec](../docs/specs/2026-12-25-seinhuis-tms-part2-design.md)): `server/src/layout/geometry.ts` is shared with the web page and stays pure (only `import type`); `layout.ts` parses, loads and saves. The web side is `web/src/track/` (drawing, zoom, editor draft) and `web/src/pages/TrackEditor.tsx`.
 
 At startup the server prints its URLs. Open the page as `http://<hostname>.local:8080` or by IP address; other names (such as a router's `pi.lan`) are refused.
 

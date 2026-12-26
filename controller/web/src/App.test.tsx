@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
+import { forgetDraft } from './pages/TrackEditor.tsx';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -42,5 +43,47 @@ describe('App on the PIN screen', () => {
     fireEvent.keyDown(document.body, { key: ' ', code: 'Space' });
     expect(MockSocket.last.sent).toEqual([{ type: 'stopAll' }, { type: 'stopAll' }]);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('App with unsaved track changes', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', MockSocket);
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+  });
+
+  afterEach(() => {
+    cleanup();
+    forgetDraft();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('asks before the Drive page replaces the editor', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const state = {
+      config: { boxes: [], switches: [], trains: [], hasPin: false },
+      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [] },
+      hubs: [], speeds: {}, switchPositions: {}, pairedBoxes: [], busy: [], errors: [],
+    };
+    render(<App />);
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));
+    const click = (name: string) => fireEvent.click(screen.getAllByRole('button', { name })[0]!);
+    const grid = () => screen.queryByRole('group', { name: 'Track drawing' });
+    const placed = () => grid()!.querySelector('[data-cell="0,0"] [data-path]');
+
+    click('Settings');
+    click('Track');
+    fireEvent.click(grid()!.querySelector('[data-cell="0,0"]')!);
+    click('Settings');
+    expect(confirm).not.toHaveBeenCalled();
+    click('Drive');
+    expect(placed()).not.toBeNull();
+    click('Drive');
+    expect(grid()).toBeNull();
+    click('Settings');
+    click('Track');
+    expect(placed()).toBeNull();
+    expect(confirm).toHaveBeenCalledTimes(2);
   });
 });

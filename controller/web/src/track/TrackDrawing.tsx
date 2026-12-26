@@ -1,0 +1,193 @@
+// The schematic drawing of a layout, one SVG group per cell. What a tap does is up to the caller.
+import type { KeyboardEvent } from 'react';
+import type { Position } from '../../../server/src/controller.ts';
+import { openEnds, paths, points, usedBounds } from '../../../server/src/layout/geometry.ts';
+import type { Cell, Layout, Path, Point, StopPoint } from '../../../server/src/layout/geometry.ts';
+import { BASE_CELL_PX } from './zoom.ts';
+
+/** Size of a cell in the units of the viewBox. */
+const SIZE = BASE_CELL_PX;
+/** Wide enough to stay visible at 50 %. */
+const TRACK_WIDTH = 8;
+
+/** The connection points within a cell: edge middles and corners, clockwise from the top. */
+const AT: ReadonlyArray<readonly [number, number]> = [
+  [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5], [0, 0],
+];
+
+interface Props {
+  layout: Layout;
+  cellPx: number;
+  /** Only the cells in use, with one cell of margin. */
+  crop: boolean;
+  /** Without it, both ways of a switch are drawn solid. */
+  positionOf?: (cell: Cell) => Position | null;
+  outlined?: (cell: Cell) => boolean;
+  markOpenEnds?: boolean;
+  selected?: { x: number; y: number } | null;
+  labelOf?: (cell: Cell) => string;
+  /** Drawn as arrows in the direction of travel. */
+  stopPoints?: StopPoint[];
+  onCellTap?: (x: number, y: number) => void;
+}
+
+const key = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
+
+function view(layout: Layout, crop: boolean) {
+  const used = crop ? usedBounds(layout) : null;
+  if (!used) return { minX: 0, minY: 0, maxX: layout.width - 1, maxY: layout.height - 1 };
+  return {
+    minX: Math.max(used.minX - 1, 0),
+    minY: Math.max(used.minY - 1, 0),
+    maxX: Math.min(used.maxX + 1, layout.width - 1),
+    maxY: Math.min(used.maxY + 1, layout.height - 1),
+  };
+}
+
+/** A point of the cell at (x, y), moved `inset` of the way to the centre. */
+function pointAt(x: number, y: number, point: Point, inset = 0): [number, number] {
+  const [dx, dy] = AT[point];
+  return [(x + dx + (0.5 - dx) * inset) * SIZE, (y + dy + (0.5 - dy) * inset) * SIZE];
+}
+
+function pathData(x: number, y: number, { from, to }: Path): string {
+  const start = pointAt(x, y, from).join(' ');
+  const end = pointAt(x, y, to).join(' ');
+  if ((from + 4) % 8 === to) return `M ${start} L ${end}`;
+  return `M ${start} Q ${pointAt(x, y, from, 1).join(' ')} ${end}`;
+}
+
+function Track({ cell, position }: { cell: Cell; position: Position | null | undefined }) {
+  const { x, y, kind, rotation } = cell;
+
+  if (kind === 'buffer') {
+    const end = points(cell)[0];
+    // The crossbar lies across the track, through the centre.
+    const [left, right] = [(end + 2) % 8, (end + 6) % 8] as Point[];
+    return (
+      <path
+        d={`M ${pointAt(x, y, end).join(' ')} L ${pointAt(x, y, end, 1).join(' ')} M ${pointAt(x, y, left, 0.4).join(' ')} L ${pointAt(x, y, right, 0.4).join(' ')}`}
+        stroke="#111"
+        strokeWidth={TRACK_WIDTH}
+        fill="none"
+      />
+    );
+  }
+
+  const ways = paths(cell).map((path) => ({
+    ...path,
+    active: path.role === null || position === undefined || path.role === position,
+  }));
+  // Active ways last, so that they are drawn over the faint ones.
+  ways.sort((a, b) => Number(a.active) - Number(b.active));
+
+  // Tells a switch thrown by hand from a motorised one: a ring on the side away from the turn.
+  const ring = ((rotation + (cell.hand === 'left' ? 4 : 0)) % 8) as Point;
+  const [ringX, ringY] = pointAt(x, y, ring, 0.4);
+
+  return (
+    <>
+      {ways.map((way) => (
+        <path
+          key={`${way.from}-${way.to}`}
+          data-path={way.role ?? ''}
+          data-active={way.active}
+          d={pathData(x, y, way)}
+          stroke={way.active ? '#111' : '#b0b0b0'}
+          strokeWidth={TRACK_WIDTH}
+          fill="none"
+        />
+      ))}
+      {kind === 'manualSwitch' && (
+        <circle data-by-hand cx={ringX} cy={ringY} r={SIZE * 0.1} fill="#fff" stroke="#0b4f9c" strokeWidth={3} />
+      )}
+    </>
+  );
+}
+
+export function TrackDrawing(props: Props) {
+  const { layout, cellPx, crop, positionOf, outlined, markOpenEnds, selected, labelOf, stopPoints, onCellTap } = props;
+  const { minX, minY, maxX, maxY } = view(layout, crop);
+  const columns = maxX - minX + 1;
+  const rows = maxY - minY + 1;
+
+  const cells = new Map(layout.cells.map((cell) => [key(cell), cell]));
+  const tints = new Map(layout.blocks.flatMap((block) => block.cells.map((at) => [key(at), block.color])));
+  const open = markOpenEnds ? openEnds(layout) : [];
+
+  // Not the space bar: that is the emergency stop, and may never also throw a switch.
+  const onKeyDown = (x: number, y: number) => (event: KeyboardEvent) => {
+    if (event.key === 'Enter' && !event.repeat) onCellTap?.(x, y);
+  };
+
+  const squares = Array.from({ length: columns * rows }, (_, index) => ({
+    x: minX + (index % columns),
+    y: minY + Math.floor(index / columns),
+  }));
+
+  return (
+    <svg
+      viewBox={`${minX * SIZE} ${minY * SIZE} ${columns * SIZE} ${rows * SIZE}`}
+      width={columns * cellPx}
+      height={rows * cellPx}
+      style={{ display: 'block' }}
+    >
+      {squares.map(({ x, y }) => {
+        const id = key({ x, y });
+        const cell = cells.get(id);
+        const tint = tints.get(id);
+        // A cropped drawing is for driving, where an empty cell has nothing to do.
+        const tappable = onCellTap !== undefined && (cell !== undefined || !crop);
+        const frame = { x: x * SIZE + 2, y: y * SIZE + 2, width: SIZE - 4, height: SIZE - 4, fill: 'none' };
+        return (
+          <g
+            key={id}
+            data-cell={id}
+            {...(tappable && {
+              role: 'button',
+              tabIndex: 0,
+              'aria-label': cell ? (labelOf?.(cell) ?? cell.kind) : `${x + 1}, ${y + 1}`,
+              onClick: () => onCellTap(x, y),
+              onKeyDown: onKeyDown(x, y),
+              style: { cursor: 'pointer' },
+            })}
+          >
+            <rect x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill="#fff" stroke="#d0d0d0" />
+            {tint !== undefined && (
+              <rect data-tint x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill={tint} fillOpacity={0.25} />
+            )}
+            {cell && <Track cell={cell} position={positionOf ? positionOf(cell) : undefined} />}
+            {open
+              .filter((end) => end.x === x && end.y === y)
+              .map(({ point }) => {
+                const [cx, cy] = pointAt(x, y, point, 0.25);
+                return (
+                  <circle key={point} data-open-end cx={cx} cy={cy} r={SIZE * 0.12} fill="#d9480f" stroke="#fff" strokeWidth={2} />
+                );
+              })}
+            {stopPoints
+              ?.filter((stop) => stop.x === x && stop.y === y)
+              .map(({ toward }) => {
+                const [cx, cy] = pointAt(x, y, toward, 0.3);
+                return (
+                  <path
+                    key={toward}
+                    data-stop-point={`${x},${y},${toward}`}
+                    d="M 0 -9 L 8 7 L -8 7 Z"
+                    transform={`translate(${cx} ${cy}) rotate(${toward * 45})`}
+                    fill="#0b4f9c"
+                    stroke="#fff"
+                    strokeWidth={2}
+                  />
+                );
+              })}
+            {cell && outlined?.(cell) && <rect data-outline {...frame} stroke="#b00020" strokeWidth={4} />}
+            {selected && selected.x === x && selected.y === y && (
+              <rect data-selected {...frame} stroke="#0b4f9c" strokeWidth={4} strokeDasharray="8 4" />
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}

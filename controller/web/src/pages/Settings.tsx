@@ -1,16 +1,13 @@
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { t } from '../i18n/i18n.ts';
 import type { Send } from '../useServer.ts';
+import { TrackEditor, mayLeaveEditor, newId } from './TrackEditor.tsx';
 
 type Box = State['config']['boxes'][number];
 type Switch = State['config']['switches'][number];
 type Train = State['config']['trains'][number];
-
-// Not randomUUID: browsers only have that on https and localhost.
-function newId(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
 
 /** Runs `save` with the fields of the form; a form that adds something is emptied afterwards. */
 function submit(save: (fields: FormData) => void, reset = false) {
@@ -159,7 +156,7 @@ function TrainForm({ train, hubs, send }: { train?: Train; hubs: State['hubs']; 
   );
 }
 
-export function Settings({ state, send }: { state: State; send: Send }) {
+function Hardware({ state, send }: { state: State; send: Send }) {
   const { boxes, switches, trains, hasPin } = state.config;
   // The keys hold the whole item, so a change made in another browser shows up in the form.
   return (
@@ -224,6 +221,38 @@ export function Settings({ state, send }: { state: State; send: Send }) {
           )}
         </div>
       </form>
+    </>
+  );
+}
+
+interface Props {
+  state: State;
+  send: Send;
+  serverError: string | null;
+  connected?: boolean;
+}
+
+export function Settings({ state, send, serverError, connected }: Props) {
+  const [tab, setTab] = useState<'general' | 'track'>('general');
+  const show = (next: 'general' | 'track') => {
+    if (next === tab || (tab === 'track' && !mayLeaveEditor())) return;
+    setTab(next);
+  };
+
+  return (
+    <>
+      <nav aria-label={t('settings')}>
+        {(['general', 'track'] as const).map((name) => (
+          <button key={name} type="button" aria-pressed={tab === name} onClick={() => show(name)}>
+            {t(name === 'general' ? 'tabGeneral' : 'tabTrack')}
+          </button>
+        ))}
+      </nav>
+      {tab === 'general' ? (
+        <Hardware state={state} send={send} />
+      ) : (
+        <TrackEditor state={state} send={send} serverError={serverError} connected={connected} />
+      )}
     </>
   );
 }

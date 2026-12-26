@@ -1,0 +1,177 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BLOCK_COLORS, openEnds } from '../../../server/src/layout/geometry.ts';
+import type { Cell, Layout } from '../../../server/src/layout/geometry.ts';
+import { EmergencyStop } from '../components/EmergencyStop.tsx';
+import { TrackDrawing } from './TrackDrawing.tsx';
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const straight: Cell = { x: 2, y: 1, kind: 'straight', rotation: 0 };
+const points: Cell = { x: 5, y: 3, kind: 'switch', rotation: 0, hand: 'right' };
+
+function layout(cells: Cell[], blocks: Layout['blocks'] = []): Layout {
+  return { version: 1, width: 24, height: 16, cells, blocks };
+}
+
+const at = (container: HTMLElement, x: number, y: number) =>
+  container.querySelector(`[data-cell="${x},${y}"]`)!;
+const roles = (cell: Element) =>
+  [...cell.querySelectorAll('[data-path]')].map((path) => [
+    path.getAttribute('data-path'),
+    path.getAttribute('data-active'),
+  ]);
+
+describe('TrackDrawing', () => {
+  afterEach(cleanup);
+
+  it('crops to the used cells with one cell of margin', () => {
+    const { container } = render(<TrackDrawing layout={layout([straight, points])} cellPx={48} crop />);
+    const svg = container.querySelector('svg')!;
+    expect(svg.getAttribute('viewBox')).toBe('48 0 288 240');
+    expect(svg.getAttribute('width')).toBe('288');
+    expect(svg.getAttribute('height')).toBe('240');
+  });
+
+  it('keeps the margin inside the grid, and shows the whole grid when not cropped', () => {
+    const corner = layout([{ ...straight, x: 0, y: 0 }]);
+    const { container, rerender } = render(<TrackDrawing layout={corner} cellPx={24} crop />);
+    expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 96 96');
+    rerender(<TrackDrawing layout={corner} cellPx={24} crop={false} />);
+    expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 1152 768');
+    rerender(<TrackDrawing layout={layout([])} cellPx={24} crop />);
+    expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe('0 0 1152 768');
+  });
+
+  it('draws a bend as a curve through the centre and a straight as a line', () => {
+    const curve: Cell = { x: 3, y: 1, kind: 'curve', rotation: 0 };
+    const { container } = render(<TrackDrawing layout={layout([straight, curve])} cellPx={48} crop />);
+    expect(at(container, 2, 1).querySelector('[data-path]')!.getAttribute('d')).toBe('M 96 72 L 144 72');
+    expect(at(container, 3, 1).querySelector('[data-path]')!.getAttribute('d')).toBe('M 144 72 Q 168 72 192 48');
+  });
+
+  it('has no buttons without a tap handler', () => {
+    render(<TrackDrawing layout={layout([straight])} cellPx={48} crop={false} />);
+    expect(screen.queryAllByRole('button')).toEqual([]);
+  });
+
+  it('taps a track cell on click and Enter', () => {
+    const onCellTap = vi.fn();
+    render(<TrackDrawing layout={layout([straight, points])} cellPx={48} crop onCellTap={onCellTap} />);
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    const button = screen.getByRole('button', { name: 'switch' });
+    fireEvent.click(button);
+    fireEvent.keyDown(button, { key: 'Enter', code: 'Enter' });
+    fireEvent.keyDown(button, { key: 'Enter', code: 'Enter', repeat: true });
+    expect(onCellTap.mock.calls).toEqual([[5, 3], [5, 3]]);
+  });
+
+  it('leaves the space bar to the emergency stop', () => {
+    const onCellTap = vi.fn();
+    const send = vi.fn();
+    render(
+      <>
+        <EmergencyStop send={send} />
+        <TrackDrawing layout={layout([points])} cellPx={48} crop onCellTap={onCellTap} />
+      </>,
+    );
+    const button = screen.getByRole('button', { name: 'switch' });
+    fireEvent.keyDown(button, { key: ' ', code: 'Space' });
+    fireEvent.keyUp(button, { key: ' ', code: 'Space' });
+    expect(onCellTap).not.toHaveBeenCalled();
+    expect(send.mock.calls).toEqual([[{ type: 'stopAll' }]]);
+  });
+
+  it('labels a cell with labelOf', () => {
+    render(
+      <TrackDrawing layout={layout([points])} cellPx={48} crop labelOf={() => 'Yard'} onCellTap={() => {}} />,
+    );
+    expect(screen.getByRole('button', { name: 'Yard' })).toBeTruthy();
+  });
+
+  it('taps empty cells only when the whole grid is shown', () => {
+    const onCellTap = vi.fn();
+    const { container, rerender } = render(
+      <TrackDrawing layout={layout([straight])} cellPx={48} crop={false} onCellTap={onCellTap} />,
+    );
+    fireEvent.click(at(container, 0, 0));
+    expect(onCellTap.mock.calls).toEqual([[0, 0]]);
+    expect(at(container, 0, 0).getAttribute('aria-label')).toBe('1, 1');
+    rerender(<TrackDrawing layout={layout([straight])} cellPx={48} crop onCellTap={onCellTap} />);
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+
+  it.each([
+    ['turn', [['straight', 'false'], ['turn', 'true']]],
+    ['straight', [['turn', 'false'], ['straight', 'true']]],
+    [null, [['straight', 'false'], ['turn', 'false']]],
+  ] as const)('shows a switch at %s', (position, expected) => {
+    const { container } = render(
+      <TrackDrawing layout={layout([points])} cellPx={48} crop positionOf={() => position} />,
+    );
+    // The active path comes last, so that it is drawn on top.
+    expect(roles(at(container, 5, 3))).toEqual(expected);
+  });
+
+  it('draws both ways of a switch solid without positions', () => {
+    const { container } = render(<TrackDrawing layout={layout([points])} cellPx={48} crop />);
+    expect(roles(at(container, 5, 3))).toEqual([['straight', 'true'], ['turn', 'true']]);
+  });
+
+  it('marks a manual switch as thrown by hand', () => {
+    const manual: Cell = { ...points, x: 3, kind: 'manualSwitch' };
+    const { container } = render(<TrackDrawing layout={layout([points, manual])} cellPx={48} crop />);
+    expect(at(container, 3, 3).querySelector('[data-by-hand]')).not.toBeNull();
+    expect(at(container, 5, 3).querySelector('[data-by-hand]')).toBeNull();
+  });
+
+  it('outlines cells in red and marks the selected one', () => {
+    const { container } = render(
+      <TrackDrawing
+        layout={layout([straight, points])}
+        cellPx={48}
+        crop
+        outlined={(cell) => cell.kind === 'switch'}
+        selected={{ x: 2, y: 1 }}
+      />,
+    );
+    expect(at(container, 5, 3).querySelector('[data-outline]')!.getAttribute('stroke')).toBe('#b00020');
+    expect(at(container, 2, 1).querySelector('[data-outline]')).toBeNull();
+    expect(at(container, 2, 1).querySelector('[data-selected]')).not.toBeNull();
+    expect(at(container, 5, 3).querySelector('[data-selected]')).toBeNull();
+  });
+
+  it('marks every open end when asked', () => {
+    const track = layout([straight, points]);
+    const { container, rerender } = render(<TrackDrawing layout={track} cellPx={48} crop />);
+    expect(container.querySelectorAll('[data-open-end]')).toHaveLength(0);
+    rerender(<TrackDrawing layout={track} cellPx={48} crop markOpenEnds />);
+    expect(container.querySelectorAll('[data-open-end]')).toHaveLength(openEnds(track).length);
+  });
+
+  it('tints the cells of a block with its color', () => {
+    const block = {
+      id: 'b1', name: 'Yard', color: BLOCK_COLORS[3], speedClass: 'normal' as const,
+      cells: [{ x: 2, y: 1 }], stopPoints: [],
+    };
+    const { container } = render(
+      <TrackDrawing layout={layout([straight, points], [block])} cellPx={48} crop />,
+    );
+    const tint = at(container, 2, 1).querySelector('[data-tint]')!;
+    expect(tint.getAttribute('fill')).toBe(BLOCK_COLORS[3]);
+    expect(Number(tint.getAttribute('fill-opacity'))).toBeLessThan(0.5);
+    expect(at(container, 5, 3).querySelector('[data-tint]')).toBeNull();
+  });
+
+  it('draws an arrow for every stop point, pointing toward its point', () => {
+    const stops = [{ x: 2, y: 1, toward: 2 as const }, { x: 5, y: 3, toward: 6 as const }];
+    const { container } = render(
+      <TrackDrawing layout={layout([straight, points])} cellPx={48} crop stopPoints={stops} />,
+    );
+    expect(container.querySelectorAll('[data-stop-point]')).toHaveLength(2);
+    const arrow = at(container, 2, 1).querySelector('[data-stop-point="2,1,2"]')!;
+    // Drawn pointing up, then turned 90 degrees to the east, right of the centre of the cell.
+    expect(arrow.getAttribute('transform')).toBe('translate(136.8 72) rotate(90)');
+    expect(at(container, 5, 3).querySelector('[data-stop-point="5,3,6"]')).not.toBeNull();
+  });
+});

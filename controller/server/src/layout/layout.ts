@@ -1,0 +1,200 @@
+// Checks, reads and writes the layout file.
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  BLOCK_COLORS, GRID_DEFAULT, GRID_MAX, GRID_MIN, SPEED_CLASSES, SYMBOL_KINDS, points,
+  type Block, type Cell, type Layout, type Point, type StopPoint,
+} from './geometry.ts';
+
+const MAX_NAME_LENGTH = 40;
+const MAX_STOP_POINTS = 2;
+
+export function emptyLayout(): Layout {
+  return { version: 0, ...GRID_DEFAULT, cells: [], blocks: [] };
+}
+
+function invalid(field: string, reason: string): Error {
+  return new Error(`${field}: ${reason}`);
+}
+
+function record(value: unknown, field: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalid(field, 'must be an object');
+  return value as Record<string, unknown>;
+}
+
+function list(value: unknown, field: string): unknown[] {
+  if (!Array.isArray(value)) throw invalid(field, 'must be a list');
+  return value;
+}
+
+function integer(value: unknown, min: number, max: number, field: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
+    throw invalid(field, `must be ${min}..${max}`);
+  }
+  return value;
+}
+
+function oneOf<T extends string>(value: unknown, allowed: readonly T[], field: string): T {
+  if (!allowed.includes(value as T)) throw invalid(field, `must be one of ${allowed.join(', ')}`);
+  return value as T;
+}
+
+function text(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value === '') throw invalid(field, 'must be a non-empty text');
+  return value;
+}
+
+function blockName(value: unknown, field: string): string {
+  // By code point, so an emoji is never cut in half.
+  const trimmed = typeof value === 'string'
+    ? Array.from(value.trim()).slice(0, MAX_NAME_LENGTH).join('').trim()
+    : '';
+  return text(trimmed, field);
+}
+
+const key = (x: number, y: number): string => `${x},${y}`;
+
+function parseCell(value: unknown, at: string, width: number, height: number): Cell {
+  const item = record(value, at);
+  const kind = oneOf(item.kind, SYMBOL_KINDS, `${at}.kind`);
+  const cell: Cell = {
+    x: integer(item.x, 0, width - 1, `${at}.x`),
+    y: integer(item.y, 0, height - 1, `${at}.y`),
+    kind,
+    rotation: integer(item.rotation, 0, 7, `${at}.rotation`) as Point,
+  };
+  if (kind === 'switch' || kind === 'manualSwitch') {
+    cell.hand = oneOf(item.hand, ['left', 'right'], `${at}.hand`);
+  } else if (item.hand !== undefined) {
+    throw invalid(`${at}.hand`, 'only on a switch');
+  }
+  if (item.switchId !== undefined) {
+    if (kind !== 'switch') throw invalid(`${at}.switchId`, 'only on a motorised switch');
+    cell.switchId = text(item.switchId, `${at}.switchId`);
+  }
+  if (item.manualPosition !== undefined) {
+    if (kind !== 'manualSwitch') throw invalid(`${at}.manualPosition`, 'only on a manual switch');
+    cell.manualPosition = item.manualPosition === null
+      ? null
+      : oneOf(item.manualPosition, ['straight', 'turn'], `${at}.manualPosition`);
+  }
+  return cell;
+}
+
+/**
+ * Returns a checked copy without extra fields, or throws an error naming the bad field.
+ * With `switchIds`, every linked switch must be one of them.
+ */
+export function parseLayout(json: unknown, switchIds?: ReadonlySet<string>): Layout {
+  const root = record(json, 'layout');
+  const version = integer(root.version, 0, Number.MAX_SAFE_INTEGER, 'version');
+  const width = integer(root.width, GRID_MIN, GRID_MAX, 'width');
+  const height = integer(root.height, GRID_MIN, GRID_MAX, 'height');
+
+  const track = new Map<string, Cell>();
+  const linked = new Set<string>();
+  const cells = list(root.cells, 'cells').map((value, i) => {
+    const at = `cells[${i}]`;
+    const cell = parseCell(value, at, width, height);
+    if (track.has(key(cell.x, cell.y))) throw invalid(at, 'duplicate position');
+    track.set(key(cell.x, cell.y), cell);
+    const { switchId } = cell;
+    if (switchId !== undefined) {
+      if (switchIds && !switchIds.has(switchId)) throw invalid(`${at}.switchId`, 'no such switch');
+      if (linked.has(switchId)) throw invalid(`${at}.switchId`, 'already linked to another cell');
+      linked.add(switchId);
+    }
+    return cell;
+  });
+
+  const ids = new Set<string>();
+  const taken = new Set<string>();
+  const blocks = list(root.blocks, 'blocks').map((value, i): Block => {
+    const at = `blocks[${i}]`;
+    const item = record(value, at);
+    const id = text(item.id, `${at}.id`);
+    if (ids.has(id)) throw invalid(`${at}.id`, 'duplicate');
+    ids.add(id);
+
+    const own = new Set<string>();
+    const blockCells = list(item.cells, `${at}.cells`).map((entry, j) => {
+      const where = `${at}.cells[${j}]`;
+      const cell = record(entry, where);
+      const x = integer(cell.x, 0, width - 1, `${where}.x`);
+      const y = integer(cell.y, 0, height - 1, `${where}.y`);
+      if (!track.has(key(x, y))) throw invalid(where, 'no track there');
+      if (taken.has(key(x, y))) throw invalid(where, 'already in a block');
+      taken.add(key(x, y));
+      own.add(key(x, y));
+      return { x, y };
+    });
+
+    const stops = list(item.stopPoints, `${at}.stopPoints`);
+    if (stops.length > MAX_STOP_POINTS) throw invalid(`${at}.stopPoints`, `at most ${MAX_STOP_POINTS}`);
+    const seen = new Set<string>();
+    const stopPoints = stops.map((entry, j): StopPoint => {
+      const where = `${at}.stopPoints[${j}]`;
+      const stop = record(entry, where);
+      const x = integer(stop.x, 0, width - 1, `${where}.x`);
+      const y = integer(stop.y, 0, height - 1, `${where}.y`);
+      if (!own.has(key(x, y))) throw invalid(where, 'not on a cell of this block');
+      const toward = integer(stop.toward, 0, 7, `${where}.toward`) as Point;
+      if (!points(track.get(key(x, y))!).includes(toward)) {
+        throw invalid(`${where}.toward`, 'not a point of its cell');
+      }
+      if (seen.has(`${key(x, y)},${toward}`)) throw invalid(where, 'duplicate');
+      seen.add(`${key(x, y)},${toward}`);
+      return { x, y, toward };
+    });
+
+    return {
+      id,
+      name: blockName(item.name, `${at}.name`),
+      color: oneOf(item.color, BLOCK_COLORS, `${at}.color`),
+      speedClass: oneOf(item.speedClass, SPEED_CLASSES, `${at}.speedClass`),
+      cells: blockCells,
+      stopPoints,
+    };
+  });
+
+  return { version, width, height, cells, blocks };
+}
+
+/** A missing file gives an empty layout; an unusable one is moved to `<path>.bak` first, with a warning. */
+export async function loadLayout(path: string): Promise<{ layout: Layout; warning: string | null }> {
+  let content: string;
+  try {
+    content = await readFile(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { layout: emptyLayout(), warning: null };
+    throw error;
+  }
+  try {
+    return { layout: parseLayout(JSON.parse(content)), warning: null };
+  } catch (error) {
+    // A JSON syntax error quotes the file, which is of no use to the user.
+    const reason = error instanceof SyntaxError ? 'not valid JSON' : (error as Error).message;
+    const warning = `Unusable layout, moved to ${path}.bak (${reason})`;
+    console.error(warning);
+    await rename(path, `${path}.bak`);
+    return { layout: emptyLayout(), warning };
+  }
+}
+
+let saves = 0;
+
+/**
+ * Replaces the file in one step, so a power cut never leaves half a layout.
+ * Rejects an invalid layout, which `loadLayout` would throw away on the next start.
+ */
+export async function saveLayout(path: string, layout: Layout): Promise<void> {
+  const checked = parseLayout(layout);
+  const temporary = `${path}.${process.pid}.${++saves}.tmp`;
+  try {
+    // Flushed before the rename makes it current.
+    await writeFile(temporary, `${JSON.stringify(checked, null, 2)}\n`, { mode: 0o600, flush: true });
+    await rename(temporary, path);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+}

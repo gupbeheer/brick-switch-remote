@@ -6,6 +6,8 @@ import { Controller } from './controller.ts';
 import { PAIRING, STOP, packet } from './hardware/aSeries.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { FakeHubs } from './hardware/hubs.ts';
+import type { Cell, Layout } from './layout/geometry.ts';
+import { emptyLayout } from './layout/layout.ts';
 import { PacketQueue } from './hardware/packetQueue.ts';
 
 vi.mock('node:crypto', async (original) => {
@@ -31,6 +33,20 @@ let queue: PacketQueue;
 let saved: Config[];
 let save: (c: Config) => Promise<void>;
 let controller: Controller;
+let savedLayouts: Layout[];
+let saveLayout: (l: Layout) => Promise<void>;
+
+function build(options: { config?: Config; layout?: Layout; layoutWarning?: string } = {}): Controller {
+  return new Controller({
+    hubs,
+    queue,
+    config: options.config ?? testConfig(),
+    save: (c) => save(c),
+    layout: options.layout ?? emptyLayout(),
+    saveLayout: (l) => saveLayout(l),
+    layoutWarning: options.layoutWarning,
+  });
+}
 
 beforeEach(async () => {
   vi.useFakeTimers();
@@ -39,7 +55,9 @@ beforeEach(async () => {
   queue = new PacketQueue(advertiser);
   saved = [];
   save = async (c) => void saved.push(c);
-  controller = new Controller({ hubs, queue, config: testConfig(), save: (c) => save(c) });
+  savedLayouts = [];
+  saveLayout = async (l) => void savedLayouts.push(l);
+  controller = build();
   for (const [id, name] of [['h1', 'Hub one'], ['h2', 'Hub two']]) {
     hubs.add({ id: id!, name: name!, connected: true, battery: 90 });
   }
@@ -125,7 +143,7 @@ describe('throwSwitch', () => {
   it.each(['power', 'ms'] as const)('sends nothing when %s is not a number', async (field) => {
     const config = testConfig();
     config.switches[0]![field] = NaN;
-    controller = new Controller({ hubs, queue, config, save });
+    controller = build({ config });
     await pair();
     advertiser.sent = [];
     await controller.throwSwitch('s1', 'turn');
@@ -316,6 +334,109 @@ describe('errors and hubs', () => {
 
   it('starts from a config that parseConfig accepts', () => {
     expect(() => parseConfig(testConfig())).not.toThrow();
-    expect(new Controller({ hubs, queue, config: emptyConfig(), save }).state().config.hasPin).toBe(false);
+    expect(build({ config: emptyConfig() }).state().config.hasPin).toBe(false);
+  });
+});
+
+describe('layout', () => {
+  const manual = (manualPosition: Cell['manualPosition']): Cell => (
+    { x: 2, y: 3, kind: 'manualSwitch', rotation: 0, hand: 'left', manualPosition }
+  );
+  const linked: Cell = { x: 1, y: 1, kind: 'switch', rotation: 0, hand: 'right', switchId: 's1' };
+  const unlinked: Cell = { x: 1, y: 1, kind: 'switch', rotation: 0, hand: 'right' };
+  const layout = (...cells: Cell[]): Layout => ({ ...emptyLayout(), cells });
+
+  it('is part of the state', () => {
+    const initial = layout(linked);
+    expect(build({ layout: initial }).state().layout).toEqual(initial);
+  });
+
+  it('saves with the next version and notifies', async () => {
+    const changes = vi.fn();
+    controller.onChange(changes);
+    await controller.saveLayout(layout(linked), 0);
+    expect(savedLayouts).toEqual([{ ...layout(linked), version: 1 }]);
+    expect(changes.mock.lastCall![0].layout.version).toBe(1);
+  });
+
+  it('refuses a save on an old version, also when both are made at once', async () => {
+    const first = controller.saveLayout(layout(linked), 0);
+    await expect(controller.saveLayout(layout(), 0)).rejects.toThrow('the layout was changed elsewhere');
+    await first;
+    await expect(controller.saveLayout(layout(), 0)).rejects.toThrow('the layout was changed elsewhere');
+    expect(controller.state().layout).toEqual({ ...layout(linked), version: 1 });
+    expect(savedLayouts).toHaveLength(1);
+  });
+
+  it('rejects an invalid layout and saves nothing', async () => {
+    await expect(controller.saveLayout({ ...layout(), width: 2 }, 0)).rejects.toThrow('width');
+    await expect(controller.saveLayout(null, 0)).rejects.toThrow('layout');
+    await expect(controller.saveLayout(layout({ ...linked, switchId: 'gone' }), 0)).rejects.toThrow('no such switch');
+    expect(savedLayouts).toEqual([]);
+    expect(controller.state().layout).toEqual(emptyLayout());
+  });
+
+  it('keeps the old layout when saving fails', async () => {
+    saveLayout = async () => {
+      throw new Error('disk full');
+    };
+    await expect(controller.saveLayout(layout(linked), 0)).rejects.toThrow('disk full');
+    expect(controller.state().layout).toEqual(emptyLayout());
+  });
+
+  it('keeps the manual positions of the server, not those of the draft', async () => {
+    controller = build({ layout: layout(manual('straight')) });
+    const added: Cell = { ...manual('turn'), x: 4 };
+    await controller.saveLayout(layout(manual('turn'), added), 0);
+    expect(controller.state().layout.cells.map((cell) => cell.manualPosition)).toEqual(['straight', null]);
+    expect(savedLayouts[0]!.cells).toEqual(controller.state().layout.cells);
+  });
+
+  it('starts a manual switch that replaces another symbol as unknown', async () => {
+    controller = build({ layout: layout({ x: 2, y: 3, kind: 'straight', rotation: 0 }) });
+    await controller.saveLayout(layout(manual('turn')), 0);
+    expect(controller.state().layout.cells[0]!.manualPosition).toBeNull();
+  });
+
+  it('sets a manual switch, keeps the version and sends nothing', async () => {
+    controller = build({ layout: layout(manual(null)) });
+    const changes = vi.fn();
+    controller.onChange(changes);
+    await controller.setManualSwitch(2, 3, 'turn');
+    expect(savedLayouts).toEqual([layout(manual('turn'))]);
+    expect(changes.mock.lastCall![0].layout).toEqual(layout(manual('turn')));
+    expect(sent()).toEqual([]);
+  });
+
+  it('rejects setting anything but a manual switch', async () => {
+    controller = build({ layout: layout(linked) });
+    await expect(controller.setManualSwitch(1, 1, 'turn')).rejects.toThrow('no manual switch there');
+    await expect(controller.setManualSwitch(2, 3, 'turn')).rejects.toThrow('no manual switch there');
+    expect(savedLayouts).toEqual([]);
+  });
+
+  it('rejects an unknown manual position', async () => {
+    controller = build({ layout: layout(manual(null)) });
+    await expect(controller.setManualSwitch(2, 3, 'left' as 'turn')).rejects.toThrow('manualPosition');
+    expect(savedLayouts).toEqual([]);
+  });
+
+  it('refuses to delete a switch while a cell links to it', async () => {
+    await controller.saveLayout(layout(linked), 0);
+    await expect(controller.deleteSwitch('s1')).rejects.toThrow('switch is used in the track layout');
+    expect(saved).toEqual([]);
+    await controller.saveLayout(layout(unlinked), 1);
+    await controller.deleteSwitch('s1');
+    expect(controller.state().config.switches).toEqual([]);
+  });
+
+  it('does not let a delete and a link made at once leave a dangling link', async () => {
+    const linking = controller.saveLayout(layout(linked), 0);
+    await expect(controller.deleteSwitch('s1')).rejects.toThrow('switch is used in the track layout');
+    await linking;
+  });
+
+  it('starts with the layout warning as an error', () => {
+    expect(build({ layoutWarning: 'layout.json was corrupt' }).state().errors).toEqual(['layout.json was corrupt']);
   });
 });

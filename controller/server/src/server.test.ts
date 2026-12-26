@@ -10,6 +10,7 @@ import { Controller } from './controller.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { FakeHubs } from './hardware/hubs.ts';
 import { PacketQueue } from './hardware/packetQueue.ts';
+import { emptyLayout } from './layout/layout.ts';
 import type { ServerMessage } from './protocol.ts';
 import { startServer } from './server.ts';
 
@@ -48,6 +49,8 @@ async function start(pin: string | null = null): Promise<void> {
     queue: new PacketQueue(new FakeAdvertiser()),
     config,
     save: async () => {},
+    layout: emptyLayout(),
+    saveLayout: async () => {},
   });
   server = await startServer({ controller, port: 0, webDir: join(root, 'web') });
 }
@@ -112,10 +115,10 @@ describe('without a PIN', () => {
     expect(await client.next()).toEqual(error('invalid config: trains[1].name'));
   });
 
-  it('closes a client that sends more than 16 KB and keeps serving', async () => {
+  it('closes a client that sends more than 1 MiB and keeps serving', async () => {
     await start();
     const client = await connect();
-    client.send('x'.repeat(16 * 1024 + 1));
+    client.send('x'.repeat(1024 * 1024 + 1));
     expect(await client.closed).toBe(1009);
     expect((await (await connect()).next()).type).toBe('state');
   });
@@ -130,6 +133,23 @@ describe('without a PIN', () => {
     for (const client of [first, second]) {
       expect((await client.state()).speeds).toEqual({ t1: 0 });
     }
+  });
+
+  it('saves a layout for every client and refuses a stale one', async () => {
+    await start();
+    const first = await connect();
+    const second = await connect();
+    await first.next();
+    await second.next();
+    const layout = { ...emptyLayout(), cells: [{ x: 2, y: 3, kind: 'manualSwitch', rotation: 0, hand: 'left' }] };
+    first.send({ type: 'saveLayout', layout, baseVersion: 0 });
+    for (const client of [first, second]) {
+      expect((await client.state()).layout).toMatchObject({ version: 1, cells: [{ x: 2, y: 3 }] });
+    }
+    second.send({ type: 'saveLayout', layout: emptyLayout(), baseVersion: 0 });
+    expect(await second.next()).toEqual(error('the layout was changed elsewhere'));
+    first.send({ type: 'setManualSwitch', x: 2, y: 3, position: 'turn' });
+    expect((await second.state()).layout.cells[0]!.manualPosition).toBe('turn');
   });
 
   it('leaves trains running when their client disconnects', async () => {
@@ -154,11 +174,14 @@ describe('with a PIN', () => {
       { type: 'setSpeed', trainId: 't1', percent: 30 },
       { type: 'throwSwitch', switchId: 's1', position: 'turn' },
       { type: 'setPin', pin: null },
+      { type: 'saveLayout', layout: emptyLayout(), baseVersion: 0 },
+      { type: 'setManualSwitch', x: 0, y: 0, position: 'turn' },
     ]) {
       client.send(message);
       expect(await client.next()).toEqual(error('PIN required'));
     }
     expect(hubs.power.size).toBe(0);
+    expect(controller.state().layout).toEqual(emptyLayout());
   });
 
   it('stops the trains for a client without the PIN, which gets no state', async () => {
