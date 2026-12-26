@@ -28,6 +28,8 @@ export type Run = 'idle' | 'plan' | 'paused' | 'calibrating';
 
 export interface TrainEngineState {
   place: Place | null;
+  /** The block the train is in; differs from the place's while it moves. Null when unplaced. */
+  at: string | null;
   run: Run;
   step: number | null;
   waiting: string | null;
@@ -72,6 +74,8 @@ interface Calibration extends Motion {
 /** One run from a place to the stop point of another block. */
 interface Leg {
   route: Route;
+  /** The block the train is in. */
+  blockId: string;
   schedule: Schedule;
   /** The blocks of the route, once each. */
   blocks: string[];
@@ -103,7 +107,7 @@ interface PlanRun {
   wake: (() => void) | null;
 }
 
-interface TrainRecord extends TrainEngineState {
+interface TrainRecord extends Omit<TrainEngineState, 'at'> {
   /** How the train reached its place, for leaving it again; null when placed by hand. */
   arrival: Arrival | null;
   leg: Leg | null;
@@ -135,13 +139,16 @@ export class Engine {
       trains[id] = record
         ? {
           place: record.place,
+          at: record.calibration?.blockId
+            ?? (record.leg?.phase === 'moving' ? record.leg.blockId : record.place?.blockId)
+            ?? null,
           run: record.run,
           step: record.step,
           waiting: record.waiting,
           manualSwitch: record.manualSwitch,
           backwards: record.place !== null && record.backwards,
         }
-        : { place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
+        : { place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
     }
     return { trains, reserved: Object.fromEntries(this.reserved) };
   }
@@ -233,6 +240,7 @@ export class Engine {
     return new Promise<LegResult>((resolve, reject) => {
       const leg: Leg = {
         route,
+        blockId: route.steps[0].blockId,
         schedule: timed,
         blocks: [...new Set(route.steps.map((step) => step.blockId))],
         phase: 'waiting',
@@ -695,7 +703,11 @@ export class Engine {
     this.notify();
     const events: PositionEvents = {
       entered: (_train, _block, index) => this.guard(() => {
-        if (record.leg === leg) this.ramp(trainId, record, leg, leg.schedule.entries[index].speed);
+        if (record.leg !== leg) return;
+        const entry = leg.schedule.entries[index];
+        leg.blockId = entry.blockId;
+        this.notify();
+        this.ramp(trainId, record, leg, entry.speed);
       }),
       left: (_train, blockId, index) => this.guard(() => {
         if (record.leg !== leg) return;

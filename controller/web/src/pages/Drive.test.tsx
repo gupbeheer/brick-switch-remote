@@ -158,7 +158,10 @@ describe('Drive train plans and calibration', () => {
       { id: 'b1', name: 'Station', speedClass: 'normal', cells: [{ x: 1, y: 0 }], stopPoints: [stop] },
     ] as unknown as State['layout']['blocks'];
     shown.engine.trains = {
-      t1: { place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false, ...engine },
+      t1: {
+        place: null, at: engine.place?.blockId ?? null, run: 'idle', step: null, waiting: null,
+        manualSwitch: null, backwards: false, ...engine,
+      },
     };
     return shown;
   }
@@ -248,7 +251,7 @@ describe('Drive train plans and calibration', () => {
 
   it('asks for a manual switch to be thrown and confirms it', () => {
     const { send } = rendered(shownTrain({ place, run: 'plan', manualSwitch: { x: 3, y: 4, position: 'straight' } }));
-    expect(screen.getByText('Throw the switch at 3,4 to straight by hand')).toBeTruthy();
+    expect(screen.getByText('Throw the marked switch to straight by hand')).toBeTruthy();
     fireEvent.click(button('Done')!);
     expect(send.mock.calls).toEqual([[{ type: 'confirmManualSwitch', trainId: 't1' }]]);
   });
@@ -300,7 +303,7 @@ describe('Drive train plans and calibration', () => {
     update(shownTrain({ place, run: 'plan', step: 1, manualSwitch: { x: 3, y: 4, position: 'turn' } }));
     for (const name of ['Pauzeren', 'Klaar']) expect(button(name)).toBeTruthy();
     expect(screen.getByText('Stap 2: rijden naar Station')).toBeTruthy();
-    expect(screen.getByText('Zet de wissel op 3,4 met de hand op afbuigen')).toBeTruthy();
+    expect(screen.getByText('Zet de gemarkeerde wissel met de hand op afbuigen')).toBeTruthy();
     update(shownTrain({ place, run: 'paused' }));
     expect(button('Hervatten')).toBeTruthy();
     update(shownTrain({ place, run: 'calibrating' }));

@@ -407,7 +407,7 @@ describe('DriveTrack', () => {
       id, name, deviceId: 'h', settings: { port: 'A' },
       classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
     });
-    const stopped = { run: 'idle' as const, step: null, waiting: null, manualSwitch: null, backwards: false };
+    const stopped = { at: null, run: 'idle' as const, step: null, waiting: null, manualSwitch: null, backwards: false };
 
     /** A block over the switch cells with one stop point each way on 1,1 and one on 2,1. */
     function railway(engine: Partial<State['engine']> = {}): Partial<State> {
@@ -458,6 +458,37 @@ describe('DriveTrack', () => {
       const marker = screen.getByRole('img', { name: 'Shunter, direction: Right' });
       expect(marker.getAttribute('transform')).toBe('translate(120 72) rotate(90)');
       expect(marker.querySelector('circle')!.getAttribute('fill')).toBe(TRAIN_COLORS[1]);
+    });
+
+    it('marks a moving train on the first cell of the block it is in, without an arrow', () => {
+      drawing(undefined, railway({ trains: {
+        t2: { ...stopped, run: 'plan', at: 'k2', place: { blockId: 'k1', x: 1, y: 1, toward: 6 } },
+      } }));
+      const marker = screen.getByRole('img', { name: 'Shunter' });
+      expect(marker.getAttribute('transform')).toBe('translate(120 72) rotate(0)');
+      expect(marker.querySelector('[data-arrow]')).toBeNull();
+      expect(document.querySelectorAll('[data-train]')).toHaveLength(1);
+    });
+
+    it.each([
+      ['en', 'Shunter: throw this switch by hand'],
+      ['nl', 'Shunter: zet deze wissel met de hand om'],
+    ])('outlines the switch a train waits for in its colour (%s)', (language, name) => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+      const waiting = { ...stopped, place: null, manualSwitch: { x: 2, y: 1, position: 'turn' as const } };
+      const { send } = drawing(undefined, railway({ trains: { t2: waiting } }));
+      const mark = screen.getByRole('img', { name });
+      expect(mark.getAttribute('data-hand-switch')).toBe('2,1');
+      expect(mark.getAttribute('pointer-events')).toBe('none');
+      expect(mark.getAttribute('stroke')).toBe(TRAIN_COLORS[1]);
+      expect(Number(mark.getAttribute('stroke-width'))).toBeGreaterThan(4);
+      expect(mark.querySelector('animate')).not.toBeNull();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('outlines no switch when no train waits for one', () => {
+      drawing(undefined, railway());
+      expect(document.querySelector('[data-hand-switch]')).toBeNull();
     });
 
     it('shows no stop points and places nothing when not placing', () => {

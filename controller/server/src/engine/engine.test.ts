@@ -204,7 +204,9 @@ describe('placing', () => {
     const { engine } = setup(oval(), [train('t1', 'Train 1', [])]);
     engine.place('t1', 'north', 2, 0, 2);
     expect(engine.state().reserved).toEqual({ north: 't1' });
-    expect(engine.state().trains.t1).toEqual({ place: NORTH, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false });
+    expect(engine.state().trains.t1).toEqual({
+      place: NORTH, at: 'north', run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+    });
   });
 
   it('calls changed on placing', () => {
@@ -285,6 +287,27 @@ describe('drive', () => {
     ]);
     expect(ctx.engine.state().trains.t1.place).toEqual(place('south', 2, 4, 6));
     expect(ctx.engine.isRunning('t1')).toBe(false);
+  });
+
+  it('says which block the train is in along a leg', async () => {
+    const ctx = ovalSetup();
+    const at = () => ctx.engine.state().trains.t1.at;
+    expect(ctx.engine.state().trains.t2.at).toBeNull();
+    const result = ctx.engine.drive('t1', 'south');
+    await ctx.advance(999);
+    expect(at()).toBe('north');
+    const changes = ctx.changes;
+    await ctx.advance(1);
+    expect(at()).toBe('east');
+    expect(ctx.changes).toBeGreaterThan(changes);
+    await ctx.advance(2000);
+    expect(at()).toBe('south');
+    expect(ctx.engine.state().trains.t1.place).toEqual(NORTH);
+    await ctx.advance(2000);
+    expect(await result).toBe('arrived');
+    expect(at()).toBe('south');
+    ctx.engine.unplace('t1');
+    expect(at()).toBeNull();
   });
 
   it('remembers the arrival, so the next leg can leave without a start time', async () => {

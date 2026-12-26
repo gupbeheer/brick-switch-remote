@@ -37,6 +37,8 @@ interface Props {
   /** Colour per reserved block id. */
   shades?: Record<string, string>;
   markers?: TrainMarker[];
+  /** Cells whose switch a train waits for, outlined in its colour. */
+  handSwitches?: HandSwitch[];
   onCellTap?: (x: number, y: number) => void;
   /** Whether each light is on; a lamp whose light is missing is drawn broken. */
   lights?: Record<string, boolean | undefined>;
@@ -47,12 +49,20 @@ interface Props {
   signalAction?: (signalId: string) => SymbolAction;
 }
 
-/** A train on the drawing, facing `toward`. */
+export interface HandSwitch {
+  trainId: string;
+  x: number;
+  y: number;
+  color: string;
+  label: string;
+}
+
+/** A train on the drawing, facing `toward`; without it, only the block it is in is known. */
 export interface TrainMarker {
   trainId: string;
   x: number;
   y: number;
-  toward: Point;
+  toward?: Point;
   color: string;
   label: string;
 }
@@ -190,12 +200,36 @@ function Train({ marker }: { marker: TrainMarker }) {
       data-train={trainId}
       role="img"
       aria-label={label}
-      transform={`translate(${(x + 0.5) * SIZE} ${(y + 0.5) * SIZE}) rotate(${toward * 45})`}
+      transform={`translate(${(x + 0.5) * SIZE} ${(y + 0.5) * SIZE}) rotate(${(toward ?? 0) * 45})`}
       pointerEvents="none"
     >
       <circle r={13} fill={color} stroke="#fff" strokeWidth={2} />
-      <path data-arrow d="M 0 -9 L 7 1 L 2.5 1 L 2.5 8 L -2.5 8 L -2.5 1 L -7 1 Z" fill="#fff" />
+      {toward !== undefined && (
+        <path data-arrow d="M 0 -9 L 7 1 L 2.5 1 L 2.5 8 L -2.5 8 L -2.5 1 L -7 1 Z" fill="#fff" />
+      )}
     </g>
+  );
+}
+
+/** A thick, pulsing outline; taps go through to the cell. */
+function HandSwitchMark({ mark }: { mark: HandSwitch }) {
+  const { x, y, color, label } = mark;
+  return (
+    <rect
+      data-hand-switch={`${x},${y}`}
+      role="img"
+      aria-label={label}
+      x={x * SIZE + 3}
+      y={y * SIZE + 3}
+      width={SIZE - 6}
+      height={SIZE - 6}
+      fill="none"
+      stroke={color}
+      strokeWidth={6}
+      pointerEvents="none"
+    >
+      <animate attributeName="stroke-opacity" values="1;0.25;1" dur="1s" repeatCount="indefinite" />
+    </rect>
   );
 }
 
@@ -264,7 +298,7 @@ function SignalSymbol(props: {
 
 export function TrackDrawing(props: Props) {
   const { layout, cellPx, crop, positionOf, outlined, markOpenEnds, selected, labelOf, stopPoints, onCellTap } = props;
-  const { lights, aspects, lampAction, signalAction, stopPointAction, shades, markers } = props;
+  const { lights, aspects, lampAction, signalAction, stopPointAction, shades, markers, handSwitches } = props;
   const { minX, minY, maxX, maxY } = view(layout, crop);
   const columns = maxX - minX + 1;
   const rows = maxY - minY + 1;
@@ -352,6 +386,9 @@ export function TrackDrawing(props: Props) {
           shown={aspects?.[signal.signalId]}
           action={signalAction?.(signal.signalId)}
         />
+      ))}
+      {handSwitches?.map((mark) => (
+        <HandSwitchMark key={mark.trainId} mark={mark} />
       ))}
       {markers?.map((marker) => (
         <Train key={marker.trainId} marker={marker} />

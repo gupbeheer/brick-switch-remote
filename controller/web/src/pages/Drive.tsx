@@ -59,7 +59,7 @@ function notFound(state: State, device: DeviceConfig): boolean {
 type EngineTrain = State['engine']['trains'][string];
 
 const IDLE: EngineTrain = {
-  place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+  place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
 };
 const engineOf = (state: State, trainId: string): EngineTrain => state.engine.trains[trainId] ?? IDLE;
 
@@ -110,11 +110,7 @@ function EngineControls({ train, state, send, placing, onPlace }: EngineProps) {
       {manualSwitch && (
         <>
           <p>
-            {t('drive.throwByHand', {
-              x: manualSwitch.x,
-              y: manualSwitch.y,
-              position: t(manualSwitch.position).toLowerCase(),
-            })}
+            {t('drive.throwByHand', { position: t(manualSwitch.position).toLowerCase() })}
           </p>
           <div className="row">{button('drive.done', () => send({ type: 'confirmManualSwitch', trainId }))}</div>
         </>

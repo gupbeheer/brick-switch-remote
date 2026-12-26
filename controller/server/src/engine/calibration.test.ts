@@ -252,6 +252,19 @@ describe('calibration', () => {
     expect(ctx.reports).toEqual([]);
   });
 
+  it('says which block the train is in as it passes', async () => {
+    const ctx = onOval();
+    const at = () => ctx.engine.state().trains.t1.at;
+    await ctx.engine.calibrate('t1', 'start');
+    expect(at()).toBe('north');
+    await ctx.advance(1000);
+    await ctx.engine.calibrate('t1', 'passing');
+    expect(at()).toBe('east');
+    expect(ctx.engine.state().trains.t1.place).toEqual(NORTH);
+    await ctx.engine.calibrate('t1', 'stop');
+    expect(at()).toBeNull();
+  });
+
   it('ramps to the class speed of each block, and brakes to 0 on stop', async () => {
     const ctx = onOval();
     await ctx.engine.calibrate('t1', 'start');

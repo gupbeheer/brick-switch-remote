@@ -1439,7 +1439,7 @@ describe('engine', () => {
 
   it('is part of the state', () => {
     buildEngine();
-    const idle = { place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
+    const idle = { place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
     expect(controller.state().engine).toEqual({ trains: { t1: idle, t2: idle }, reserved: {} });
   });
 

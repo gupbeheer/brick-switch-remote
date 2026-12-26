@@ -1,6 +1,6 @@
 // The drawing on the Drive page: tap a switch to throw it, or to record one thrown by hand,
 // a manual lamp to switch it and a manual signal to step through its aspects. It also shows the
-// reserved blocks and the trains, and while a train is being placed a tap only places it.
+// reserved blocks, the trains and the switches they wait for, and while a train is being placed a tap only places it.
 import { useCallback, useEffect, useState } from 'react';
 import type { Position, State } from '../../../server/src/controller.ts';
 import { cellAt } from '../../../server/src/layout/geometry.ts';
@@ -10,7 +10,7 @@ import { t } from '../i18n/i18n.ts';
 import { ASPECTS, nextAspect } from '../../../server/src/lights.ts';
 import type { Send } from '../useServer.ts';
 import { drawnBounds, TRAIN_COLORS, TrackDrawing } from './TrackDrawing.tsx';
-import type { SymbolAction, TrainMarker } from './TrackDrawing.tsx';
+import type { HandSwitch, SymbolAction, TrainMarker } from './TrackDrawing.tsx';
 import { BASE_CELL_PX, fitScale, loadZoom, saveZoom, zoomIn, zoomOut } from './zoom.ts';
 import type { Zoom } from './zoom.ts';
 
@@ -124,11 +124,20 @@ export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
     Object.entries(state.engine.reserved).map(([blockId, trainId]) => [blockId, colorOf(trainId)]),
   );
   const markers = state.config.trains.flatMap(({ id }): TrainMarker[] => {
-    const place = state.engine.trains[id]?.place;
+    const { place, at = null } = state.engine.trains[id] ?? {};
     if (!place) return [];
+    // A moving train has left its place: only the block it is in is known.
+    const cell = at === place.blockId ? undefined : layout.blocks.find((block) => block.id === at)?.cells[0];
+    if (cell) return [{ trainId: id, x: cell.x, y: cell.y, color: colorOf(id), label: trainName(id) }];
     const { x, y, toward } = place;
     const label = t('drive.trainAt', { name: trainName(id), direction: t(TOWARD_KEYS[toward]) });
     return [{ trainId: id, x, y, toward, color: colorOf(id), label }];
+  });
+  const handSwitches = state.config.trains.flatMap(({ id }): HandSwitch[] => {
+    const prompt = state.engine.trains[id]?.manualSwitch;
+    if (!prompt) return [];
+    const { x, y } = prompt;
+    return [{ trainId: id, x, y, color: colorOf(id), label: t('drive.handSwitch', { name: trainName(id) }) }];
   });
   const stopPoints = layout.blocks.flatMap((block) => block.stopPoints);
 
@@ -258,6 +267,7 @@ export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
           signalAction={placing === null ? signalAction : undefined}
           shades={shades}
           markers={markers}
+          handSwitches={handSwitches}
           stopPoints={placing === null ? undefined : stopPoints}
           stopPointAction={placing === null ? undefined : placeAction}
         />
