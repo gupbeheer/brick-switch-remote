@@ -335,11 +335,11 @@ Behaviour:
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Write failing tests**: reserved block cells get the train's colour as a shade (test the rendered `fill`/class on the block cells); a placed train draws a marker with an arrow pointing `toward` at its place cell; with `placing` set, tapping a stop point sends `placeTrain` with that block, cell and toward, then calls `onPlaced`; tapping elsewhere does nothing; while placing, tapping a switch does not throw it.
-- [ ] **Step 2:** `npx vitest run web/src/track` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** → PASS.
-- [ ] **Step 5: Commit** `Web: show reservations and trains, place a train by tapping`.
+- [x] **Step 1: Write failing tests**: reserved block cells get the train's colour as a shade (test the rendered `fill`/class on the block cells); a placed train draws a marker with an arrow pointing `toward` at its place cell; with `placing` set, tapping a stop point sends `placeTrain` with that block, cell and toward, then calls `onPlaced`; tapping elsewhere does nothing; while placing, tapping a switch does not throw it.
+- [x] **Step 2:** `npx vitest run web/src/track` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** → PASS.
+- [x] **Step 5: Commit** `Web: show reservations and trains, place a train by tapping`.
 
 ### Task 11: Drive page: plan and calibration controls
 
@@ -360,11 +360,11 @@ Per train card:
 - "Recalibrate" note when `timingsStale`.
 - The slider is disabled while `run` is not `'idle'`.
 
-- [ ] **Step 1: Write failing tests** for each control's visibility per `run`/place and the message each sends; slider disabled while running; Dutch labels exist (the i18n test that compares key sets passes).
-- [ ] **Step 2:** `npx vitest run web/src/pages/Drive.test.tsx` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** → PASS.
-- [ ] **Step 5: Commit** `Web: plan and calibration controls when driving`.
+- [x] **Step 1: Write failing tests** for each control's visibility per `run`/place and the message each sends; slider disabled while running; Dutch labels exist (the i18n test that compares key sets passes).
+- [x] **Step 2:** `npx vitest run web/src/pages/Drive.test.tsx` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** → PASS.
+- [x] **Step 5: Commit** `Web: plan and calibration controls when driving`.
 
 ### Task 12: Settings: class speeds, plans, margin, block condition
 
