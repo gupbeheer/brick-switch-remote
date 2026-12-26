@@ -3,14 +3,14 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { backupPath } from '../backup.ts';
 import {
   BLOCK_COLORS, GRID_DEFAULT, GRID_MAX, GRID_MIN, SPEED_CLASSES, SYMBOL_KINDS, points,
-  type Block, type Cell, type Layout, type Point, type StopPoint,
+  type Block, type Cell, type Lamp, type Layout, type LayoutSignal, type Point, type StopPoint,
 } from './geometry.ts';
 
 const MAX_NAME_LENGTH = 40;
 const MAX_STOP_POINTS = 2;
 
 export function emptyLayout(): Layout {
-  return { version: 0, ...GRID_DEFAULT, cells: [], blocks: [] };
+  return { version: 0, ...GRID_DEFAULT, cells: [], blocks: [], lamps: [], signals: [] };
 }
 
 function invalid(field: string, reason: string): Error {
@@ -83,9 +83,14 @@ function parseCell(value: unknown, at: string, width: number, height: number): C
 
 /**
  * Returns a checked copy without extra fields, or throws an error naming the bad field.
- * With `switchIds`, every linked switch must be one of them.
+ * With `switchIds`, every linked switch must be one of them; with `links`, every lamp's light
+ * and every signal must be too.
  */
-export function parseLayout(json: unknown, switchIds?: ReadonlySet<string>): Layout {
+export function parseLayout(
+  json: unknown,
+  switchIds?: ReadonlySet<string>,
+  links?: { lightIds: ReadonlySet<string>; signalIds: ReadonlySet<string> },
+): Layout {
   const root = record(json, 'layout');
   const version = integer(root.version, 0, Number.MAX_SAFE_INTEGER, 'version');
   const width = integer(root.width, GRID_MIN, GRID_MAX, 'width');
@@ -105,6 +110,40 @@ export function parseLayout(json: unknown, switchIds?: ReadonlySet<string>): Lay
       linked.add(switchId);
     }
     return cell;
+  });
+
+  // Files from before lights have neither list.
+  const lit = new Set<string>();
+  const lampSquares = new Set<string>();
+  const lamps = list(root.lamps === undefined ? [] : root.lamps, 'lamps').map((value, i): Lamp => {
+    const at = `lamps[${i}]`;
+    const item = record(value, at);
+    const x = integer(item.x, 0, width - 1, `${at}.x`);
+    const y = integer(item.y, 0, height - 1, `${at}.y`);
+    if (lampSquares.has(key(x, y))) throw invalid(at, 'duplicate position');
+    lampSquares.add(key(x, y));
+    const lightId = text(item.lightId, `${at}.lightId`);
+    if (links && !links.lightIds.has(lightId)) throw invalid(`${at}.lightId`, 'no such light');
+    if (lit.has(lightId)) throw invalid(`${at}.lightId`, 'already on another lamp');
+    lit.add(lightId);
+    return { x, y, lightId };
+  });
+
+  const placed = new Set<string>();
+  const signalSquares = new Set<string>();
+  const signals = list(root.signals === undefined ? [] : root.signals, 'signals').map((value, i): LayoutSignal => {
+    const at = `signals[${i}]`;
+    const item = record(value, at);
+    const x = integer(item.x, 0, width - 1, `${at}.x`);
+    const y = integer(item.y, 0, height - 1, `${at}.y`);
+    if (!track.has(key(x, y))) throw invalid(at, 'no track there');
+    if (signalSquares.has(key(x, y))) throw invalid(at, 'duplicate position');
+    signalSquares.add(key(x, y));
+    const signalId = text(item.signalId, `${at}.signalId`);
+    if (links && !links.signalIds.has(signalId)) throw invalid(`${at}.signalId`, 'no such signal');
+    if (placed.has(signalId)) throw invalid(`${at}.signalId`, 'already on another square');
+    placed.add(signalId);
+    return { x, y, signalId, toward: integer(item.toward, 0, 7, `${at}.toward`) as Point };
   });
 
   const ids = new Set<string>();
@@ -157,7 +196,7 @@ export function parseLayout(json: unknown, switchIds?: ReadonlySet<string>): Lay
     };
   });
 
-  return { version, width, height, cells, blocks };
+  return { version, width, height, cells, blocks, lamps, signals };
 }
 
 /** A missing file gives an empty layout; an unusable one is moved aside first, with a warning. */

@@ -71,7 +71,7 @@ describe('App with unsaved track changes', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const state = {
       config: { version: 3, devices: [], drivers: {}, switches: [], trains: [], lights: [], signals: [], hasPin: false },
-      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [] },
+      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
       drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, busy: [], errors: [],
     };
     render(<App />);

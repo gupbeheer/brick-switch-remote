@@ -13,7 +13,7 @@ const points: Cell = { x: 2, y: 1, kind: 'switch', rotation: 0, hand: 'right' };
 const manual: Cell = { x: 3, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: null };
 
 function layout(cells: Cell[] = [], version = 3, blocks: Layout['blocks'] = []): Layout {
-  return { version, width: 8, height: 6, cells, blocks };
+  return { version, width: 8, height: 6, cells, blocks, lamps: [], signals: [] };
 }
 
 const item = (id: string, name: string) => ({

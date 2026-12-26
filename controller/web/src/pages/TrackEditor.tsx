@@ -116,7 +116,7 @@ function ToolIcon({ tool }: { tool: Tool }) {
   const cell: Cell = { x: 0, y: 0, rotation: 0, ...tool };
   return (
     <span aria-hidden="true">
-      <TrackDrawing layout={{ version: 0, width: 1, height: 1, cells: [cell], blocks: [] }} cellPx={32} crop={false} />
+      <TrackDrawing layout={{ version: 0, width: 1, height: 1, cells: [cell], blocks: [], lamps: [], signals: [] }} cellPx={32} crop={false} />
     </span>
   );
 }

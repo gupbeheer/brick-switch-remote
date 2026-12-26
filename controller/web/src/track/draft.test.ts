@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { BLOCK_COLORS, cellAt, type Layout } from '../../../server/src/layout/geometry.ts';
 import { apply, canRedo, canUndo, isDirty, newDraft, redo, undo, type Draft, type Edit, type Tool } from './draft.ts';
 
-const empty: Layout = { version: 3, width: 24, height: 16, cells: [], blocks: [] };
+const empty: Layout = { version: 3, width: 24, height: 16, cells: [], blocks: [], lamps: [], signals: [] };
 const straight: Tool = { kind: 'straight' };
 const curve: Tool = { kind: 'curve' };
 const left: Tool = { kind: 'switch', hand: 'left' };
@@ -245,7 +245,7 @@ describe('history', () => {
     expect(isDirty(edited, empty)).toBe(true);
     expect(isDirty(undo(edited), empty)).toBe(false);
     // Key order and the version do not count: the server rebuilds the object and raises the version.
-    const saved = { blocks: [], cells: [{ rotation: 0, kind: 'straight', y: 1, x: 1 }], height: 16, width: 24, version: 4 } satisfies Layout;
+    const saved = { blocks: [], cells: [{ rotation: 0, kind: 'straight', y: 1, x: 1 }], height: 16, width: 24, version: 4, lamps: [], signals: [] } satisfies Layout;
     expect(isDirty(edited, saved)).toBe(false);
   });
 });
