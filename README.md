@@ -45,8 +45,10 @@ per output.
 ## Seinhuis TMS
 
 In development: a server for a Raspberry Pi (or a Mac) with a web page that
-drives Powered Up trains and throws the switches from any browser on the home
-network. Setup: [`controller/CLAUDE.md`](controller/CLAUDE.md).
+drives trains and throws the switches from any browser on the home network.
+Trains and switches each use a driver: Powered Up hubs, A Series boxes, or
+boards such as an ESP32 that talk MQTT to a broker built into the server.
+Not yet tried on real hardware. Setup: [`controller/CLAUDE.md`](controller/CLAUDE.md).
 
 ## Status
 

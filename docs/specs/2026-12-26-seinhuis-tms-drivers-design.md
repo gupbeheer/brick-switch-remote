@@ -1,7 +1,7 @@
 # Seinhuis TMS: pluggable drivers
 
 Date: 2026-12-26
-Status: draft
+Status: built on branch tms-drivers; hand check pending
 Builds on: part 1 (`docs/specs/2026-12-25-seinhuis-tms-design.md`) and part 2
 (`docs/specs/2026-12-25-seinhuis-tms-part2-design.md`).
 Branch: `tms-drivers`, started from `tms-part2`.
@@ -226,7 +226,9 @@ keeps the current train speed for A and for B:
 - A switch pulse on output A sends `packet(pulse, trainB)`, then returns to the idle
   packet; the same the other way round.
 - `setSpeed` on an A Series train changes its output's speed and puts the new idle packet
-  on air (queued behind a running pulse; never interrupting it). Speed steps as in part 1.
+  on air (queued behind a running pulse; never interrupting it). While a pulse is on air, its
+  packet is sent again at once with the new train speed, for the pulse's remaining time.
+  Speed steps as in part 1.
 - `check` refuses a config where an output is used by a train and a switch, or by two
   trains: "A Series output A is used by a train and a switch". (Two switches on the same
   output of different boxes stay allowed, as in part 1.)

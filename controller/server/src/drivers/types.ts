@@ -71,7 +71,7 @@ export interface Driver {
   readonly info: DriverInfo;
   start(): Promise<void>;
   close(): Promise<void>;
-  /** Cross-item rules the field checks cannot see. A message names the problem; null is fine. */
+  /** Cross-item rules the field checks cannot see. Each problem is one line of the message; null is fine. */
   check(config: DriverConfig): string | null;
   /** Called with the new config after every accepted change, and once before start(). */
   configure(config: DriverConfig): void;
