@@ -130,7 +130,7 @@ controller/web/src/
 
 **Files:**
 - Create: `controller/server/src/drivers/aseries/driver.ts`
-- Delete: `controller/server/src/hardware/aSeriesBox.ts` and its test (their cases move here)
+- (`hardware/aSeriesBox.ts` stays until Task 6, which still imports it from `controller.ts`.)
 - Test: `controller/server/src/drivers/aseries/driver.test.ts`
 
 **Interfaces:**
@@ -141,7 +141,7 @@ controller/web/src/
 
 **Does NOT cover:** telling boxes apart (all boxes get every packet).
 
-- [ ] **Step 1: Failing tests** (with `FakeAdvertiser` and a `PacketQueue`, fake timers as the part 1 tests do):
+- [x] **Step 1: Failing tests** (with `FakeAdvertiser` and a `PacketQueue`, fake timers as the part 1 tests do):
   - `driverContract('aseries', …)`.
   - `pair` on a box: PAIRING for 3.5 s, then the idle packet; status `paired`, `ready: true`.
   - `throwSwitch` on an unpaired box rejects "box not paired".
@@ -151,10 +151,10 @@ controller/web/src/
   - `pair` while a train runs → rejects "stop the A Series trains first".
   - `stopAll`: both speeds 0 and `STOP` on air; a later `setSpeed(t, 0)` sends nothing new.
   - `reverse: true` on a train inverts the sign.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/drivers/aseries` — Expected: FAIL.
-- [ ] **Step 3: Implement.** The driver keeps `speedA`, `speedB`; every `queue.run` gets `packet(speedA, speedB)` as its idle packet. A switch pulse packet is built from the switch's output speed and the other output's train speed. Box `paired` state per device id, as `ASeriesBox` did.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add the A Series driver for switches and trains"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/drivers/aseries` — Expected: FAIL.
+- [x] **Step 3: Implement.** The driver keeps `speedA`, `speedB`; every `queue.run` gets `packet(speedA, speedB)` as its idle packet. A switch pulse packet is built from the switch's output speed and the other output's train speed. Box `paired` state per device id, as `ASeriesBox` did.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add the A Series driver for switches and trains"`
 
 ### Task 4: Powered Up driver
 
@@ -220,7 +220,8 @@ controller/web/src/
 
 **Files:**
 - Modify: `controller/server/src/controller.ts`, `controller/server/src/protocol.ts`, `controller/server/src/server.ts`, `controller/server/src/main.ts`
-- Test: `controller/server/src/controller.test.ts`, `controller/server/src/protocol.test.ts`, `controller/server/src/server.test.ts`
+- Delete: `controller/server/src/hardware/aSeriesBox.ts` and `aSeriesBox.test.ts`, after moving its PacketQueue cases (cancel, advertise failure, double cancel) into `controller/server/src/hardware/packetQueue.test.ts`
+- Test: `controller/server/src/controller.test.ts`, `controller/server/src/protocol.test.ts`, `controller/server/src/server.test.ts`, `controller/server/src/hardware/packetQueue.test.ts`
 
 **Interfaces:**
 - Consumes: everything from Tasks 1–5
