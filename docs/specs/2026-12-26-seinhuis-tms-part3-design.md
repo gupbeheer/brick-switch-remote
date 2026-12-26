@@ -1,7 +1,7 @@
 # Seinhuis TMS part 3: plan runner on timings
 
 Date: 2026-12-26
-Status: approved in conversation 2026-12-26
+Status: built on branch tms-part3; hand check pending
 Builds on: [main spec](2026-12-25-seinhuis-tms-design.md) (part 3 summary), [part 2](2026-12-25-seinhuis-tms-part2-design.md) (layout), [drivers](2026-12-26-seinhuis-tms-drivers-design.md), [lights](2026-12-26-seinhuis-tms-lights-design.md).
 
 Trains drive plans on the drawn layout: the server finds routes, reserves blocks, throws
@@ -60,13 +60,16 @@ New folder `server/src/engine/`:
 - `timing.ts` (pure): from a route, the train's timings and its class speeds, builds the
   schedule of a leg: for each block the time it is entered, the time it is left, and the
   time braking starts at the target. Missing timings give an error naming the block.
-- `positions.ts`: the `PositionSource` interface the engine listens to
-  (`entered(trainId, blockId, wayIn)`, `atStop(trainId)`), and `TimingSource`, which
-  emits those events from a schedule with an injected clock (`setTimeout`-like). Part 4
-  adds a sensor source behind the same interface.
+- `positions.ts`: the `PositionSource` interface (`follow(trainId, schedule, events)`,
+  `cancel(trainId)`), the `PositionEvents` it calls (`entered(trainId, blockId, index)`,
+  `left(trainId, blockId, index)`, `brake(trainId)`, `atStop(trainId)`; `index` is the
+  block's place in the schedule), and `TimingSource`, which emits those events from a
+  schedule with an injected clock (`setTimeout`-like). Part 4 adds a sensor source behind
+  the same interface.
 - `engine.ts`: owns places, reservations, plans and calibration runs. It uses the
-  controller only through a small interface: `setSpeed`, `throwSwitch`, the current
-  config and layout, switch positions, and a change callback. It never touches drivers.
+  controller only through a small interface (`EngineHost`): `drive`, `throwSwitch`,
+  `setManualSwitch`, `saveTimings`, the current config and layout, switch positions, and
+  change and report callbacks. It never touches drivers.
 
 The controller creates the engine, forwards the new protocol commands to it, adds the
 engine's part to `State`, and gives the engine's reservations to the lights `World`.
@@ -79,9 +82,12 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 - On entering a block (by the schedule) the train ramps from its speed to the block's
   class speed over 1000 ms in steps of 200 ms. Departing ramps up the same way; braking
   ramps down to 0 the same way.
-- Direction: placing a train means its forward faces the place's `toward`. Each `reverse` step flips the train's direction (`backwards`), and the engine sends negative speeds while it is backwards; the controller applies the train's own `reverse` setting on top.
+- Direction: placing a train means its forward faces the place's `toward`. Each `reverse` step flips the train's direction (`backwards`), and the engine sends negative speeds while it is backwards. The controller passes that signed speed through unchanged; the A Series driver applies the train's own `reverse` setting.
 - Class speeds only apply in plans and calibration. While a train runs a plan or a
   calibration its slider is locked: `setSpeed` for it is refused ("<train> runs a plan").
+- Each train has at most one engine speed queued behind the one in flight; a newer one
+  replaces it. After an emergency stop, nothing but 0 is sent. A command the driver
+  rejects as "cancelled" is not reported.
 
 ## Timings and calibration
 
@@ -103,8 +109,9 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   3. "At stop point": records the stop time for the current block and way in.
   4. Stop: brakes. The train is no longer placed.
   A track end or a cell in no block ahead ends the run with a message; the train brakes.
-  Saving replaces older entries with the same key. `timingsStale` is cleared when a
-  calibration run saves at least one entry.
+  Measured times are saved in one go when the run ends by Stop, by such a message or by a
+  failed speed command. Saving replaces older entries with the same key. `timingsStale` is
+  cleared when a calibration run saves at least one entry.
 
 ## Routes, reservations and switches
 
@@ -119,6 +126,8 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   position (as `setManualSwitch`) and retries.
 - While reserved, a switch on the route cannot be thrown or a manual switch recorded
   differently: refused with "<switch> is on the route of <train>".
+- A calibrating train locks the switches on its path in the same way: those ahead of it,
+  up to the next block, and those behind it until their block is released.
 - Release: a block the train has left is released at the time it was left plus the
   safety margin (`config.engine.marginMs`, default 2000, 0–10000). The target block
   stays reserved while the train stands there.
@@ -140,7 +149,8 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   then the plan holds. Resume continues with the next step.
 - Stop: brakes now; the plan ends; a train that was moving is no longer placed and its
   reservations are released. A standing train keeps its place.
-- Emergency stop: every plan and calibration stops as with Stop.
+- Emergency stop: every plan and calibration stops as with Stop. A calibration run ended
+  this way (or with `stopPlan`) saves nothing.
 - A train deleted, or a block on a reserved route changed by a layout save, stops its
   plan. A layout save that removes a placed train's block, or its cell from that block, unplaces it (with a message).
 
@@ -153,12 +163,14 @@ against the layout on save, as other references are checked.
 ## State and protocol
 
 `State.engine`:
-`{ trains: Record<trainId, { place: Place | null, run: 'idle' | 'plan' | 'paused' |
+`{ trains: Record<trainId, { place: Place | null, at: blockId | null, run: 'idle' | 'plan' | 'paused' |
 'calibrating', step: number | null, waiting: string | null, manualSwitch: {x, y,
-position} | null }>, reserved: Record<blockId, trainId> }`.
+position} | null, backwards: boolean }>, reserved: Record<blockId, trainId> }`.
+`at` is the block the train is in (null when unplaced); while a train moves it differs from
+the block of `place`.
 
 Commands (PIN required): `placeTrain {trainId, blockId, x, y, toward}` (must be a stop point of the block), `unplaceTrain
-{trainId}`, `startPlan {trainId}`, `pausePlan {trainId}`, `stopPlan {trainId}`,
+{trainId}`, `startPlan {trainId}`, `pausePlan {trainId}`, `resumePlan {trainId}`, `stopPlan {trainId}`,
 `savePlan {plan}`, `deletePlan {trainId}`, `calibrate {trainId, mark: 'start' |
 'passing' | 'atStop' | 'stop'}`, `saveEngineSettings {marginMs}`,
 `confirmManualSwitch {trainId}`. Class speeds are saved with `saveTrain`.
@@ -175,7 +187,8 @@ original kept as `config.v3.json.bak`, as earlier conversions do.
   train, from a fixed list), each placed train as a marker with an arrow at its place or
   last passed block. A "Place" button per train, then tapping a stop point places it.
 - **Drive, per train**: plan controls (Start, Pause/Resume, Stop), the current step,
-  the waiting reason, the manual-switch prompt with Done, Calibrate with Passing, At
+  the waiting reason, the manual-switch prompt with Done (the cell is also marked in the
+  drawing), Calibrate with Passing, At
   stop point and Stop, and "recalibrate" when stale.
 - **Settings, trains**: class speeds (four numbers).
 - **Settings, plans**: per train a list of steps (add, remove, move up/down), repeat,

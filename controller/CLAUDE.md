@@ -20,6 +20,8 @@ Drivers ([spec](../docs/specs/2026-12-26-seinhuis-tms-drivers-design.md)): each 
 
 Lights and signals ([spec](../docs/specs/2026-12-26-seinhuis-tms-lights-design.md)): `light` is a driver role (`lightFields`, `setLight`); a light driver needs nothing else. Follow and signal rules are pure, in `server/src/lights.ts`; the controller syncs wanted and actual light states. On A Series boxes a light holds its output: no switch, train or second light may share it (`channelOf`).
 
+Plans (part 3, [spec](../docs/specs/2026-12-26-seinhuis-tms-part3-design.md)): `server/src/engine/` holds the pure route finder (`graph.ts`) and leg schedule (`timing.ts`), the position events (`positions.ts`, timings now, sensors in part 4) and the `Engine`, which reaches hardware only through the controller's `EngineHost`. Tests use `FakeClock`. Positions are not saved: after a restart every train is placed again.
+
 At startup the server prints its URLs. Open the page as `http://<hostname>.local:8080` or by IP address; other names (such as a router's `pi.lan`) are refused.
 
 ## Rules
