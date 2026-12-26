@@ -10,7 +10,7 @@ A Node server with a web page that drives trains and throws track switches throu
 - Server with restart on change: `npm run dev:server`
 - Build the web page: `npm run build:web`
 - Start: `npm start`
-- Hardware check: the script is not written yet.
+- Hardware check: `npm run hardware-check -- [hubCount=3] [seconds=30]`, run by the user in a terminal with Bluetooth access
 
 Environment: `PORT` (default 8080), `DATA_DIR` (default `server/data`), `MQTT_PORT` (default 1883); `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` use an outside broker instead of the built-in one. `DATA_DIR` holds `config.json` (drivers, devices, trains, switches, PIN) and `layout.json` (the track drawing); a bad file is moved to `.bak`, and a part 1 config is converted once, with the original kept as `config.v1.json.bak`.
 

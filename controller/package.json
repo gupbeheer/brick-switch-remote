@@ -11,7 +11,8 @@
     "test": "vitest run",
     "dev:server": "node --watch server/src/main.ts",
     "build:web": "npm run build --workspace web",
-    "start": "node server/src/main.ts"
+    "start": "node server/src/main.ts",
+    "hardware-check": "node server/scripts/hardware-check.ts"
   },
   "devDependencies": {
     "typescript": "^7.1.2",
