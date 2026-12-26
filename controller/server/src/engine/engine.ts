@@ -1,9 +1,9 @@
 // Runs trains over the drawn layout: where they stand, which blocks they hold, and their legs.
 import type { Config } from '../config.ts';
 import type { Position } from '../controller.ts';
-import type { Timing } from '../drivers/types.ts';
+import type { Step, Timing } from '../drivers/types.ts';
 import type { Layout, Point } from '../layout/geometry.ts';
-import { blockOf, findRoute, portKey, type Place, type Route } from './graph.ts';
+import { blockOf, findRoute, portKey, reversed, type Place, type Route } from './graph.ts';
 import { systemClock, TimingSource, type Clock, type PositionEvents, type PositionSource } from './positions.ts';
 import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
 
@@ -62,10 +62,23 @@ interface Leg {
   fail(error: unknown): void;
 }
 
+/** A plan being run: the steps as they were at the start. */
+interface PlanRun {
+  steps: Step[];
+  repeat: boolean;
+  /** Hold after the current step. */
+  pause: boolean;
+  /** The timer of a running wait step. */
+  timer: unknown;
+  /** Ends the current wait or hold early, when the plan ends. */
+  wake: (() => void) | null;
+}
+
 interface TrainRecord extends TrainEngineState {
   /** How the train reached its place, for leaving it again; null when placed by hand. */
   arrival: Arrival | null;
   leg: Leg | null;
+  plan: PlanRun | null;
   /** Release timers of blocks the train has left. */
   releases: Map<string, { handle: unknown; at: number }>;
 }
@@ -211,7 +224,141 @@ export class Engine {
 
   /** Stops every train that is moving or waiting to depart. */
   async stopAll(): Promise<void> {
-    await Promise.all([...this.trains.keys()].map((trainId) => this.stopTrain(trainId)));
+    await Promise.all([...this.trains.keys()].map((trainId) => this.stopTrainAndPlan(trainId)));
+  }
+
+  // --- plans ---
+
+  /** Runs the train's plan from the first step. */
+  startPlan(trainId: string): void {
+    const train = this.trainConfig(trainId);
+    const plan = this.host.config().plans.find((p) => p.trainId === trainId);
+    if (!plan) throw new Error(`${train.name} has no plan`);
+    const record = this.record(trainId);
+    if (record.run === 'calibrating') throw new Error(`${train.name} is calibrating`);
+    if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
+    if (!record.place) throw new Error(`${train.name} is not placed`);
+    if (plan.steps.length === 0) throw new Error('plan is empty');
+    if (!plan.steps.some((step) => step.kind === 'driveTo' || step.kind === 'wait')) {
+      throw new Error('plan needs a drive or wait step');
+    }
+    const run: PlanRun = {
+      steps: plan.steps.map((step) => ({ ...step })), repeat: plan.repeat, pause: false, timer: undefined, wake: null,
+    };
+    record.plan = run;
+    record.run = 'plan';
+    record.step = 0;
+    this.notify();
+    this.runPlan(trainId, record, run)
+      .catch((error: unknown) => this.guard(() => this.planFailed(trainId, record, run, error)));
+  }
+
+  /** The current step finishes, then the plan holds. */
+  pausePlan(trainId: string): void {
+    const train = this.trainConfig(trainId);
+    const record = this.trains.get(trainId);
+    if (record?.run === 'paused') throw new Error(`${train.name} is paused`);
+    if (record?.run !== 'plan' || !record.plan) throw new Error(`${train.name} runs no plan`);
+    record.plan.pause = true;
+  }
+
+  /** Goes on with the step after the one the plan held at. */
+  resumePlan(trainId: string): void {
+    const train = this.trainConfig(trainId);
+    const record = this.trains.get(trainId);
+    const run = record?.plan;
+    if (!record || !run || record.run !== 'paused') throw new Error(`${train.name} is not paused`);
+    run.pause = false;
+    record.run = 'plan';
+    this.notify();
+    const wake = run.wake;
+    run.wake = null;
+    wake?.();
+  }
+
+  /** Brakes now and ends the plan, as the emergency stop does for this one train. */
+  async stopPlan(trainId: string): Promise<void> {
+    this.trainConfig(trainId);
+    await this.stopTrainAndPlan(trainId);
+  }
+
+  private async runPlan(trainId: string, record: TrainRecord, run: PlanRun): Promise<void> {
+    let index = 0;
+    for (;;) {
+      if (record.plan !== run) return;
+      if (record.step !== index) {
+        record.step = index;
+        this.notify();
+      }
+      const step = run.steps[index];
+      if (step.kind === 'driveTo') {
+        const result = await this.drive(trainId, step.blockId);
+        if (record.plan !== run) return;
+        if (result === 'stopped') {
+          // Stopped from outside (a driver failure, a layout save): the plan ends too.
+          this.endPlan(record);
+          return;
+        }
+      } else if (step.kind === 'wait') {
+        await new Promise<void>((done) => {
+          run.wake = done;
+          run.timer = this.clock.setTimeout(done, step.seconds * 1000);
+        });
+        run.wake = null;
+        run.timer = undefined;
+        if (record.plan !== run) return;
+      } else {
+        if (!record.place) throw new Error(`${this.trainName(trainId)} is not placed`);
+        // The arrival stays: leaving again uses the stop time of the way in.
+        record.place = reversed(this.host.layout(), record.place, this.host.positions());
+        this.notify();
+      }
+
+      index++;
+      if (index >= run.steps.length) {
+        if (!run.repeat) {
+          this.endPlan(record);
+          return;
+        }
+        index = 0;
+      }
+      if (run.pause) {
+        record.run = 'paused';
+        this.notify();
+        await new Promise<void>((resume) => (run.wake = resume));
+        if (record.plan !== run) return;
+      }
+    }
+  }
+
+  /** A step failed: the plan ends, the train stands where it is. */
+  private planFailed(trainId: string, record: TrainRecord, run: PlanRun, error: unknown): void {
+    if (record.plan !== run) return;
+    this.endPlan(record);
+    this.host.report(`${this.trainName(trainId)}: ${messageOf(error)}`);
+  }
+
+  /** Forgets the plan; a wait or hold still pending lets its flow see that. */
+  private endPlan(record: TrainRecord): void {
+    const run = record.plan;
+    if (!run) return;
+    record.plan = null;
+    record.run = 'idle';
+    record.step = null;
+    this.clockClear(run.timer);
+    run.timer = undefined;
+    const wake = run.wake;
+    run.wake = null;
+    wake?.();
+    this.notify();
+  }
+
+  /** Speed 0 first (from `stopTrain`), then the plan ends. Never rejects. */
+  private stopTrainAndPlan(trainId: string): Promise<void> {
+    const stopped = this.stopTrain(trainId);
+    const record = this.trains.get(trainId);
+    if (record) this.guard(() => this.endPlan(record));
+    return stopped;
   }
 
   /** Stops trains whose route lost a block; unplaces trains whose block or stop point is gone. */
@@ -227,6 +374,7 @@ export class Engine {
       const block = blocks.get(place.blockId);
       const stands = block?.stopPoints.some((s) => s.x === place.x && s.y === place.y && s.toward === place.toward);
       if (stands) continue;
+      this.endPlan(record);
       this.releaseAll(trainId, record);
       record.place = null;
       record.arrival = null;
@@ -239,7 +387,7 @@ export class Engine {
   trainDeleted(trainId: string): void {
     const record = this.trains.get(trainId);
     if (!record) return;
-    void this.stopTrain(trainId);
+    void this.stopTrainAndPlan(trainId);
     this.releaseAll(trainId, record);
     this.trains.delete(trainId);
     this.reservationsChanged();
@@ -504,7 +652,7 @@ export class Engine {
     if (!record) {
       record = {
         place: null, run: 'idle', step: null, waiting: null, manualSwitch: null,
-        arrival: null, leg: null, releases: new Map(),
+        arrival: null, leg: null, plan: null, releases: new Map(),
       };
       this.trains.set(trainId, record);
     }
