@@ -1,0 +1,21 @@
+controller/server/src/engine/calibration.test.ts
+  s_904cad706d0095::t_9af3debf6a1c81 1-402
+controller/server/src/engine/engine.ts
+  s_904cad706d0095::t_efdd1b3094ee13 6-8,47-67,107,386-389,393-396,404-409,420,450-584,662-668,672-674,676-677,814-816,852
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "73b1b8223bd11ae2244ef2e807442b869a7e4774",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
