@@ -23,7 +23,12 @@ const sample = (): Layout => ({
     },
     { id: 'k2', name: 'Main', color: '#4363d8', speedClass: 'slow', cells: [{ x: 3, y: 0 }], stopPoints: [] },
   ],
+  // One lamp on track, one on an empty square.
+  lamps: [{ x: 0, y: 0, lightId: 'l1' }, { x: 5, y: 5, lightId: 'l2' }],
+  signals: [{ x: 0, y: 0, signalId: 'g1', toward: 2 }, { x: 3, y: 0, signalId: 'g2', toward: 6 }],
 });
+
+const links = () => ({ lightIds: new Set(['l1', 'l2']), signalIds: new Set(['g1', 'g2']) });
 
 /** The sample with one thing changed; typed loosely so that it can be made invalid. */
 const changed = (change: (layout: any) => void): unknown => {
@@ -48,7 +53,7 @@ afterEach(async () => {
 
 describe('emptyLayout', () => {
   it('is a 24 x 16 grid at version 0 with nothing on it', () => {
-    expect(emptyLayout()).toEqual({ version: 0, width: 24, height: 16, cells: [], blocks: [] });
+    expect(emptyLayout()).toEqual({ version: 0, width: 24, height: 16, cells: [], blocks: [], lamps: [], signals: [] });
     expect(parseLayout(emptyLayout())).toEqual(emptyLayout());
   });
 });
@@ -154,8 +159,56 @@ describe('parseLayout', () => {
       l.blocks[0].note = 'x';
       l.blocks[0].cells[0].note = 'x';
       l.blocks[0].stopPoints[0].note = 'x';
+      l.lamps[0].note = 'x';
+      l.signals[0].note = 'x';
     });
     expect(parseLayout(extra)).toStrictEqual(sample());
+  });
+
+  it('reads a layout without lamps and signals as one with none', () => {
+    const old = changed((l) => {
+      delete l.lamps;
+      delete l.signals;
+    });
+    expect(parseLayout(old, new Set(['s1']), links())).toEqual({ ...sample(), lamps: [], signals: [] });
+  });
+
+  it('accepts lamps on track and on empty squares, and signals on track', () => {
+    expect(parseLayout(sample(), new Set(['s1']), links())).toStrictEqual(sample());
+  });
+
+  it.each<[string, (l: any) => void, string]>([
+    ['lamps that are no list', (l) => (l.lamps = {}), 'lamps: must be a list'],
+    ['lamps that are null', (l) => (l.lamps = null), 'lamps: must be a list'],
+    ['a lamp that is no object', (l) => (l.lamps[0] = 'l1'), 'lamps[0]: must be an object'],
+    ['a lamp right of the grid', (l) => (l.lamps[0].x = 24), 'lamps[0].x: must be 0..23'],
+    ['a lamp below the grid', (l) => (l.lamps[0].y = 16), 'lamps[0].y: must be 0..15'],
+    ['a lamp left of the grid', (l) => (l.lamps[0].x = -1), 'lamps[0].x'],
+    ['a fractional lamp position', (l) => (l.lamps[0].y = 1.5), 'lamps[0].y'],
+    ['two lamps on one square', (l) => Object.assign(l.lamps[1], { x: 0, y: 0 }), 'lamps[1]: duplicate position'],
+    ['one light on two lamps', (l) => (l.lamps[1].lightId = 'l1'), 'lamps[1].lightId: already on another lamp'],
+    ['an empty lightId', (l) => (l.lamps[0].lightId = ''), 'lamps[0].lightId: must be a non-empty text'],
+    ['a lamp without a lightId', (l) => delete l.lamps[0].lightId, 'lamps[0].lightId'],
+    ['signals that are no list', (l) => (l.signals = null), 'signals: must be a list'],
+    ['a signal that is no object', (l) => (l.signals[0] = []), 'signals[0]: must be an object'],
+    ['a signal right of the grid', (l) => (l.signals[0].x = 24), 'signals[0].x: must be 0..23'],
+    ['a signal below the grid', (l) => (l.signals[0].y = 16), 'signals[0].y: must be 0..15'],
+    ['a signal without track', (l) => Object.assign(l.signals[0], { x: 5, y: 5 }), 'signals[0]: no track there'],
+    ['two signals on one square', (l) => Object.assign(l.signals[1], { x: 0, y: 0 }), 'signals[1]: duplicate position'],
+    ['one signal twice', (l) => (l.signals[1].signalId = 'g1'), 'signals[1].signalId: already on another square'],
+    ['an empty signalId', (l) => (l.signals[0].signalId = ''), 'signals[0].signalId: must be a non-empty text'],
+    ['toward 8', (l) => (l.signals[0].toward = 8), 'signals[0].toward: must be 0..7'],
+    ['toward -1', (l) => (l.signals[0].toward = -1), 'signals[0].toward'],
+    ['a signal without toward', (l) => delete l.signals[0].toward, 'signals[0].toward'],
+  ])('refuses %s, naming the field', (_, change, message) => {
+    expect(() => parseLayout(changed(change))).toThrow(message);
+  });
+
+  it('refuses a lamp or signal of something that does not exist, when the ids are given', () => {
+    expect(() => parseLayout(sample(), undefined, { ...links(), lightIds: new Set(['l2']) }))
+      .toThrow('lamps[0].lightId: no such light');
+    expect(() => parseLayout(sample(), undefined, { ...links(), signalIds: new Set(['g1']) }))
+      .toThrow('signals[1].signalId: no such signal');
   });
 
   it('parses a full 64 x 64 grid', () => {

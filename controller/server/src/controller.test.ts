@@ -11,7 +11,7 @@ import { MQTT_INFO } from './drivers/mqtt/info.ts';
 import { POWERED_UP_INFO } from './drivers/poweredUp/info.ts';
 import { PoweredUpDriver } from './drivers/poweredUp/driver.ts';
 import type {
-  DeviceStatus, Driver, DriverConfig, DriverInfo, SwitchConfig, TrainConfig,
+  Aspect, DeviceStatus, Driver, DriverConfig, DriverInfo, Follow, LightConfig, SignalConfig, SwitchConfig, TrainConfig,
 } from './drivers/types.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { PAIRING, STOP, packet } from './hardware/aSeries.ts';
@@ -41,6 +41,9 @@ class FakeDriver implements Driver {
   onStopAll: () => Promise<void> = async () => {};
   onAction: () => Promise<void> = async () => {};
   onStart: () => Promise<void> = async () => {};
+  onSetLight: (light: LightConfig, on: boolean) => Promise<void> = async () => {};
+  /** The light configs that setLight got, in order. */
+  sentLights: LightConfig[] = [];
   closed = false;
   changed: () => void = () => {};
   positioned: (switchId: string, position: Position | null) => void = () => {};
@@ -100,6 +103,12 @@ class FakeDriver implements Driver {
   throwSwitch(item: SwitchConfig, position: Position): Promise<void> {
     this.calls.push(['throwSwitch', item.id, position]);
     return this.onThrow();
+  }
+
+  setLight(light: LightConfig, on: boolean): Promise<void> {
+    this.calls.push(['setLight', light.id, on]);
+    this.sentLights.push(light);
+    return this.onSetLight(light, on);
   }
 
   stopAll(): Promise<void> {
@@ -194,7 +203,7 @@ const fail = (message: string) => async () => {
 
 describe('drivers', () => {
   it('are configured with their own part of the config', () => {
-    expect(hubs.config).toEqual({ settings: {}, devices: [HUB], trains: [testConfig().trains[0]], switches: [] });
+    expect(hubs.config).toEqual({ settings: {}, devices: [HUB], trains: [testConfig().trains[0]], switches: [], lights: [] });
     expect(boxes.config.trains.map(({ id }) => id)).toEqual(['t2']);
     expect(boxes.config.switches.map(({ id }) => id)).toEqual(['s1']);
     expect(boards.config).toMatchObject({ settings: { boardPassword: '' }, devices: [BOARD] });
@@ -493,15 +502,23 @@ describe('config edits', () => {
     expect(saved.at(-1)!.devices.map(({ id }) => id)).toEqual(['h1', 'b1', 'm1', 'b2', 'b3']);
   });
 
-  it('refuses to delete a device that has trains or switches', async () => {
+  it('refuses to delete a device that has trains, switches or lights', async () => {
     for (const id of ['h1', 'b1', 'm1']) {
-      await expect(controller.deleteDevice(id)).rejects.toThrow('device still has trains or switches');
+      await expect(controller.deleteDevice(id)).rejects.toThrow('device still has trains, switches or lights');
     }
     expect(saved).toEqual([]);
     await controller.deleteSwitch('s2');
     await controller.deleteDevice('m1');
     expect(controller.state().config.devices.map(({ id }) => id)).toEqual(['h1', 'b1']);
     expect(boards.config.devices).toEqual([]);
+  });
+
+  it('refuses to delete a device that has only lights', async () => {
+    const lit = { id: 'l1', name: 'Lamp', deviceId: 'b2', settings: { output: 'B', power: 100 }, follow: { kind: 'manual' as const } };
+    controller = build({ config: { ...testConfig(), devices: [...testConfig().devices, { ...BOX, id: 'b2' }], lights: [lit] } });
+    await expect(controller.deleteDevice('b2')).rejects.toThrow('device still has trains, switches or lights');
+    expect(saved).toEqual([]);
+    expect(controller.state().config.devices.map(({ id }) => id)).toContain('b2');
   });
 
   it('rejects an invalid switch and saves nothing', async () => {
@@ -843,5 +860,469 @@ describe('layout', () => {
 
   it('starts with the layout warning as an error', () => {
     expect(build({ layoutWarning: 'layout.json was corrupt' }).state().errors).toEqual(['layout.json was corrupt']);
+  });
+});
+
+const lamp = (id: string, follow: Follow = { kind: 'manual' }, more: Partial<LightConfig> = {}): LightConfig => ({
+  id, name: `Lamp ${id}`, deviceId: 'b1', settings: { output: 'B', power: 100 }, follow, ...more,
+});
+const signal = (more: Partial<SignalConfig> = {}): SignalConfig => ({
+  id: 'g1', name: 'Home', lights: { stop: 'red', go: 'green' }, mode: 'manual', rules: [], ...more,
+});
+const withLights = (lights: LightConfig[], signals: SignalConfig[] = []): Config => ({ ...testConfig(), lights, signals });
+/** The setLight calls a driver got. */
+const lit = (driver: FakeDriver = boxes) => driver.commands.filter(([name]) => name === 'setLight');
+const lightOf = (id: string) => controller.state().lights.find((light) => light.id === id)!;
+const aspectOf = (id: string) => controller.state().signals.find((item) => item.id === id)!.aspect;
+
+describe('lights', () => {
+  it('are part of the state, all off at start, and in the part of their driver', () => {
+    const follow: Follow = { kind: 'train', trainId: 't1', onWhen: 'moving' };
+    controller = build({ config: withLights([lamp('l1'), lamp('l2', follow)]) });
+    boxes.notReady.add('b1');
+    expect(controller.state().lights).toEqual([
+      { id: 'l1', name: 'Lamp l1', on: false, follow: { kind: 'manual' }, ready: false },
+      { id: 'l2', name: 'Lamp l2', on: false, follow, ready: false },
+    ]);
+    expect(controller.state().config.lights.map(({ id }) => id)).toEqual(['l1', 'l2']);
+    expect(boxes.config.lights.map(({ id }) => id)).toEqual(['l1', 'l2']);
+    expect(hubs.config.lights).toEqual([]);
+    expect(lit()).toEqual([]);
+  });
+
+  it('switches a manual light', async () => {
+    controller = build({ config: withLights([lamp('l1')]) });
+    await controller.setLight('l1', true);
+    expect(lit()).toEqual([['setLight', 'l1', true]]);
+    expect(lightOf('l1').on).toBe(true);
+    await controller.setLight('l1', false);
+    expect(lightOf('l1').on).toBe(false);
+  });
+
+  it('keeps a manual light as it was when the driver fails, and tries again on the next tap', async () => {
+    controller = build({ config: withLights([lamp('l1')]) });
+    boxes.onSetLight = fail('box not paired');
+    await controller.setLight('l1', true);
+    expect(lightOf('l1').on).toBe(false);
+    expect(controller.state().errors).toEqual(['box not paired']);
+    boxes.onSetLight = async () => {};
+    await controller.setLight('l1', true);
+    expect(lit()).toHaveLength(2);
+    expect(lightOf('l1').on).toBe(true);
+  });
+
+  it('refuses an unknown light and a light that is not ready', async () => {
+    controller = build({ config: withLights([lamp('l1')]) });
+    boxes.notReady.add('b1');
+    await controller.setLight('nope', true);
+    await controller.setLight('l1', true);
+    expect(lit()).toEqual([]);
+    expect(controller.state().errors).toEqual(['unknown light', 'Box is not ready']);
+  });
+
+  it('refuses a following light by hand', async () => {
+    controller = build({
+      config: withLights([
+        lamp('l1', { kind: 'switch', switchId: 's1', onWhen: 'turn' }),
+        lamp('l2', { kind: 'train', trainId: 't1', onWhen: 'moving' }),
+      ]),
+    });
+    await controller.setLight('l1', true);
+    await controller.setLight('l2', true);
+    expect(lit()).toEqual([]);
+    expect(controller.state().errors).toEqual(['this light follows Yard', 'this light follows t1']);
+  });
+
+  it('refuses a light in a signal by hand', async () => {
+    controller = build({ config: withLights([lamp('red'), lamp('green')], [signal()]) });
+    await vi.advanceTimersByTimeAsync(0);
+    boxes.calls = [];
+    await controller.setLight('green', true);
+    expect(lit()).toEqual([]);
+    expect(controller.state().errors).toEqual(['this light belongs to Home']);
+  });
+
+  it('follows a switch, and sends only a changed result', async () => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's1', onWhen: 'turn' })]) });
+    await controller.throwSwitch('s1', 'turn');
+    expect(lit()).toEqual([['setLight', 'l1', true]]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lightOf('l1').on).toBe(true);
+    boxes.positioned('s1', null);
+    expect(lit()).toEqual([['setLight', 'l1', true], ['setLight', 'l1', false]]);
+    await vi.advanceTimersByTimeAsync(0);
+    boxes.positioned('s1', null);
+    boxes.positioned('s1', 'straight');
+    expect(lit()).toHaveLength(2);
+    expect(lightOf('l1').on).toBe(false);
+  });
+
+  it('follows a train', async () => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'train', trainId: 't1', onWhen: 'moving' })]) });
+    await controller.setSpeed('t1', 30);
+    expect(lit()).toEqual([['setLight', 'l1', true]]);
+    await controller.stopAll();
+    expect(lit()).toEqual([['setLight', 'l1', true], ['setLight', 'l1', false]]);
+  });
+
+  it('waits for the device', async () => {
+    boxes.notReady.add('b1');
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
+    boards.positioned('s2', 'turn');
+    expect(lit()).toEqual([]);
+    boxes.notReady.delete('b1');
+    boxes.changed();
+    boxes.changed();
+    expect(lit()).toEqual([['setLight', 'l1', true]]);
+  });
+
+  it('sends the results for one light in order, one after the other', async () => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
+    let finish = () => {};
+    boxes.onSetLight = () => new Promise<void>((resolve) => (finish = resolve));
+    boards.positioned('s2', 'turn');
+    boards.positioned('s2', 'straight');
+    expect(lit()).toEqual([['setLight', 'l1', true]]);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toEqual([['setLight', 'l1', true], ['setLight', 'l1', false]]);
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lightOf('l1').on).toBe(false);
+  });
+
+  it('reports a failed result once and tries again only when the result changes', async () => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
+    boxes.onSetLight = fail('box not paired');
+    boards.positioned('s2', 'turn');
+    await vi.advanceTimersByTimeAsync(0);
+    boxes.changed();
+    boards.positioned('s2', 'turn');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toHaveLength(1);
+    expect(controller.state().errors).toEqual(['box not paired']);
+    boxes.onSetLight = async () => {};
+    boards.positioned('s2', 'straight');
+    boards.positioned('s2', 'turn');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lightOf('l1').on).toBe(true);
+  });
+
+  it.each<[string, () => Promise<void>]>([
+    ['the light is deleted', () => controller.deleteLight('l1')],
+    ['lightsOff runs', () => controller.lightsOff()],
+  ])('drops the commands queued behind one in flight when %s', async (_, end) => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
+    let finish = () => {};
+    boxes.onSetLight = () => new Promise<void>((resolve) => (finish = resolve));
+    boards.positioned('s2', 'turn');
+    boards.positioned('s2', 'straight');
+    boards.positioned('s2', 'turn');
+    const first = finish;
+    boxes.onSetLight = async () => {};
+    await end();
+    first();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toEqual([['setLight', 'l1', true], ['setLight', 'l1', false]]);
+  });
+
+  it('sends a light again after stopAll cancelled it, without another event', async () => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
+    let cancel = () => {};
+    boxes.onSetLight = () => new Promise<void>((_, reject) => (cancel = () => reject(new Error('cancelled'))));
+    boards.positioned('s2', 'turn');
+    boxes.onStopAll = async () => cancel();
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toEqual([['setLight', 'l1', true], ['setLight', 'l1', true]]);
+    expect(controller.state().errors).toEqual([]);
+  });
+
+  it('takes a cancelled result as no error, and tries again on the next sync', async () => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
+    boxes.onSetLight = fail('cancelled');
+    boards.positioned('s2', 'turn');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().errors).toEqual([]);
+    expect(lightOf('l1').on).toBe(false);
+    boxes.onSetLight = async () => {};
+    boxes.changed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toHaveLength(2);
+    expect(lightOf('l1').on).toBe(true);
+  });
+});
+
+describe('signals', () => {
+  it('start at stop and step with the old light off before the new one goes on', async () => {
+    controller = build({ config: withLights([lamp('red'), lamp('green')], [signal()]) });
+    expect(controller.state().signals).toEqual([{ id: 'g1', name: 'Home', aspect: 'stop', mode: 'manual' }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toEqual([['setLight', 'red', true]]);
+    let finish = () => {};
+    boxes.onSetLight = (light) => (light.id === 'red' ? new Promise<void>((resolve) => (finish = resolve)) : Promise.resolve());
+    const setting = controller.setSignal('g1', 'go');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit().slice(1)).toEqual([['setLight', 'red', false]]);
+    finish();
+    await setting;
+    expect(lit().slice(1)).toEqual([['setLight', 'red', false], ['setLight', 'green', true]]);
+    expect(aspectOf('g1')).toBe('go');
+    expect([lightOf('red').on, lightOf('green').on]).toEqual([false, true]);
+  });
+
+  it('refuses caution without a caution light, an auto signal, an unknown signal and aspect', async () => {
+    controller = build({
+      config: withLights(
+        [lamp('red'), lamp('green'), lamp('red2')],
+        [signal(), signal({ id: 'g2', name: 'Far', lights: { stop: 'red2' }, mode: 'auto' })],
+      ),
+    });
+    await controller.setSignal('g1', 'caution');
+    await controller.setSignal('g2', 'go');
+    await controller.setSignal('nope', 'go');
+    await controller.setSignal('g1', 'left' as Aspect);
+    expect(controller.state().errors).toEqual([
+      'signal has no caution light', 'signal is automatic', 'unknown signal', 'invalid aspect',
+    ]);
+    expect(aspectOf('g1')).toBe('stop');
+  });
+
+  it('with one light shows stop with it on and go with it off', async () => {
+    controller = build({ config: withLights([lamp('red')], [signal({ lights: { stop: 'red' } })]) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lightOf('red').on).toBe(true);
+    await controller.setSignal('g1', 'go');
+    expect(lit()).toEqual([['setLight', 'red', true], ['setLight', 'red', false]]);
+    expect(lightOf('red').on).toBe(false);
+  });
+
+  it('auto: follow their rules, old light off first', async () => {
+    const rules = [{ aspect: 'go' as const, when: [{ kind: 'switch' as const, switchId: 's1', position: 'straight' as const }] }];
+    controller = build({ config: withLights([lamp('red'), lamp('green')], [signal({ mode: 'auto', rules })]) });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().signals).toEqual([{ id: 'g1', name: 'Home', aspect: 'stop', mode: 'auto' }]);
+    await controller.throwSwitch('s1', 'straight');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(aspectOf('g1')).toBe('go');
+    expect(lit()).toEqual([['setLight', 'red', true], ['setLight', 'red', false], ['setLight', 'green', true]]);
+  });
+
+  it('stopAll sets manual signals to stop and leaves auto signals and plain lights', async () => {
+    controller = build({
+      config: withLights(
+        [lamp('red'), lamp('green'), lamp('red2'), lamp('green2'), lamp('plain')],
+        [
+          signal(),
+          signal({ id: 'g2', name: 'Far', lights: { stop: 'red2', go: 'green2' }, mode: 'auto', rules: [{ aspect: 'go', when: [] }] }),
+        ],
+      ),
+    });
+    await controller.setSignal('g1', 'go');
+    await controller.setLight('plain', true);
+    await vi.advanceTimersByTimeAsync(0);
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([aspectOf('g1'), aspectOf('g2')]).toEqual(['stop', 'go']);
+    const on = controller.state().lights.filter((light) => light.on).map(({ id }) => id);
+    expect(on).toEqual(['red', 'green2', 'plain']);
+  });
+});
+
+describe('light and signal edits', () => {
+  it('save and delete lights and signals', async () => {
+    await controller.saveLight(lamp('l1'));
+    await controller.saveLight(lamp('l2'));
+    await controller.saveSignal(signal({ lights: { stop: 'l1' } }));
+    expect(saved.at(-1)!.signals.map(({ id }) => id)).toEqual(['g1']);
+    expect(boxes.config.lights.map(({ id }) => id)).toEqual(['l1', 'l2']);
+    await controller.deleteSignal('g1');
+    await controller.deleteLight('l1');
+    expect(controller.state().config.lights.map(({ id }) => id)).toEqual(['l2']);
+    expect(controller.state().signals).toEqual([]);
+  });
+
+  it('refuse to delete what a light follows or a signal uses', async () => {
+    const train = { kind: 'train' as const, trainId: 't2', state: 'moving' as const };
+    controller = build({
+      config: withLights(
+        [lamp('l1', { kind: 'switch', switchId: 's1', onWhen: 'turn' }), lamp('l2', { kind: 'train', trainId: 't1', onWhen: 'moving' }), lamp('red')],
+        [signal({ lights: { stop: 'red' }, mode: 'auto', rules: [{ aspect: 'go', when: [{ kind: 'switch', switchId: 's2', position: 'turn' }, train] }] })],
+      ),
+    });
+    await expect(controller.deleteSwitch('s1')).rejects.toThrow('light Lamp l1 follows this');
+    await expect(controller.deleteTrain('t1')).rejects.toThrow('light Lamp l2 follows this');
+    await expect(controller.deleteSwitch('s2')).rejects.toThrow('signal Home uses this');
+    await expect(controller.deleteTrain('t2')).rejects.toThrow('signal Home uses this');
+    await expect(controller.deleteLight('red')).rejects.toThrow('signal Home uses this');
+    expect(saved).toEqual([]);
+  });
+
+  it('refuse to delete a light or signal in the track layout', async () => {
+    const layout: Layout = {
+      ...emptyLayout(),
+      cells: [{ x: 1, y: 1, kind: 'straight', rotation: 0 }],
+      lamps: [{ x: 0, y: 0, lightId: 'l1' }],
+      signals: [{ x: 1, y: 1, signalId: 'g1', toward: 2 }],
+    };
+    controller = build({ config: withLights([lamp('l1'), lamp('red'), lamp('green')], [signal()]), layout });
+    await expect(controller.deleteLight('l1')).rejects.toThrow('light is used in the track layout');
+    await expect(controller.deleteSignal('g1')).rejects.toThrow('signal is used in the track layout');
+    expect(saved).toEqual([]);
+  });
+
+  it('refuse a layout with an unknown light or signal', async () => {
+    controller = build({ config: withLights([lamp('l1'), lamp('red'), lamp('green')], [signal()]) });
+    const cells: Cell[] = [{ x: 1, y: 1, kind: 'straight', rotation: 0 }];
+    await expect(controller.saveLayout({ ...emptyLayout(), lamps: [{ x: 0, y: 0, lightId: 'gone' }] }, 0)).rejects.toThrow('no such light');
+    await expect(
+      controller.saveLayout({ ...emptyLayout(), cells, signals: [{ x: 1, y: 1, signalId: 'gone', toward: 2 }] }, 0),
+    ).rejects.toThrow('no such signal');
+    await controller.saveLayout({ ...emptyLayout(), cells, lamps: [{ x: 0, y: 0, lightId: 'l1' }], signals: [{ x: 1, y: 1, signalId: 'g1', toward: 2 }] }, 0);
+    expect(savedLayouts).toHaveLength(1);
+  });
+
+  it('take a layout that names a light or signal that is gone without harm', async () => {
+    const layout: Layout = {
+      ...emptyLayout(),
+      cells: [{ x: 1, y: 1, kind: 'straight', rotation: 0 }],
+      lamps: [{ x: 0, y: 0, lightId: 'gone' }],
+      signals: [{ x: 1, y: 1, signalId: 'gone', toward: 2 }],
+    };
+    controller = build({ layout });
+    expect(controller.state().layout).toEqual(layout);
+    await controller.setLight('gone', true);
+    await controller.setSignal('gone', 'go');
+    expect(controller.state().errors).toEqual(['unknown light', 'unknown signal']);
+    await controller.saveLight(lamp('l1'));
+    await controller.deleteLight('l1');
+    expect(saved).toHaveLength(2);
+  });
+
+  it('switches a light off with its old config, before configure, when it is deleted', async () => {
+    controller = build({ config: withLights([lamp('l1')]) });
+    await controller.setLight('l1', true);
+    boxes.calls = [];
+    boxes.sentLights = [];
+    await controller.deleteLight('l1');
+    expect(boxes.calls).toEqual([['setLight', 'l1', false], ['configure']]);
+    expect(boxes.sentLights).toEqual([lamp('l1')]);
+    expect(controller.state().lights).toEqual([]);
+  });
+
+  it.each<[string, LightConfig]>([
+    ['another output', lamp('l1', { kind: 'manual' }, { settings: { output: 'A', power: 100 } })],
+    ['another device', lamp('l1', { kind: 'manual' }, { deviceId: 'b2' })],
+  ])('moves a manual light that is on to %s: off with the old config, then on with the new', async (_, moved) => {
+    controller = build({ config: { ...withLights([lamp('l1')]), devices: [...testConfig().devices, { ...BOX, id: 'b2' }] } });
+    await controller.setLight('l1', true);
+    boxes.calls = [];
+    boxes.sentLights = [];
+    await controller.saveLight(moved);
+    expect(boxes.calls).toEqual([['setLight', 'l1', false], ['configure'], ['setLight', 'l1', true]]);
+    expect(boxes.sentLights).toEqual([lamp('l1'), moved]);
+    expect(lightOf('l1').on).toBe(true);
+  });
+
+  it('leaves a manual light that is off off when it moves', async () => {
+    controller = build({ config: withLights([lamp('l1')]) });
+    await controller.saveLight(lamp('l1', { kind: 'manual' }, { settings: { output: 'A', power: 100 } }));
+    expect(lit()).toEqual([]);
+    expect(lightOf('l1').on).toBe(false);
+  });
+
+  it('resyncs a following light that moves, and does not keep it on by hand', async () => {
+    const follow: Follow = { kind: 'switch', switchId: 's1', onWhen: 'turn' };
+    controller = build({ config: withLights([lamp('l1', follow)]) });
+    await controller.throwSwitch('s1', 'turn');
+    await vi.advanceTimersByTimeAsync(0);
+    boxes.calls = [];
+    await controller.saveLight(lamp('l1', follow, { settings: { output: 'A', power: 100 } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toEqual([['setLight', 'l1', false], ['setLight', 'l1', true]]);
+    expect(lightOf('l1').on).toBe(true);
+  });
+
+  it('syncs a light whose follow changes right away', async () => {
+    controller = build({ config: withLights([lamp('l1')]) });
+    await controller.setLight('l1', true);
+    boxes.calls = [];
+    await controller.saveLight(lamp('l1', { kind: 'switch', switchId: 's1', onWhen: 'turn' }));
+    expect(boxes.calls).toEqual([['configure'], ['setLight', 'l1', false]]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lightOf('l1').on).toBe(false);
+  });
+
+  it('keeps a light on for a change of power alone, and leaves the new power to configure', async () => {
+    controller = build({ config: withLights([lamp('l1')]) });
+    await controller.setLight('l1', true);
+    boxes.calls = [];
+    await controller.saveLight(lamp('l1', { kind: 'manual' }, { settings: { output: 'B', power: 40 } }));
+    expect(boxes.calls).toEqual([['configure']]);
+    expect(boxes.config.lights[0]!.settings.power).toBe(40);
+    expect(lightOf('l1').on).toBe(true);
+  });
+});
+
+describe('lights with the A Series driver', () => {
+  let radio: FakeAdvertiser;
+  const sent = () => radio.sent.map((s) => s.uuids);
+
+  beforeEach(async () => {
+    radio = new FakeAdvertiser();
+    // Without the train on B, so the light has that output to itself.
+    const config = { ...withLights([lamp('l1')]), trains: [testConfig().trains[0]!] };
+    controller = build({ config, drivers: [hubs, new ASeriesDriver(new PacketQueue(radio)), boards] });
+    const pairing = controller.deviceAction('b1', 'pair');
+    await vi.advanceTimersByTimeAsync(3500);
+    await pairing;
+    await controller.setLight('l1', true);
+    radio.sent = [];
+  });
+
+  it('puts a new power of a lit light on the air at once', async () => {
+    await controller.saveLight(lamp('l1', { kind: 'manual' }, { settings: { output: 'B', power: 40 } }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent()).toEqual([packet(0, 40)]);
+    expect(lightOf('l1').on).toBe(true);
+    expect(controller.state().errors).toEqual([]);
+  });
+
+  it('does not let a light change that stop all cancelled reach the box', async () => {
+    const throwing = controller.throwSwitch('s1', 'turn');
+    await vi.advanceTimersByTimeAsync(10);
+    const off = controller.setLight('l1', false);
+    await controller.stopAll();
+    await off;
+    await throwing;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sent().at(-1)).toEqual(packet(0, 100));
+    expect(lightOf('l1').on).toBe(true);
+    expect(controller.state().errors).toEqual([]);
+  });
+});
+
+describe('lightsOff', () => {
+  it('turns every light off and keeps them off', async () => {
+    controller = build({ config: withLights([lamp('l1'), lamp('l2')]) });
+    await controller.setLight('l1', true);
+    await controller.setLight('l2', true);
+    boxes.calls = [];
+    await controller.lightsOff();
+    expect(lit()).toEqual([['setLight', 'l1', false], ['setLight', 'l2', false]]);
+    expect(controller.state().lights.filter((light) => light.on)).toEqual([]);
+    boxes.changed();
+    expect(lit()).toHaveLength(2);
+  });
+
+  it('does not wait more than about 1 s for a driver that hangs', async () => {
+    controller = build({ config: withLights([lamp('l1'), lamp('l2')]) });
+    await controller.setLight('l1', true);
+    boxes.onSetLight = never;
+    let done = false;
+    const off = controller.lightsOff().then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(1199);
+    expect(done).toBe(true);
+    await off;
   });
 });

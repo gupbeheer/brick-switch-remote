@@ -39,12 +39,30 @@ export interface Block {
   stopPoints: StopPoint[];
 }
 
+/** A light drawn on a square, with or without track. */
+export interface Lamp {
+  x: number;
+  y: number;
+  lightId: string;
+}
+
+/** A signal beside the track of its square. */
+export interface LayoutSignal {
+  x: number;
+  y: number;
+  signalId: string;
+  /** Direction of travel it is for. */
+  toward: Point;
+}
+
 export interface Layout {
   version: number;
   width: number;
   height: number;
   cells: Cell[];
   blocks: Block[];
+  lamps: Lamp[];
+  signals: LayoutSignal[];
 }
 
 export const SYMBOL_KINDS: readonly SymbolKind[] = [

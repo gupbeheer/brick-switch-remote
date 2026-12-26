@@ -101,6 +101,19 @@ async function connect(options: { autoPong?: boolean } = {}) {
 
 const error = (message: string) => ({ type: 'error', message });
 
+const light = { id: 'l1', name: 'Lamp', deviceId: 'd1', settings: { port: 'B' }, follow: { kind: 'manual' } };
+const signal = { id: 'g1', name: 'Exit', lights: { stop: 'l1' }, mode: 'manual', rules: [] };
+
+/** Each light and signal message with the arguments its controller method gets. */
+const lightMessages = [
+  { method: 'setLight', message: { type: 'setLight', lightId: 'l1', on: true }, args: ['l1', true] },
+  { method: 'setSignal', message: { type: 'setSignal', signalId: 'g1', aspect: 'go' }, args: ['g1', 'go'] },
+  { method: 'saveLight', message: { type: 'saveLight', light }, args: [light] },
+  { method: 'deleteLight', message: { type: 'deleteLight', id: 'l1' }, args: ['l1'] },
+  { method: 'saveSignal', message: { type: 'saveSignal', signal }, args: [signal] },
+  { method: 'deleteSignal', message: { type: 'deleteSignal', id: 'g1' }, args: ['g1'] },
+] as const;
+
 describe('without a PIN', () => {
   it('sends the state first', async () => {
     await start();
@@ -123,7 +136,7 @@ describe('without a PIN', () => {
     const client = await connect();
     await client.next();
     client.send({ type: 'deleteDevice', id: 'b1' });
-    expect(await client.next()).toEqual(error('device still has trains or switches'));
+    expect(await client.next()).toEqual(error('device still has trains, switches or lights'));
     client.send({ type: 'saveTrain', train: { id: 't2' } });
     expect(await client.next()).toEqual(error('invalid config: trains[1].deviceId'));
   });
@@ -238,6 +251,20 @@ describe('with a PIN', () => {
     expect(controller.state().config.devices).toHaveLength(2);
     expect(controller.state().busy).toEqual([]);
     expect(controller.state().secretsSet.mqtt).toEqual([]);
+  });
+
+  it.each(lightMessages)('runs $method only after the PIN', async ({ method, message, args }) => {
+    await start('1234');
+    const called = vi.spyOn(controller, method).mockResolvedValue();
+    const client = await connect();
+    await client.next();
+    client.send(message);
+    expect(await client.next()).toEqual({ type: 'error', message: 'PIN required' });
+    expect(called).not.toHaveBeenCalled();
+    client.send({ type: 'auth', pin: '1234' });
+    await client.state();
+    client.send(message);
+    await vi.waitFor(() => expect(called).toHaveBeenCalledExactlyOnceWith(...args));
   });
 
   it('stops the trains for a client without the PIN, which gets no state', async () => {

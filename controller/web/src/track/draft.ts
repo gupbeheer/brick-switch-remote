@@ -31,7 +31,9 @@ export type Edit =
   | { type: 'tapStopPoint'; x: number; y: number }
   | { type: 'deleteStopPoint'; x: number; y: number }
   | { type: 'link'; x: number; y: number; switchId: string | null }
-  | { type: 'resize'; width: number; height: number };
+  | { type: 'resize'; width: number; height: number }
+  | { type: 'lamp'; x: number; y: number; lightId: string | null }
+  | { type: 'signal'; x: number; y: number; signalId: string | null; toward: Point };
 
 export interface Draft {
   layout: Layout;
@@ -109,12 +111,22 @@ function replaceCell(layout: Layout, next: Cell, turn = 0): Layout {
   };
 }
 
-function tap(layout: Layout, x: number, y: number, tool: Tool): Layout {
+function inGrid(layout: Layout, x: number, y: number): void {
   if (x < 0 || y < 0 || x >= layout.width || y >= layout.height) throw new Error('outside the grid');
+}
+
+function tap(layout: Layout, x: number, y: number, tool: Tool): Layout {
+  inGrid(layout, x, y);
   const old = cellAt(layout, x, y);
   if (tool === 'eraser') {
-    if (!old) return layout;
-    return { ...layout, cells: layout.cells.filter((cell) => cell !== old), blocks: leaveBlocks(layout.blocks, old) };
+    const elsewhere = (item: Position) => !samePlace(item, { x, y });
+    return {
+      ...layout,
+      cells: layout.cells.filter(elsewhere),
+      blocks: leaveBlocks(layout.blocks, { x, y }),
+      lamps: layout.lamps.filter(elsewhere),
+      signals: layout.signals.filter(elsewhere),
+    };
   }
   const { kind } = tool;
   const hand = isSwitch(kind) ? (tool.hand ?? 'right') : undefined;
@@ -160,10 +172,27 @@ function link(layout: Layout, x: number, y: number, switchId: string | null): La
   };
 }
 
+/** One lamp per square and per light: the light's lamp moves here. */
+function placeLamp(layout: Layout, x: number, y: number, lightId: string | null): Layout {
+  inGrid(layout, x, y);
+  const lamps = layout.lamps.filter((lamp) => !samePlace(lamp, { x, y }) && lamp.lightId !== lightId);
+  return { ...layout, lamps: lightId === null ? lamps : [...lamps, { x, y, lightId }] };
+}
+
+/** One signal per square and each on one square; only beside track. */
+function placeSignal(layout: Layout, x: number, y: number, signalId: string | null, toward: Point): Layout {
+  inGrid(layout, x, y);
+  const signals = layout.signals.filter((item) => !samePlace(item, { x, y }) && item.signalId !== signalId);
+  if (signalId === null) return { ...layout, signals };
+  if (!cellAt(layout, x, y)) throw new Error('no track there');
+  return { ...layout, signals: [...signals, { x, y, signalId, toward }] };
+}
+
 function resize(layout: Layout, width: number, height: number): Layout {
   const valid = (n: number) => Number.isInteger(n) && n >= GRID_MIN && n <= GRID_MAX;
   if (!valid(width) || !valid(height)) throw new Error(`the grid is ${GRID_MIN} to ${GRID_MAX} cells per side`);
-  if (layout.cells.some((cell) => cell.x >= width || cell.y >= height)) throw new Error('cells outside the new size');
+  const things = [...layout.cells, ...layout.lamps, ...layout.signals];
+  if (things.some((item) => item.x >= width || item.y >= height)) throw new Error('cells outside the new size');
   return { ...layout, width, height };
 }
 
@@ -215,6 +244,10 @@ function edit(layout: Layout, e: Edit): Layout {
       return link(layout, e.x, e.y, e.switchId);
     case 'resize':
       return resize(layout, e.width, e.height);
+    case 'lamp':
+      return placeLamp(layout, e.x, e.y, e.lightId);
+    case 'signal':
+      return placeSignal(layout, e.x, e.y, e.signalId, e.toward);
   }
 }
 

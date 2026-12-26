@@ -7,7 +7,7 @@ const SHUTDOWN_TIMEOUT_MS = 5000;
 
 /** Stops everything and ends the process with the given code. Only the first call does anything. */
 export function createShutdown(deps: {
-  controller: Pick<Controller, 'stopAll' | 'close'>;
+  controller: Pick<Controller, 'stopAll' | 'lightsOff' | 'close'>;
   server: { close(): Promise<void> };
   exit: (code: number) => void;
 }): (code: number) => Promise<void> {
@@ -21,6 +21,8 @@ export function createShutdown(deps: {
     try {
       // Both start right away, so no command gets in after the stop.
       await Promise.all([controller.stopAll('shutdown'), server.close()]);
+      // After the stop, so nothing that moves waits for a light; it settles within 1 s too.
+      await controller.lightsOff();
       await new Promise((resolve) => setTimeout(resolve, STOP_ON_AIR_MS));
       await controller.close();
     } finally {

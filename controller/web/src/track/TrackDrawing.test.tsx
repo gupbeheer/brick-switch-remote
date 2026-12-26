@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BLOCK_COLORS, openEnds } from '../../../server/src/layout/geometry.ts';
+import type { Aspect } from '../../../server/src/drivers/types.ts';
 import type { Cell, Layout } from '../../../server/src/layout/geometry.ts';
 import { EmergencyStop } from '../components/EmergencyStop.tsx';
 import { TrackDrawing } from './TrackDrawing.tsx';
@@ -11,7 +12,7 @@ const straight: Cell = { x: 2, y: 1, kind: 'straight', rotation: 0 };
 const points: Cell = { x: 5, y: 3, kind: 'switch', rotation: 0, hand: 'right' };
 
 function layout(cells: Cell[], blocks: Layout['blocks'] = []): Layout {
-  return { version: 1, width: 24, height: 16, cells, blocks };
+  return { version: 1, width: 24, height: 16, cells, blocks, lamps: [], signals: [] };
 }
 
 const at = (container: HTMLElement, x: number, y: number) =>
@@ -21,6 +22,26 @@ const roles = (cell: Element) =>
     path.getAttribute('data-path'),
     path.getAttribute('data-active'),
   ]);
+
+type Xy = [number, number];
+
+/** The corners of a rect element, clockwise from the top left. */
+function box(rect: Element): Xy[] {
+  const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((name) => Number(rect.getAttribute(name)));
+  return [[x, y], [x + width, y], [x + width, y + height], [x, y + height]];
+}
+
+/** Whether two rectangles, turned or not, cover any common area. */
+function overlap(a: Xy[], b: Xy[]): boolean {
+  return [a, b].every((shape) =>
+    [0, 1].every((edge) => {
+      const axis = [shape[edge + 1][0] - shape[edge][0], shape[edge + 1][1] - shape[edge][1]];
+      const span = (points: Xy[]) => points.map(([x, y]) => x * axis[0] + y * axis[1]);
+      const [one, other] = [span(a), span(b)];
+      return Math.max(...one) > Math.min(...other) && Math.max(...other) > Math.min(...one);
+    }),
+  );
+}
 
 describe('TrackDrawing', () => {
   afterEach(cleanup);
@@ -173,5 +194,130 @@ describe('TrackDrawing', () => {
     // Drawn pointing up, then turned 90 degrees to the east, right of the centre of the cell.
     expect(arrow.getAttribute('transform')).toBe('translate(136.8 72) rotate(90)');
     expect(at(container, 5, 3).querySelector('[data-stop-point="5,3,6"]')).not.toBeNull();
+  });
+
+  const lamp = (lightId: string, x = 2) => ({ x, y: 1, lightId });
+  const symbol = (container: HTMLElement, attribute: string, id: string) =>
+    container.querySelector(`[${attribute}="${id}"]`)!;
+
+  it('draws a lamp in the top-left corner of its square, on, off or broken', () => {
+    const drawn = { ...layout([straight]), lamps: [lamp('a'), lamp('b', 3), lamp('gone', 4)] };
+    const { container } = render(<TrackDrawing layout={drawn} cellPx={48} crop lights={{ a: true, b: false }} />);
+    expect(['a', 'b', 'gone'].map((id) => symbol(container, 'data-lamp', id).getAttribute('class'))).toEqual([
+      'on', 'off', 'broken',
+    ]);
+    const circle = symbol(container, 'data-lamp', 'a').querySelector('circle')!;
+    expect([circle.getAttribute('cx'), circle.getAttribute('cy')]).toEqual(['106', '58']);
+    const broken = symbol(container, 'data-lamp', 'gone').querySelector('circle')!;
+    expect(broken.getAttribute('stroke')).toBe('#b00020');
+    expect(broken.getAttribute('stroke-dasharray')).toBeTruthy();
+  });
+
+  it('includes lamps beside the track in the cropped drawing', () => {
+    const drawn = { ...layout([straight]), lamps: [lamp('a', 6)] };
+    const { container } = render(<TrackDrawing layout={drawn} cellPx={48} crop />);
+    expect(container.querySelector('svg')!.getAttribute('viewBox')).toBe('48 0 336 144');
+  });
+
+  it('draws a signal as a mast with a dot per aspect, the shown one lit', () => {
+    const signals = [
+      { x: 2, y: 1, signalId: 'a', toward: 2 as const },
+      { x: 5, y: 3, signalId: 'gone', toward: 6 as const },
+    ];
+    const { container } = render(
+      <TrackDrawing
+        layout={{ ...layout([straight, points]), signals }}
+        cellPx={48}
+        crop
+        aspects={{ a: { aspect: 'go', has: ['stop', 'go', 'caution'] } }}
+      />,
+    );
+    const mast = symbol(container, 'data-signal', 'a');
+    expect(mast.getAttribute('data-aspect')).toBe('go');
+    expect(mast.getAttribute('transform')).toBe('translate(120 72) rotate(90)');
+    expect(
+      [...mast.querySelectorAll('[data-dot]')].map((dot) => [
+        dot.getAttribute('data-dot'),
+        dot.getAttribute('data-lit'),
+        dot.getAttribute('fill'),
+      ]),
+    ).toEqual([['stop', 'false', '#fff'], ['go', 'true', '#2b8a3e'], ['caution', 'false', '#fff']]);
+    const broken = symbol(container, 'data-signal', 'gone');
+    expect(broken.getAttribute('class')).toBe('broken');
+    expect(broken.querySelectorAll('[data-dot]')).toHaveLength(0);
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7] as const)('keeps a signal facing %s clear of the lamp on its square', (toward) => {
+    const drawn = { ...layout([straight]), lamps: [lamp('a')], signals: [{ x: 2, y: 1, signalId: 'a', toward }] };
+    const shown = (has: Aspect[]) => ({ a: { aspect: 'stop' as const, has } });
+    for (const aspects of [shown(['stop', 'go']), shown(['stop', 'go', 'caution']), {}]) {
+      const { container } = render(<TrackDrawing layout={drawn} cellPx={48} crop aspects={aspects} />);
+      const corner = box(symbol(container, 'data-lamp', 'a').querySelector('rect')!);
+      const mast = symbol(container, 'data-signal', 'a');
+      const [, cx, cy, degrees] = mast.getAttribute('transform')!.match(/translate\((\S+) (\S+)\) rotate\((\S+)\)/)!;
+      const angle = (Number(degrees) * Math.PI) / 180;
+      const place = ([x, y]: Xy): Xy => [
+        Number(cx) + x * Math.cos(angle) - y * Math.sin(angle),
+        Number(cy) + x * Math.sin(angle) + y * Math.cos(angle),
+      ];
+      const hit = box(mast.querySelector('rect')!);
+      expect(overlap(hit.map(place), corner)).toBe(false);
+      // The square of the signal, which the drawn parts may not leave.
+      const inside = ([x, y]: Xy, margin: number) => {
+        expect(Math.abs(x - Number(cx)) + margin).toBeLessThanOrEqual(24);
+        expect(Math.abs(y - Number(cy)) + margin).toBeLessThanOrEqual(24);
+      };
+      for (const circle of mast.querySelectorAll('circle')) {
+        const [x, y] = place([Number(circle.getAttribute('cx')), Number(circle.getAttribute('cy'))]);
+        const radius = Number(circle.getAttribute('r')) + Number(circle.getAttribute('stroke-width')) / 2;
+        expect(Number(circle.getAttribute('r'))).toBeGreaterThanOrEqual(4.5);
+        inside([x, y], radius);
+        const [left, top] = corner[0];
+        const [right, bottom] = corner[2];
+        const away = Math.hypot(x - Math.min(Math.max(x, left), right), y - Math.min(Math.max(y, top), bottom));
+        expect(away).toBeGreaterThan(radius);
+      }
+      // The mast may pass through the padding around the lamp, but not touch the lamp itself.
+      const lamp = symbol(container, 'data-lamp', 'a').querySelector('circle')!;
+      const [lampX, lampY, lampRadius] = ['cx', 'cy', 'r'].map((name) => Number(lamp.getAttribute(name)));
+      const post = mast.querySelector('path')!;
+      const width = Number(post.getAttribute('stroke-width'));
+      expect(width).toBeGreaterThanOrEqual(3);
+      const numbers = post.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number);
+      for (let i = 0; i < numbers.length; i += 2) {
+        const [x, y] = place([numbers[i], numbers[i + 1]]);
+        inside([x, y], 0);
+        expect(Math.hypot(x - lampX, y - lampY)).toBeGreaterThan(lampRadius + 1 + width / 2);
+      }
+      cleanup();
+    }
+  });
+
+  // As much mast as showed below the lowest dot when the dots were smaller.
+  it.each([
+    [['stop', 'go'], 5.5, 8],
+    [['stop', 'go', 'caution'], 4.5, 5],
+  ] as Array<[Aspect[], number, number]>)('draws the dots of %s apart, above a mast that shows', (has, size, shows) => {
+    const drawn = { ...layout([straight]), signals: [{ x: 2, y: 1, signalId: 'a', toward: 0 as const }] };
+    const { container } = render(
+      <TrackDrawing layout={drawn} cellPx={48} crop aspects={{ a: { aspect: 'stop', has } }} />,
+    );
+    const mast = symbol(container, 'data-signal', 'a');
+    const dots = [...mast.querySelectorAll('[data-dot]')].map((dot) => {
+      const [y, r, width] = ['cy', 'r', 'stroke-width'].map((name) => Number(dot.getAttribute(name)));
+      expect(r).toBe(size);
+      return { top: y - r - width / 2, bottom: y + r + width / 2 };
+    });
+    expect(dots).toHaveLength(has.length);
+    for (let i = 1; i < dots.length; i++) expect(dots[i].top).toBeGreaterThan(dots[i - 1].bottom);
+    const [, end] = mast.querySelector('path')!.getAttribute('d')!.match(/L \S+ (\S+)/)!;
+    expect(Number(end) - dots.at(-1)!.bottom).toBeGreaterThanOrEqual(shows);
+  });
+
+  it('lets a tap through lamps and signals that have nothing to do', () => {
+    const drawn = { ...layout([straight]), lamps: [lamp('a')], signals: [{ x: 2, y: 1, signalId: 'a', toward: 2 as const }] };
+    const { container } = render(<TrackDrawing layout={drawn} cellPx={48} crop onCellTap={() => {}} />);
+    expect(symbol(container, 'data-lamp', 'a').getAttribute('pointer-events')).toBe('none');
+    expect(symbol(container, 'data-signal', 'a').getAttribute('pointer-events')).toBe('none');
   });
 });

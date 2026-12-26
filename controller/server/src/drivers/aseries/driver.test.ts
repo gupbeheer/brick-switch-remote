@@ -3,7 +3,7 @@ import { FakeAdvertiser } from '../../hardware/advertiser.ts';
 import { PAIRING, STOP, packet } from '../../hardware/aSeries.ts';
 import { PacketQueue } from '../../hardware/packetQueue.ts';
 import { driverContract } from '../contract.ts';
-import type { DriverConfig, SwitchConfig, TrainConfig } from '../types.ts';
+import type { DriverConfig, LightConfig, SwitchConfig, TrainConfig } from '../types.ts';
 import { ASeriesDriver } from './driver.ts';
 
 const box = (id: string) => ({ id, name: id, driver: 'aseries', settings: {} });
@@ -22,11 +22,20 @@ const point = (id: string, output: 'A' | 'B', deviceId = 'b1', more: SwitchConfi
   settings: { output, power: 60, ms: 50, straightIsForward: true, ...more },
 });
 
+const lamp = (id: string, output: 'A' | 'B', power = 100, deviceId = 'b1'): LightConfig => ({
+  id,
+  name: id,
+  deviceId,
+  settings: { output, power },
+  follow: { kind: 'manual' },
+});
+
 const config = (part: Partial<DriverConfig> = {}): DriverConfig => ({
   settings: {},
   devices: [box('b1')],
   trains: [],
   switches: [],
+  lights: [],
   ...part,
 });
 
@@ -260,5 +269,193 @@ describe('ASeriesDriver', () => {
     expect(driver.check(config({ trains, switches: [point('s', 'B')] }))).toBe(
       'A Series output A is used by two trains\nA Series output B is used by a train and a switch',
     );
+  });
+
+  const withLights = (lights: LightConfig[], more: Partial<DriverConfig> = {}) =>
+    driver.configure(config({ devices: [box('b1'), box('b2')], lights, ...more }));
+
+  // Pairs b1 and switches the light on, then forgets what that sent.
+  async function lightUp(light: LightConfig): Promise<void> {
+    withLights([light]);
+    await pairBox();
+    await driver.setLight(light, true);
+    advertiser.sent = [];
+  }
+
+  it('lights a light on its output', async () => {
+    const light = lamp('l', 'B', 30);
+    withLights([light]);
+    await pairBox();
+    await driver.setLight(light, true);
+    expect(sent().at(-1)).toEqual(packet(0, 30));
+    await driver.setLight(light, false);
+    expect(sent().at(-1)).toEqual(packet(0, 0));
+  });
+
+  it('keeps a light lit during a pulse on the other output', async () => {
+    await lightUp(lamp('l', 'B'));
+    await finish(driver.throwSwitch(point('s1', 'A'), 'straight'));
+    expect(sent()).toEqual([packet(60, 100), packet(0, 100)]);
+  });
+
+  it('keeps a light lit with a train', async () => {
+    await lightUp(lamp('l', 'B'));
+    await driver.setSpeed(train('t', 'A'), 40);
+    expect(sent()).toEqual([packet(40, 100)]);
+  });
+
+  it('keeps lights on stopAll', async () => {
+    await lightUp(lamp('l', 'B'));
+    await driver.setSpeed(train('t', 'A'), 40);
+    await driver.stopAll();
+    expect(sent().at(-1)).toEqual(packet(0, 100));
+  });
+
+  it('moves a light to its new output', async () => {
+    await lightUp(lamp('l', 'B'));
+    withLights([lamp('l', 'A')]);
+    await finish(Promise.resolve());
+    expect(sent()).toEqual([packet(100, 0)]);
+  });
+
+  it('changes the power of a light and keeps it on', async () => {
+    await lightUp(lamp('l', 'B'));
+    withLights([lamp('l', 'B', 50)]);
+    await finish(Promise.resolve());
+    expect(sent()).toEqual([packet(0, 50)]);
+  });
+
+  it('changes the power of a light during a pulse on the other output', async () => {
+    await lightUp(lamp('l', 'B'));
+    const throwing = driver.throwSwitch(point('s1', 'A', 'b1', { ms: 1000 }), 'straight');
+    await vi.advanceTimersByTimeAsync(10);
+    withLights([lamp('l', 'B', 50)]);
+    await finish(throwing);
+    expect(sent()).toEqual([packet(60, 100), packet(60, 50), packet(0, 50), packet(0, 50)]);
+  });
+
+  it('sends nothing for a light change while no box is paired', async () => {
+    withLights([lamp('l', 'B')]);
+    withLights([lamp('l', 'B', 50)]);
+    withLights([]);
+    await finish(Promise.resolve());
+    expect(sent()).toEqual([]);
+  });
+
+  it('reports a light change that could not be sent as a fault, and does not throw', async () => {
+    const faults: unknown[] = [];
+    driver.onFault((fault) => faults.push(fault));
+    await lightUp(lamp('l', 'B'));
+    advertiser.failNext = true;
+    expect(() => withLights([lamp('l', 'B', 50)])).not.toThrow();
+    await finish(Promise.resolve());
+    expect(faults).toEqual([{ message: 'could not update the lights: advertise failed' }]);
+  });
+
+  it('does not let a light change that stopAll cancelled reach the box', async () => {
+    const light = lamp('l', 'B');
+    await lightUp(light);
+    const throwing = expect(driver.throwSwitch(point('s1', 'A', 'b1', { ms: 1000 }), 'straight')).rejects.toThrow('cancelled');
+    await vi.advanceTimersByTimeAsync(10);
+    const off = expect(driver.setLight(light, false)).rejects.toThrow('cancelled');
+    // The pulse on the air shows the change at once; stopAll takes it back.
+    await vi.advanceTimersByTimeAsync(10);
+    await driver.stopAll();
+    await throwing;
+    await off;
+    expect(sent()).toEqual([packet(60, 100), packet(60, 0), packet(0, 100)]);
+    // Off again is a real change.
+    await driver.setLight(light, false);
+    expect(sent().at(-1)).toEqual(packet(0, 0));
+  });
+
+  it('keeps a light change that was on the air when stopAll came, and resolves it', async () => {
+    const light = lamp('l', 'B');
+    withLights([light]);
+    await pairBox();
+    let release: (() => void) | undefined;
+    const advertise = advertiser.advertise.bind(advertiser);
+    // The first packet stays in flight until released.
+    advertiser.advertise = async (uuids) => {
+      await advertise(uuids);
+      if (!release) await new Promise<void>((resolve) => (release = resolve));
+    };
+    const on = driver.setLight(light, true);
+    await vi.advanceTimersByTimeAsync(0);
+    const stopping = driver.stopAll();
+    release!();
+    await on;
+    await stopping;
+    expect(sent().at(-1)).toEqual(packet(0, 100));
+  });
+
+  it('forgets a deleted light', async () => {
+    await lightUp(lamp('l', 'B'));
+    withLights([]);
+    await driver.setSpeed(train('t', 'B'), 0);
+    expect(sent()).toEqual([packet(0, 0)]);
+    withLights([lamp('l', 'B')]);
+    await driver.setSpeed(train('t', 'A'), 40);
+    expect(sent().at(-1)).toEqual(packet(40, 0));
+  });
+
+  it('sends an unchanged speed again after the lights changed', async () => {
+    await lightUp(lamp('l', 'B'));
+    await driver.setSpeed(train('t', 'B'), 0);
+    advertiser.sent = [];
+    withLights([]);
+    await driver.setSpeed(train('t', 'B'), 0);
+    expect(sent()).toEqual([STOP]);
+  });
+
+  it('refuses setLight when not paired', async () => {
+    const light = lamp('l', 'B');
+    withLights([light]);
+    await expect(driver.setLight(light, true)).rejects.toThrow('box not paired');
+    expect(sent()).toEqual([]);
+  });
+
+  it('reads a light before the first await of setLight', async () => {
+    const light = lamp('l', 'B');
+    withLights([light]);
+    await pairBox();
+    const done = driver.setLight(light, true);
+    withLights([lamp('l', 'A')]);
+    await finish(done);
+    // Its own packet as called; then configure moves the level to the new output.
+    expect(sent()).toEqual([packet(0, 100), packet(100, 0)]);
+  });
+
+  it('does not let a light that failed come on later', async () => {
+    const light = lamp('l', 'B');
+    withLights([light]);
+    await pairBox();
+    advertiser.failNext = true;
+    await expect(driver.setLight(light, true)).rejects.toThrow('advertise failed');
+    await finish(driver.throwSwitch(point('s1', 'A'), 'straight'));
+    expect(sent()).toEqual([STOP, packet(60, 0), STOP]);
+  });
+
+  it('keeps a light on when switching it off failed', async () => {
+    const light = lamp('l', 'B');
+    await lightUp(light);
+    advertiser.failNext = true;
+    await expect(driver.setLight(light, false)).rejects.toThrow('advertise failed');
+    expect(sent()).toEqual([packet(0, 100)]);
+  });
+
+  it('pairs with a light on, and the light comes back after', async () => {
+    await lightUp(lamp('l', 'B'));
+    await finish(driver.deviceAction('b2', 'pair'));
+    expect(sent()).toEqual([PAIRING, packet(0, 100)]);
+  });
+
+  it.each([
+    [[lamp('l', 'B')], [], [point('s', 'B')], 'A Series output B is used by a light and a switch'],
+    [[lamp('l', 'B')], [train('t', 'B')], [], 'A Series output B is used by a light and a train'],
+    [[lamp('l', 'B'), lamp('m', 'B', 100, 'b2')], [], [], 'A Series output B is used by two lights'],
+    [[lamp('l', 'A')], [], [point('s', 'B')], null],
+  ])('checks which outputs the lights use', (lights, trains, switches, message) => {
+    expect(driver.check(config({ lights, trains, switches }))).toBe(message);
   });
 });

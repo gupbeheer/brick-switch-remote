@@ -13,17 +13,26 @@ const points: Cell = { x: 2, y: 1, kind: 'switch', rotation: 0, hand: 'right' };
 const manual: Cell = { x: 3, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: null };
 
 function layout(cells: Cell[] = [], version = 3, blocks: Layout['blocks'] = []): Layout {
-  return { version, width: 8, height: 6, cells, blocks };
+  return { version, width: 8, height: 6, cells, blocks, lamps: [], signals: [] };
 }
 
 const item = (id: string, name: string) => ({
   id, name, deviceId: 'b', settings: {},
 });
 
+const lamp = (id: string, name: string) => ({
+  id, name, deviceId: 'b', settings: {}, follow: { kind: 'manual' as const },
+});
+const mast = (id: string, name: string) => ({
+  id, name, lights: { stop: 'l1', go: 'l2' }, mode: 'manual' as const, rules: [],
+});
+
 function state(saved: Layout = layout()): State {
   return {
     config: {
-      version: 2, drivers: {}, devices: [], trains: [], hasPin: false,
+      version: 3, drivers: {}, devices: [], trains: [], hasPin: false,
+      lights: [lamp('l1', 'Platform'), lamp('l2', 'Shed')],
+      signals: [mast('g1', 'Entry'), mast('g2', '')],
       switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')],
     },
     layout: saved,
@@ -33,6 +42,11 @@ function state(saved: Layout = layout()): State {
     secretsSet: {},
     speeds: {},
     switchPositions: {},
+    lights: [
+      { id: 'l1', name: 'Platform', on: true, follow: { kind: 'manual' }, ready: true },
+      { id: 'l2', name: 'Shed', on: false, follow: { kind: 'manual' }, ready: true },
+    ],
+    signals: [{ id: 'g1', name: 'Entry', aspect: 'go', mode: 'manual' }, { id: 'g2', name: '', aspect: 'stop', mode: 'manual' }],
     busy: [],
     errors: [],
   };
@@ -63,14 +77,14 @@ describe('TrackEditor', () => {
   });
 
   it.each([
-    ['en', ['Track', 'Blocks', 'Stop points', 'Links']],
-    ['nl', ['Spoor', 'Blokken', 'Stoppunten', 'Wissels toewijzen']],
-  ])('has four modes in %s, the current one pressed', (language, names) => {
+    ['en', ['Track', 'Blocks', 'Stop points', 'Links', 'Lights']],
+    ['nl', ['Spoor', 'Blokken', 'Stoppunten', 'Wissels toewijzen', 'Lampen en seinen']],
+  ])('has five modes in %s, the current one pressed', (language, names) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     editor();
-    expect(names.map((name) => button(name).getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false']);
+    expect(names.map((name) => button(name).getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false', 'false']);
     click(names[2]!);
-    expect(names.map((name) => button(name).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
+    expect(names.map((name) => button(name).getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false', 'false']);
   });
 
   it('places a piece from the palette, and undoes and redoes it', () => {
@@ -389,6 +403,109 @@ describe('TrackEditor', () => {
     expect(cell(2, 1).getAttribute('aria-label')).toContain('Gekoppelde wissel bestaat niet meer');
     expect(screen.getByText('Ontbrekende wissels: 1')).toBeTruthy();
     expect(screen.getByText('Ontkoppel of koppel eerst de ontbrekende wissels')).toBeTruthy();
+  });
+
+  const group = (name: string) => within(screen.getByRole('group', { name }));
+  const choices = (name: string) => group(name).getAllByRole('button').map((b) => b.textContent);
+  const pick = (name: string, choice: string | RegExp) =>
+    fireEvent.click(group(name).getByRole('button', { name: choice }));
+  const pressed = (name: string, choice: string | RegExp) =>
+    group(name).getByRole('button', { name: choice }).getAttribute('aria-pressed');
+
+  it('places a lamp for one of the configured lights', () => {
+    const { send } = editor();
+    click('Lights');
+    expect(button('Lamp').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Tap a square, then choose a light.')).toBeTruthy();
+    tap(0, 0);
+    expect(choices('Light')).toEqual(['None', 'Platform', 'Shed']);
+    expect(pressed('Light', 'None')).toBe('true');
+    pick('Light', 'Platform');
+    expect(pressed('Light', 'Platform')).toBe('true');
+    const drawn = document.querySelector('[data-lamp="l1"]')!;
+    expect(drawn.getAttribute('class')).toBe('on');
+    tap(1, 0);
+    expect(choices('Light')).toEqual(['None', 'Platform (placed elsewhere)', 'Shed']);
+    click('Save');
+    expect(sentLayout(send).lamps).toEqual([{ x: 0, y: 0, lightId: 'l1' }]);
+  });
+
+  it('places a signal with a direction on track', () => {
+    const { send } = editor(layout([straight, { ...straight, x: 2 }]));
+    click('Lights');
+    click('Signal');
+    expect(screen.getByText('Tap a square, then choose a signal.')).toBeTruthy();
+    tap(0, 0);
+    expect(screen.getByRole('alert').textContent).toContain('A signal needs track.');
+    expect(screen.queryByRole('group', { name: 'Signal' })).toBeNull();
+    tap(1, 1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(choices('Signal')).toEqual(['None', 'Entry', 'Signal']);
+    expect(group('Direction').getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Up', 'Up right', 'Right', 'Down right', 'Down', 'Down left', 'Left', 'Up left',
+    ]);
+    expect(pressed('Direction', 'Right')).toBe('true');
+    pick('Signal', 'Entry');
+    const drawn = () => document.querySelector('[data-signal="g1"]')!;
+    expect(drawn().getAttribute('data-aspect')).toBe('go');
+    expect(drawn().getAttribute('class')).toBeNull();
+    pick('Direction', 'Left');
+    expect(pressed('Direction', 'Left')).toBe('true');
+    tap(2, 1);
+    expect(choices('Signal')).toEqual(['None', 'Entry (placed elsewhere)', 'Signal']);
+    click('Save');
+    expect(sentLayout(send).signals).toEqual([{ x: 1, y: 1, signalId: 'g1', toward: 6 }]);
+    tap(1, 1);
+    pick('Signal', 'None');
+    expect(document.querySelector('[data-signal]')).toBeNull();
+  });
+
+  it('keeps the grid in place while choosing lamps and signals', () => {
+    editor(layout([straight]));
+    click('Lights');
+    const grid = () => screen.getByRole('group', { name: 'Track drawing' });
+    const above = () => {
+      const all = [...grid().parentElement!.children];
+      return all.slice(0, all.indexOf(grid())).map((row) => row.textContent);
+    };
+    const before = above();
+    const same = () => expect(above()).toEqual(before);
+    tap(0, 0);
+    same();
+    pick('Light', 'Platform');
+    same();
+    click('Signal');
+    same();
+    // A square without track is refused.
+    tap(2, 2);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    same();
+    tap(1, 1);
+    same();
+    pick('Signal', 'Entry');
+    pick('Direction', 'Left');
+    same();
+    click('Lamp');
+    same();
+  });
+
+  it.each([
+    ['lamp', { lamps: [{ x: 1, y: 1, lightId: 'gone' }] }, 'Missing lights: 1', 'Lamp', 'Light'],
+    ['signal', { signals: [{ x: 1, y: 1, signalId: 'gone', toward: 2 as const }] }, 'Missing signals: 1', 'Signal', 'Signal'],
+  ])('sends no save while a placed %s is missing, until it is removed', (_, placed, count, tool, list) => {
+    const { send } = editor({ ...layout([straight]), ...placed });
+    tap(0, 0);
+    expect(screen.getByText(count)).toBeTruthy();
+    expect(screen.getByText('Remove or replace the missing lamps and signals first')).toBeTruthy();
+    expect(button('Save').disabled).toBe(true);
+    click('Lights');
+    click(tool);
+    tap(1, 1);
+    pick(list, 'None');
+    expect(screen.queryByText(count)).toBeNull();
+    expect(screen.queryByText('Remove or replace the missing lamps and signals first')).toBeNull();
+    click('Save');
+    expect(send.mock.lastCall![0].type).toBe('saveLayout');
   });
 
   it('resizes the grid, or says why not', () => {

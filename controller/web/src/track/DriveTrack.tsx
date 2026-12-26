@@ -1,12 +1,15 @@
-// The drawing on the Drive page: tap a switch to throw it, or to record one thrown by hand.
+// The drawing on the Drive page: tap a switch to throw it, or to record one thrown by hand,
+// a manual lamp to switch it and a manual signal to step through its aspects.
 import { useCallback, useEffect, useState } from 'react';
 import type { Position, State } from '../../../server/src/controller.ts';
-import { cellAt, usedBounds } from '../../../server/src/layout/geometry.ts';
+import { cellAt } from '../../../server/src/layout/geometry.ts';
 import type { Cell, SymbolKind } from '../../../server/src/layout/geometry.ts';
 import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
+import { ASPECTS, nextAspect } from '../../../server/src/lights.ts';
 import type { Send } from '../useServer.ts';
-import { TrackDrawing } from './TrackDrawing.tsx';
+import { drawnBounds, TrackDrawing } from './TrackDrawing.tsx';
+import type { SymbolAction } from './TrackDrawing.tsx';
 import { BASE_CELL_PX, fitScale, loadZoom, saveZoom, zoomIn, zoomOut } from './zoom.ts';
 import type { Zoom } from './zoom.ts';
 
@@ -44,7 +47,7 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
   /** The tapped switch whose device was not ready. */
   const [refused, setRefused] = useState<{ x: number; y: number } | null>(null);
 
-  const used = usedBounds(layout);
+  const used = drawnBounds(layout);
   if (!used) return null;
 
   const switchOf = (cell: Cell) =>
@@ -105,6 +108,54 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
     if (cell && cell.switchId === asked!.switchId) set(cell, position);
   }
 
+  /** Sends the message of a tap on a lamp or signal, if it can be sent now. */
+  const sendNow = (message: Parameters<Send>[0]) => () => {
+    setAsked(null);
+    setRefused(null);
+    if (connected()) send(message);
+  };
+
+  const lights = Object.fromEntries(state.lights.map((light) => [light.id, light.on]));
+  function lampAction(lightId: string): SymbolAction {
+    const light = state.lights.find((item) => item.id === lightId);
+    if (!light) return { label: t('light'), title: t('light') };
+    const name = light.name || t('light');
+    // Its signal switches it, as on the Drive page.
+    const signal = state.config.signals.find((item) => Object.values(item.lights).includes(lightId));
+    if (signal) {
+      const title = t('inSignal', { name: signal.name || t('signal') });
+      return { label: `${name}, ${title}`, title };
+    }
+    const { follow } = light;
+    if (follow.kind === 'manual') {
+      const label = `${name}, ${t(light.on ? 'on' : 'off')}`;
+      return { label, title: name, onTap: sendNow({ type: 'setLight', lightId, on: !light.on }) };
+    }
+    const followed =
+      follow.kind === 'switch'
+        ? state.config.switches.find((item) => item.id === follow.switchId)
+        : state.config.trains.find((item) => item.id === follow.trainId);
+    const title = t('follows', { name: followed?.name || t('unnamed') });
+    return { label: `${name}, ${title}`, title };
+  }
+
+  const aspects = Object.fromEntries(
+    state.config.signals.map((item) => {
+      const aspect = state.signals.find((shown) => shown.id === item.id)?.aspect ?? 'stop';
+      // Stop and go always, caution only with a light, as in nextAspect.
+      const has = ASPECTS.filter((a) => a !== 'caution' || item.lights.caution !== undefined);
+      return [item.id, { aspect, has }];
+    }),
+  );
+  function signalAction(signalId: string): SymbolAction {
+    const item = state.config.signals.find((signal) => signal.id === signalId);
+    if (!item) return { label: t('signal'), title: t('signal') };
+    const { aspect } = aspects[signalId];
+    const label = `${item.name || t('signal')}, ${t(`aspect.${aspect}`)}`;
+    if (item.mode === 'auto') return { label, title: label };
+    return { label, title: label, onTap: sendNow({ type: 'setSignal', signalId, aspect: nextAspect(item, aspect) }) };
+  }
+
   const refusedCell = refused && cellAt(layout, refused.x, refused.y);
   const askedCell = asked && cellAt(layout, asked.x, asked.y);
   const refusedItem = refusedCell && unready(refusedCell) ? switchOf(refusedCell) : undefined;
@@ -143,6 +194,10 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
           outlined={unready}
           labelOf={labelOf}
           onCellTap={tap}
+          lights={lights}
+          aspects={aspects}
+          lampAction={lampAction}
+          signalAction={signalAction}
         />
       </div>
       {/* Below the drawing, so that no cell moves under the finger, and kept on the screen. */}

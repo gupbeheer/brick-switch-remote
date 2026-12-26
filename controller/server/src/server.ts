@@ -77,6 +77,18 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.saveLayout(message.layout, message.baseVersion);
     case 'setManualSwitch':
       return controller.setManualSwitch(message.x, message.y, message.position);
+    case 'setLight':
+      return controller.setLight(message.lightId, message.on);
+    case 'setSignal':
+      return controller.setSignal(message.signalId, message.aspect);
+    case 'saveLight':
+      return controller.saveLight(message.light);
+    case 'deleteLight':
+      return controller.deleteLight(message.id);
+    case 'saveSignal':
+      return controller.saveSignal(message.signal);
+    case 'deleteSignal':
+      return controller.deleteSignal(message.id);
   }
 }
 

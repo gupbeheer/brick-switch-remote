@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { BLOCK_COLORS, cellAt, type Layout } from '../../../server/src/layout/geometry.ts';
 import { apply, canRedo, canUndo, isDirty, newDraft, redo, undo, type Draft, type Edit, type Tool } from './draft.ts';
 
-const empty: Layout = { version: 3, width: 24, height: 16, cells: [], blocks: [] };
+const empty: Layout = { version: 3, width: 24, height: 16, cells: [], blocks: [], lamps: [], signals: [] };
 const straight: Tool = { kind: 'straight' };
 const curve: Tool = { kind: 'curve' };
 const left: Tool = { kind: 'switch', hand: 'left' };
@@ -245,7 +245,83 @@ describe('history', () => {
     expect(isDirty(edited, empty)).toBe(true);
     expect(isDirty(undo(edited), empty)).toBe(false);
     // Key order and the version do not count: the server rebuilds the object and raises the version.
-    const saved = { blocks: [], cells: [{ rotation: 0, kind: 'straight', y: 1, x: 1 }], height: 16, width: 24, version: 4 } satisfies Layout;
+    const saved = { blocks: [], cells: [{ rotation: 0, kind: 'straight', y: 1, x: 1 }], height: 16, width: 24, version: 4, lamps: [], signals: [] } satisfies Layout;
     expect(isDirty(edited, saved)).toBe(false);
+  });
+});
+
+describe('lamps and signals', () => {
+  const lamp = (lightId: string | null, x = 1, y = 1): Edit => ({ type: 'lamp', x, y, lightId });
+  const signal = (signalId: string | null, x = 1, y = 1, toward = 2): Edit => ({
+    type: 'signal', x, y, signalId, toward: toward as 2,
+  });
+  const eraser = tap('eraser');
+
+  test('places a lamp, also beside the track', () => {
+    expect(run(lamp('l1')).layout.lamps).toEqual([{ x: 1, y: 1, lightId: 'l1' }]);
+  });
+
+  test('the same light elsewhere moves its lamp', () => {
+    expect(run(lamp('l1'), lamp('l1', 3, 2)).layout.lamps).toEqual([{ x: 3, y: 2, lightId: 'l1' }]);
+  });
+
+  test('another light on the square replaces the lamp', () => {
+    expect(run(lamp('l1'), lamp('l2')).layout.lamps).toEqual([{ x: 1, y: 1, lightId: 'l2' }]);
+  });
+
+  test('null removes the lamp of the square only', () => {
+    expect(run(lamp('l1'), lamp('l2', 2, 2), lamp(null)).layout.lamps).toEqual([{ x: 2, y: 2, lightId: 'l2' }]);
+  });
+
+  test('refuses a lamp outside the grid', () => {
+    expect(() => run(lamp('l1', 24, 0))).toThrow('outside the grid');
+  });
+
+  test('a signal needs track', () => {
+    expect(() => run(signal('g1'))).toThrow('no track there');
+  });
+
+  test('refuses a signal outside the grid', () => {
+    expect(() => run(signal('g1', 24, 0))).toThrow('outside the grid');
+  });
+
+  test('places, moves, replaces and removes signals', () => {
+    const track = [tap(straight), tap(straight, 2, 1)];
+    expect(run(...track, signal('g1'), signal('g1', 2, 1, 6)).layout.signals).toEqual([
+      { x: 2, y: 1, signalId: 'g1', toward: 6 },
+    ]);
+    expect(run(...track, signal('g1'), signal('g2', 1, 1, 6)).layout.signals).toEqual([
+      { x: 1, y: 1, signalId: 'g2', toward: 6 },
+    ]);
+    expect(run(...track, signal('g1'), signal(null)).layout.signals).toEqual([]);
+  });
+
+  test('the eraser removes the cell, its lamp and its signal', () => {
+    const d = run(tap(straight), lamp('l1'), signal('g1'), lamp('l2', 3, 3), eraser);
+    expect(d.layout.cells).toEqual([]);
+    expect(d.layout.lamps).toEqual([{ x: 3, y: 3, lightId: 'l2' }]);
+    expect(d.layout.signals).toEqual([]);
+  });
+
+  test('the eraser removes a lamp beside the track', () => {
+    expect(run(lamp('l1'), eraser).layout.lamps).toEqual([]);
+  });
+
+  test('refuses to shrink the grid past a lamp or signal', () => {
+    const size: Edit = { type: 'resize', width: 8, height: 8 };
+    expect(() => run(lamp('l1', 8, 0), size)).toThrow('cells outside the new size');
+    expect(() => run(lamp('l1', 0, 8), size)).toThrow('cells outside the new size');
+    const far: Layout = { ...empty, signals: [{ x: 9, y: 0, signalId: 'g1', toward: 2 }] };
+    expect(() => apply(newDraft(far), size)).toThrow('cells outside the new size');
+  });
+
+  test('undoes and redoes', () => {
+    let d = run(tap(straight), lamp('l1'), signal('g1'));
+    d = undo(undo(d));
+    expect(d.layout.lamps).toEqual([]);
+    expect(d.layout.signals).toEqual([]);
+    d = redo(redo(d));
+    expect(d.layout.lamps).toHaveLength(1);
+    expect(d.layout.signals).toHaveLength(1);
   });
 });

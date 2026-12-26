@@ -1,6 +1,6 @@
 import type { Position } from '../../controller.ts';
 import type { Hubs, Port } from '../../hardware/hubs.ts';
-import type { DeviceConfig, DeviceStatus, Driver, DriverConfig, SwitchConfig, TrainConfig } from '../types.ts';
+import type { DeviceConfig, DeviceStatus, Driver, DriverConfig, LightConfig, SwitchConfig, TrainConfig } from '../types.ts';
 import { POWERED_UP_INFO } from './info.ts';
 
 /** How long `stopAll` waits for the hubs; the limit is 1 s. */
@@ -14,7 +14,7 @@ type Fault = { message: string; stopAll?: boolean };
 export class PoweredUpDriver implements Driver {
   readonly info = POWERED_UP_INFO;
   #hubs: Hubs;
-  #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [] };
+  #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [] };
 
   #faultCallbacks: ((fault: Fault) => void)[] = [];
 
@@ -75,6 +75,10 @@ export class PoweredUpDriver implements Driver {
 
   async throwSwitch(_item: SwitchConfig, _position: Position): Promise<void> {
     throw new Error('Powered Up has no switches');
+  }
+
+  async setLight(_light: LightConfig, _on: boolean): Promise<void> {
+    throw new Error('unknown role: light');
   }
 
   async stopAll(): Promise<void> {
