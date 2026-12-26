@@ -238,6 +238,8 @@ keeps the current train speed for A and for B:
 Roles: switch. Driver fields: `boardPassword` (text, secret, pattern `.{8,64}`, default `""`). Device fields: `board` (text, pattern `[a-z0-9-]{1,32}`, the board's MQTT name),
 `answerMs` (number 500..10000, step 100, unit ms, default 2000). Switch fields: `index`
 (number 0..31, step 1, default 0). No actions. Status `online` (ready) or `offline`.
+`check` refuses two devices with the same `board` ("board b1 is used twice") and two switches
+with the same device and `index` ("board b1 switch 3 is used twice").
 
 **Broker.** Aedes 2 (`aedes`, `Aedes.createBroker()`), listening on TCP port `MQTT_PORT`
 (default 1883) on all interfaces. The driver itself is an MQTT client (`mqtt` package,
