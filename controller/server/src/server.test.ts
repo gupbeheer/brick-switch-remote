@@ -10,6 +10,7 @@ import { Controller } from './controller.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { FakeHubs } from './hardware/hubs.ts';
 import { PacketQueue } from './hardware/packetQueue.ts';
+import { emptyLayout } from './layout/layout.ts';
 import type { ServerMessage } from './protocol.ts';
 import { startServer } from './server.ts';
 
@@ -48,6 +49,8 @@ async function start(pin: string | null = null): Promise<void> {
     queue: new PacketQueue(new FakeAdvertiser()),
     config,
     save: async () => {},
+    layout: emptyLayout(),
+    saveLayout: async () => {},
   });
   server = await startServer({ controller, port: 0, webDir: join(root, 'web') });
 }

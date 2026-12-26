@@ -5,11 +5,14 @@ import { STOP } from './hardware/aSeries.ts';
 import { ASeriesBox } from './hardware/aSeriesBox.ts';
 import type { HubInfo, Hubs } from './hardware/hubs.ts';
 import type { PacketQueue } from './hardware/packetQueue.ts';
+import type { Cell, Layout } from './layout/geometry.ts';
+import { parseLayout } from './layout/layout.ts';
 
 export type Position = 'straight' | 'turn';
 
 export interface State {
   config: Omit<Config, 'pin'> & { hasPin: boolean };
+  layout: Layout;
   hubs: HubInfo[];
   speeds: Record<string, number>;
   switchPositions: Record<string, Position | null>;
@@ -41,6 +44,8 @@ export class Controller {
   #queue: PacketQueue;
   #config: Config;
   #save: (c: Config) => Promise<void>;
+  #layout: Layout;
+  #saveLayout: (l: Layout) => Promise<void>;
   #boxes = new Map<string, ASeriesBox>();
   #speeds = new Map<string, number>();
   /** Number of the latest speed command per train. */
@@ -51,11 +56,23 @@ export class Controller {
   #listeners: ((s: State) => void)[] = [];
   #edits: Promise<unknown> = Promise.resolve();
 
-  constructor(deps: { hubs: Hubs; queue: PacketQueue; config: Config; save: (c: Config) => Promise<void> }) {
+  constructor(deps: {
+    hubs: Hubs;
+    queue: PacketQueue;
+    config: Config;
+    save: (c: Config) => Promise<void>;
+    layout: Layout;
+    saveLayout: (l: Layout) => Promise<void>;
+    /** Why the saved layout could not be used. */
+    layoutWarning?: string | null;
+  }) {
     this.#hubs = deps.hubs;
     this.#queue = deps.queue;
     this.#config = deps.config;
     this.#save = deps.save;
+    this.#layout = deps.layout;
+    this.#saveLayout = deps.saveLayout;
+    if (deps.layoutWarning) this.#errors.push(deps.layoutWarning);
     this.#hubs.onChange(() => this.#changed());
     this.#hubs.onDisconnect((id) => {
       const name = this.#hubs.list().find((hub) => hub.id === id)?.name ?? id;
@@ -67,6 +84,7 @@ export class Controller {
     const { pin, ...config } = this.#config;
     return structuredClone({
       config: { ...config, hasPin: pin !== null },
+      layout: this.#layout,
       hubs: this.#hubs.list(),
       speeds: Object.fromEntries(this.#speeds),
       switchPositions: Object.fromEntries(this.#positions),
@@ -158,7 +176,10 @@ export class Controller {
   }
 
   async deleteSwitch(id: string): Promise<void> {
-    await this.#editSwitches(id, (config) => ({ ...config, switches: without(config.switches, id) }));
+    await this.#editSwitches(id, (config) => {
+      if (this.#layout.cells.some((cell) => cell.switchId === id)) throw new Error('switch is used in the track layout');
+      return { ...config, switches: without(config.switches, id) };
+    });
   }
 
   async saveBox(b: BoxConfig): Promise<void> {
@@ -171,6 +192,29 @@ export class Controller {
       return { ...config, boxes: without(config.boxes, id) };
     });
     this.#boxes.delete(id);
+  }
+
+  /** Replaces the layout, if `baseVersion` is still the current one. */
+  async saveLayout(layout: unknown, baseVersion: number): Promise<void> {
+    await this.#serialise(async () => {
+      if (baseVersion !== this.#layout.version) throw new Error('the layout was changed elsewhere');
+      const next = parseLayout(layout, new Set(this.#config.switches.map((s) => s.id)));
+      // The server knows where the manual switches are; a draft may be older than the last tap.
+      for (const cell of next.cells) {
+        if (cell.kind === 'manualSwitch') cell.manualPosition = this.#manualSwitch(cell.x, cell.y)?.manualPosition ?? null;
+      }
+      await this.#commitLayout({ ...next, version: this.#layout.version + 1 });
+    });
+  }
+
+  /** Records where a switch was put by hand; the version stays, so a draft can still be saved. */
+  async setManualSwitch(x: number, y: number, position: Position): Promise<void> {
+    await this.#serialise(async () => {
+      const target = this.#manualSwitch(x, y);
+      if (!target) throw new Error('no manual switch there');
+      const cells = this.#layout.cells.map((cell) => (cell === target ? { ...cell, manualPosition: position } : cell));
+      await this.#commitLayout(parseLayout({ ...this.#layout, cells }));
+    });
   }
 
   async setPin(pin: string | null): Promise<void> {
@@ -189,16 +233,30 @@ export class Controller {
     this.#changed();
   }
 
-  // One edit at a time, so none is built on a config that is about to be replaced.
+  // One edit at a time, so none is built on a config or layout that is about to be replaced.
+  #serialise(job: () => Promise<void>): Promise<void> {
+    const result = this.#edits.then(job);
+    this.#edits = result.catch(() => {});
+    return result;
+  }
+
   #edit(change: (config: Config) => Config): Promise<void> {
-    const result = this.#edits.then(async () => {
+    return this.#serialise(async () => {
       const next = parseConfig(change(this.#config));
       await this.#save(next);
       this.#config = next;
       this.#changed();
     });
-    this.#edits = result.catch(() => {});
-    return result;
+  }
+
+  async #commitLayout(next: Layout): Promise<void> {
+    await this.#saveLayout(next);
+    this.#layout = next;
+    this.#changed();
+  }
+
+  #manualSwitch(x: number, y: number): Cell | undefined {
+    return this.#layout.cells.find((cell) => cell.kind === 'manualSwitch' && cell.x === x && cell.y === y);
   }
 
   // A motor that no train points at any more could not be stopped, so stop it now.

@@ -8,6 +8,7 @@ import { Controller } from './controller.ts';
 import { createAdvertiser } from './hardware/createAdvertiser.ts';
 import { PoweredUpHubs } from './hardware/hubs.ts';
 import { PacketQueue } from './hardware/packetQueue.ts';
+import { loadLayout, saveLayout } from './layout/layout.ts';
 import { startServer } from './server.ts';
 import { dataDir, serverUrls } from './startup.ts';
 
@@ -18,13 +19,18 @@ const SHUTDOWN_TIMEOUT_MS = 5000;
 
 const dir = dataDir(process.env);
 const configPath = join(dir, 'config.json');
+const layoutPath = join(dir, 'layout.json');
 await mkdir(dir, { recursive: true });
+const { layout, warning } = await loadLayout(layoutPath);
 
 const controller = new Controller({
   config: await loadConfig(configPath),
   queue: new PacketQueue(createAdvertiser()),
   hubs: new PoweredUpHubs(),
   save: (config) => saveConfig(configPath, config),
+  layout,
+  layoutWarning: warning,
+  saveLayout: (next) => saveLayout(layoutPath, next),
 });
 const server = await startServer({
   controller,
