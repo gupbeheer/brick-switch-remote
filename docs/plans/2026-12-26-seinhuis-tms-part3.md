@@ -55,16 +55,16 @@
 
 **Does NOT cover:** checking a plan's or condition's block ids against the layout (the controller does that in Task 9); config never sees the layout.
 
-- [ ] **Step 1: Write failing tests** in `config.test.ts`:
+- [x] **Step 1: Write failing tests** in `config.test.ts`:
   - `parses a version 4 config with plans, engine and train fields` — round-trips `plans: [{ trainId: 't1', steps: [{ kind: 'driveTo', blockId: 'b1' }, { kind: 'wait', seconds: 5 }, { kind: 'reverse' }], repeat: true }]`, `engine: { marginMs: 3000 }`, and a train with `classSpeeds`, `timings: [{ blockId: 'b1', kind: 'block', from: '1,2,6', to: '4,2,2', ms: 4200 }]`, `timingsStale: true`.
   - `fills train defaults`: a v4 train without `classSpeeds`/`timings`/`timingsStale` gets `DEFAULT_CLASS_SPEEDS`, `[]`, `false`; missing `engine` gets `{ marginMs: 2000 }`; missing `plans` gets `[]`.
   - `refuses bad values` (each throws naming the field): class speed 0 or 101 or 50.5; margin -1 or 10001; wait 0 or 3601 or 1.5; unknown step kind; plan for an unknown train id; two plans for one train; timing with kind `stop` and a non-null `to`, kind `block` with `to: null`, a port key that isn't three integers with point 0–7, `ms` ≤ 0 or not an integer; condition `{ kind: 'block', blockId: '', state: 'reserved' }` and state `'busy'`.
   - `converts version 3 on load`: a v3 file loads as v4 with the defaults above, is saved, and the original bytes are in `config.v3.json.bak` (use `backupPath` like the v2 conversion, never overwriting an earlier copy). A v2 file converts all the way to v4 and keeps `config.v2.json.bak`.
   - `deleting a train drops its plan` is NOT here (controller, Task 9).
-- [ ] **Step 2:** `npx vitest run server/src/config.test.ts` → FAIL (version 4 unknown).
-- [ ] **Step 3: Implement** the types above, the parsing in `parseConfig` (same `invalid(field)` style, unknown fields dropped), and the conversion in `loadConfig`: v2 → v3 as now, then v3 → v4 by adding `plans: []`, `engine: { marginMs: 2000 }` and train defaults; `converted` becomes `1 | 2 | 3`, and v3 backups go to `config.v3.json.bak` via `backupPath`. `emptyConfig()` returns version 4 with `plans: []`, `engine: { marginMs: DEFAULT_MARGIN_MS }`. The Settings page and other web code that build a `TrainConfig` must include the new fields (fill defaults where a new train is made).
-- [ ] **Step 4:** `npx vitest run server/src/config.test.ts` → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` → all pass (shared contract changed).
-- [ ] **Step 5: Commit** `Config version 4: plans, class speeds, timings, margin`.
+- [x] **Step 2:** `npx vitest run server/src/config.test.ts` → FAIL (version 4 unknown).
+- [x] **Step 3: Implement** the types above, the parsing in `parseConfig` (same `invalid(field)` style, unknown fields dropped), and the conversion in `loadConfig`: v2 → v3 as now, then v3 → v4 by adding `plans: []`, `engine: { marginMs: 2000 }` and train defaults; `converted` becomes `1 | 2 | 3`, and v3 backups go to `config.v3.json.bak` via `backupPath`. `emptyConfig()` returns version 4 with `plans: []`, `engine: { marginMs: DEFAULT_MARGIN_MS }`. The Settings page and other web code that build a `TrainConfig` must include the new fields (fill defaults where a new train is made).
+- [x] **Step 4:** `npx vitest run server/src/config.test.ts` → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` → all pass (shared contract changed).
+- [x] **Step 5: Commit** `Config version 4: plans, class speeds, timings, margin`.
 
 ### Task 2: Route finding
 
@@ -226,7 +226,7 @@ Behaviour:
 **Does NOT cover:** calibration; plans of trains not placed (refused).
 
 Behaviour:
-- `startPlan` refuses: no plan for the train, train not placed, already running or calibrating, empty plan. Runs steps from 0; `driveTo` uses `drive`; `wait` waits `seconds` on the clock; `reverse` replaces the place with `reversed(...)` (the arrival is kept, so the timing fallback works). After the last step: with `repeat` back to step 0, else `run` becomes `'idle'`, `step` null.
+- `startPlan` refuses: no plan for the train, train not placed, already running or calibrating, empty plan, or a plan without any `driveTo` or `wait` step (`"plan needs a drive or wait step"`, so a repeating plan of only `reverse` steps never loops without pause). Runs steps from 0; `driveTo` uses `drive`; `wait` waits `seconds` on the clock; `reverse` replaces the place with `reversed(...)` (the arrival is kept, so the timing fallback works). After the last step: with `repeat` back to step 0, else `run` becomes `'idle'`, `step` null.
 - `pausePlan`: the current step finishes, then `run` is `'paused'` and nothing else starts. `resumePlan` (only when paused) continues with the next step. Pausing a paused plan or resuming a running one is refused.
 - `stopPlan`: as `stopAll` for that one train; `run` `'idle'`.
 - A step error (route, timing, switch throw) ends the plan: `host.report("<train>: <message>")`, train stands, reservations other than its own block released, `run` `'idle'`.
@@ -277,11 +277,11 @@ Behaviour:
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Write failing tests**: a rule with `{ kind: 'block', blockId: 'b1', state: 'reserved' }` holds when `reserved.b1` is set, `'free'` when not; existing tests get `reserved: {}` in their worlds.
-- [ ] **Step 2:** `npx vitest run server/src/lights.test.ts` → FAIL.
-- [ ] **Step 3: Implement** in `holds`.
-- [ ] **Step 4:** → PASS.
-- [ ] **Step 5: Commit** `Lights: signal rules on block reservation`.
+- [x] **Step 1: Write failing tests**: a rule with `{ kind: 'block', blockId: 'b1', state: 'reserved' }` holds when `reserved.b1` is set, `'free'` when not; existing tests get `reserved: {}` in their worlds.
+- [x] **Step 2:** `npx vitest run server/src/lights.test.ts` → FAIL.
+- [x] **Step 3: Implement** in `holds`.
+- [x] **Step 4:** → PASS.
+- [x] **Step 5: Commit** `Lights: signal rules on block reservation`.
 
 ### Task 9: Controller, protocol and server wiring
 
@@ -305,7 +305,7 @@ Behaviour:
 - The controller implements `EngineHost` privately (`drive` = the existing speed path without the lock; `saveTimings` edits the train's config).
 - `setSpeed` for a train with `engine.isRunning` → refused `"<train> runs a plan"`. `throwSwitch` and `setManualSwitch` for a switch with `routeOf` → refused `"<switch> is on the route of <train>"`.
 - `stopAll` calls `engine.stopAll()` before stopping drivers.
-- `saveTrain` with changed `classSpeeds` sets `timingsStale: true`. `deleteTrain` drops its plan and calls `engine.trainDeleted`.
+- `saveTrain` always keeps the stored `timings` and `timingsStale` of an existing train (the browser's values are ignored, so a save without them never wipes measured times); with changed `classSpeeds` it sets `timingsStale: true`. Test both. `deleteTrain` drops its plan and calls `engine.trainDeleted`.
 - `savePlan`/`saveSignal`: a step's or condition's block id not in the layout → refused `"no such block"`.
 - A layout save calls `engine.layoutChanged()`.
 - Lights `World.reserved` = `engine.state().reserved`; lights are synced on every engine change.
