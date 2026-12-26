@@ -125,8 +125,7 @@ export class Controller {
     this.#layout = deps.layout;
     this.#saveLayout = deps.saveLayout;
     if (deps.layoutWarning) this.#errors.push(deps.layoutWarning);
-    const refusal = this.#refusal(this.#config);
-    if (refusal !== null) this.#errors.push(refusal);
+    this.#errors.push(...this.#problems(this.#config));
     for (const driver of this.#drivers) {
       driver.onChange(() => this.#changed());
       driver.onPosition((switchId, position) => this.#reported(driver, switchId, position));
@@ -352,8 +351,13 @@ export class Controller {
     let stops: Promise<void>[] = [];
     await this.#serialise(async () => {
       const next = parseConfig(change(this.#config), this.#infos, this.#config);
-      const refusal = this.#refusal(next);
-      if (refusal !== null) throw new Error(refusal);
+      // A problem that the saved config already has must not block every edit.
+      let problems = this.#problems(next);
+      if (problems.length) {
+        const known = new Set(this.#problems(this.#config));
+        problems = problems.filter((problem) => !known.has(problem));
+      }
+      if (problems.length) throw new Error(problems[0]);
       await this.#save(next);
       stops = this.#apply(next);
       this.#changed();
@@ -362,13 +366,13 @@ export class Controller {
     await Promise.all(stops);
   }
 
-  /** What a driver has against its part of `config`, with its id; null when none has anything. */
-  #refusal(config: Config): string | null {
-    for (const driver of this.#drivers) {
-      const problem = driver.check(partFor(config, driver.info.id));
-      if (problem !== null) return `${driver.info.id}: ${problem}`;
-    }
-    return null;
+  /** What the drivers have against their part of `config`, each with the driver's id. */
+  #problems(config: Config): string[] {
+    return this.#drivers.flatMap((driver) => {
+      // A driver with more than one problem puts each on its own line.
+      const found = driver.check(partFor(config, driver.info.id));
+      return found === null ? [] : found.split('\n').map((problem) => `${driver.info.id}: ${problem}`);
+    });
   }
 
   /**

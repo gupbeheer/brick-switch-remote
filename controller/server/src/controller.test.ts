@@ -6,6 +6,7 @@ import { Controller } from './controller.ts';
 import type { Position, State } from './controller.ts';
 import { ASERIES_INFO } from './drivers/aseries/info.ts';
 import { ASeriesDriver } from './drivers/aseries/driver.ts';
+import { MqttDriver } from './drivers/mqtt/driver.ts';
 import { MQTT_INFO } from './drivers/mqtt/info.ts';
 import { POWERED_UP_INFO } from './drivers/poweredUp/info.ts';
 import { PoweredUpDriver } from './drivers/poweredUp/driver.ts';
@@ -440,7 +441,8 @@ describe('config edits', () => {
   ];
 
   it.each(edits)('%s is refused by the check of a driver, which is named', async (_, edit) => {
-    boards.refusal = 'board yard is used twice';
+    // The new config is checked first; the current one has no problem.
+    vi.spyOn(boards, 'check').mockReturnValueOnce('board yard is used twice');
     const before = controller.state();
     const configured = boards.configs.length;
     await expect(edit()).rejects.toThrow('mqtt: board yard is used twice');
@@ -461,6 +463,26 @@ describe('config edits', () => {
   it('reports a saved config that a driver check refuses', () => {
     boards.refusal = 'board yard is used twice';
     expect(build().state().errors).toEqual(['mqtt: board yard is used twice']);
+  });
+
+  it('accepts edits that leave a problem of the saved config as it was, and refuses new ones', async () => {
+    const config = testConfig();
+    config.devices.push({ ...BOARD, id: 'm2' });
+    const mqtt = new MqttDriver({ url: 'mqtt://127.0.0.1:1', username: '', password: '' });
+    const broken = build({ config, drivers: [hubs, boxes, mqtt] });
+    const errors = ['mqtt: board yard is used twice'];
+    expect(broken.state().errors).toEqual(errors);
+
+    await broken.setPin('1234');
+    await broken.saveSwitch({ id: 's3', name: 'New', deviceId: 'm1', settings: { index: 1 } });
+    await broken.saveDevice({ ...BOARD, id: 'm3', settings: { ...BOARD.settings, board: 'shed' } });
+    expect(saved).toHaveLength(3);
+
+    await expect(broken.saveDevice({ ...BOARD, id: 'm4', settings: { ...BOARD.settings, board: 'shed' } })).rejects.toThrow(
+      /^mqtt: board shed is used twice$/,
+    );
+    expect(saved).toHaveLength(3);
+    expect(broken.state().errors).toEqual(errors);
   });
 
   it('keeps both of two edits made at once', async () => {

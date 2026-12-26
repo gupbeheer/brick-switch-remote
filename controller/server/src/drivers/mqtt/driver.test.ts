@@ -99,6 +99,15 @@ describe('MQTT driver', () => {
     expect(made.check({ ...config, devices: [device, second], switches })).toBeNull();
   });
 
+  it('names every problem, one per line', () => {
+    const second = { ...device, id: 'd2' };
+    const third = { ...device, id: 'd3', settings: { ...device.settings, board: 'b2' } };
+    const made = new MqttDriver(clientOptions(1));
+    expect(made.check({ ...config, devices: [device, second, third, { ...third, id: 'd4' }] })).toBe(
+      'board b1 is used twice\nboard b2 is used twice',
+    );
+  });
+
   it.each([
     ['two devices with one board', { devices: [device, { ...device, id: 'd2' }] }, 'board b1 is used twice'],
     ['two switches with one index', { switches: [west, { ...west, id: 's2' }] }, 'board b1 switch 3 is used twice'],
@@ -230,7 +239,7 @@ describe('MQTT driver', () => {
 
   it('fails a waiting throw when closed', async () => {
     const { driver: made } = await ready();
-    const thrown = expect(made.throwSwitch(west, 'turn')).rejects.toThrow('did not answer');
+    const thrown = expect(made.throwSwitch(west, 'turn')).rejects.toThrow('server stopped');
     await made.close();
     await thrown;
   });

@@ -72,28 +72,29 @@ export class MqttDriver implements Driver {
 
   async close(): Promise<void> {
     this.closing = true;
-    for (const waiter of this.waiters) waiter.done(new Error(`${waiter.item.name} did not answer`));
+    for (const waiter of this.waiters) waiter.done(new Error('server stopped'));
     await this.client?.endAsync(true);
     await this.options.broker?.close();
   }
 
   check(config: DriverConfig): string | null {
+    const problems = new Set<string>();
     const boards = new Set<string>();
     for (const device of config.devices) {
       const board = String(device.settings['board']);
       // The broker takes this login for the server's own, so such a board never gets in.
-      if (board === SERVER_USER) return `board name ${board} is reserved`;
-      if (boards.has(board)) return `board ${board} is used twice`;
+      if (board === SERVER_USER) problems.add(`board name ${board} is reserved`);
+      else if (boards.has(board)) problems.add(`board ${board} is used twice`);
       boards.add(board);
     }
     const switches = new Set<string>();
     for (const item of config.switches) {
       const device = config.devices.find((d) => d.id === item.deviceId);
       const key = `board ${device?.settings['board']} switch ${item.settings['index']}`;
-      if (switches.has(key)) return `${key} is used twice`;
+      if (switches.has(key)) problems.add(`${key} is used twice`);
       switches.add(key);
     }
-    return null;
+    return [...problems].join('\n') || null;
   }
 
   configure(config: DriverConfig): void {
