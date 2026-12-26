@@ -260,7 +260,7 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Write the script.** `node scripts/hardware-check.ts [hubCount=3] [seconds=30]`:
+- [ ] **Step 1: Write the script.** (Written on branch `tms-drivers` as `controller/server/scripts/hardware-check.ts`, using the drivers, because the part 1 box code is replaced there.) `node scripts/hardware-check.ts [hubCount=3] [seconds=30]`:
   1. Scan and connect `hubCount` hubs, printing each one.
   2. Pair the box.
   3. Run every train at 30 %.
@@ -456,8 +456,8 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Run the whole suite:** `cd controller && npm test` — Expected: all pass.
-- [ ] **Step 2: Typecheck:** `cd controller && npx tsc -p server && npx tsc -p web` — Expected: no errors.
-- [ ] **Step 3: Check names:** `git ls-files controller | grep -i lego` — Expected: no output.
-- [ ] **Step 4: Check translations:** the i18n test from Task 12 passes (part of Step 1).
+- [x] **Step 1: Run the whole suite:** `cd controller && npm test` — Expected: all pass.
+- [x] **Step 2: Typecheck:** `cd controller && npx tsc -p server && npx tsc -p web` — Expected: no errors.
+- [x] **Step 3: Check names:** `git ls-files controller | grep -i lego` — Expected: no output.
+- [x] **Step 4: Check translations:** the i18n test from Task 12 passes (part of Step 1).
 - [ ] **Step 5: Update `Seinhuis/session-log.md`** with a `[saved]` entry: part 1 done, the Bluetooth option on the Pi, and the Task 1 outcome.
