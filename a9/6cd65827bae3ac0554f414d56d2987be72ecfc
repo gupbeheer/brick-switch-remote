@@ -1,0 +1,25 @@
+controller/server/src/drivers/mqtt/broker.test.ts
+  s_904cad706d0095::t_1f46000817f104 157-181
+controller/server/src/drivers/mqtt/broker.ts
+  s_904cad706d0095::t_04683c4ee13131 25-30,32,71,100,133-135
+controller/server/src/drivers/mqtt/driver.test.ts
+  s_904cad706d0095::t_f0c2d873696351 139-159
+controller/server/src/drivers/mqtt/driver.ts
+  s_904cad706d0095::t_7c1afac02e0f91 11-18,30,43,102-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a96cd65827bae3ac0554f414d56d2987be72ecfc",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
