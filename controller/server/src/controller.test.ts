@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_CLASS_SPEEDS, emptyConfig } from './config.ts';
+import { DEFAULT_CLASS_SPEEDS, emptyConfig, parseConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { Controller } from './controller.ts';
 import type { Position, State } from './controller.ts';
@@ -1719,5 +1719,27 @@ describe('engine', () => {
     expect(saved.timings).toHaveLength(old.length);
     expect(saved.timings.find((t) => t.kind === 'start')!.ms).toBe(1200);
     expect(saved.timings.filter((t) => t.kind !== 'start')).toEqual(old.filter((t) => t.kind !== 'start'));
+  });
+
+  it('saves fractional and 0 ms measurements as whole milliseconds of at least 1', async () => {
+    const layout = siding();
+    buildEngine(layout, {});
+    boxes.positioned('s1', 'straight');
+    boards.positioned('s2', 'straight');
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    await controller.calibrate('t1', 'start');
+    // As performance.now() does: fractional milliseconds.
+    clock.advance(1200.6);
+    await controller.calibrate('t1', 'passing');
+    // Marked again right away: 0 ms.
+    await controller.calibrate('t1', 'atStop');
+    await controller.calibrate('t1', 'stop');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().errors).toEqual([]);
+    const timings = controller.state().config.trains[0]!.timings;
+    expect(timings.find((t) => t.kind === 'start')!.ms).toBe(1201);
+    expect(timings.find((t) => t.kind === 'stop' && t.blockId === 'main')!.ms).toBe(1);
+    const written = JSON.parse(JSON.stringify(saved.at(-1)));
+    expect(parseConfig(written, [POWERED_UP_INFO, ASERIES_INFO, MQTT_INFO]).trains[0]!.timings).toEqual(timings);
   });
 });

@@ -597,8 +597,10 @@ export class Engine {
     return cells;
   }
 
-  /** Keeps the newest timing per key. */
-  private keepTiming(run: Calibration, timing: Timing): void {
+  /** Keeps the newest timing per key, in whole milliseconds of at least 1 as the config wants. */
+  private keepTiming(run: Calibration, measured: Timing): void {
+    // The system clock gives fractions, and two quick marks give 0.
+    const timing = { ...measured, ms: Math.max(1, Math.round(measured.ms)) };
     run.timings = run.timings.filter((t) =>
       !(t.blockId === timing.blockId && t.kind === timing.kind && t.from === timing.from && t.to === timing.to));
     run.timings.push(timing);
