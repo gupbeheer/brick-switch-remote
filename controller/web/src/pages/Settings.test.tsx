@@ -294,6 +294,70 @@ describe('Settings hardware', () => {
   });
 });
 
+describe('Settings refusals', () => {
+  beforeEach(() => void vi.spyOn(navigator, 'language', 'get').mockReturnValue('en'));
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const lamp: LightConfig = { id: 'l1', name: 'Lamp', deviceId: 'd2', settings: {}, follow: { kind: 'manual' } };
+  const entry: SignalConfig = { id: 'g1', name: 'Entry', lights: { stop: 'l1' }, mode: 'manual', rules: [] };
+  const shown = () => {
+    const base = state();
+    return state({ config: { ...base.config, lights: [lamp], signals: [entry] } });
+  };
+  function page(initial: State) {
+    const send = vi.fn();
+    const view = (next: State, error: string | null) => <Settings state={next} send={send} serverError={error} />;
+    const { rerender } = render(view(initial, null));
+    return (error: string | null, next = initial) => rerender(view(next, error));
+  }
+  const alerts = () => screen.queryAllByRole('alert');
+  const only = (name: string) => {
+    expect(alerts()).toHaveLength(1);
+    expect(form(name).getByRole('alert').textContent).toContain('refused!');
+  };
+
+  it.each(['Loco hub', 'Yard entry', 'New switch', 'New train', 'Lamp', 'New light', 'Entry', 'New signal'])(
+    'shows the refusal of a save under the form %s',
+    (name) => {
+      const answer = page(shown());
+      submit(name);
+      expect(alerts()).toHaveLength(0);
+      // Something else can change before the reply.
+      answer(null, shown());
+      answer('refused!', shown());
+      only(name);
+      // Dismissed at the top, or gone with the next command.
+      answer(null);
+      expect(alerts()).toHaveLength(0);
+    },
+  );
+
+  it('shows the refusal under the form that adds a device, emptied as it is', () => {
+    const answer = page(shown());
+    change(form('Add device'), 'Driver', 'mqtt');
+    change(form('Add device'), 'Board name', 'b2');
+    submit('Add device');
+    answer('refused!');
+    only('Add device');
+  });
+
+  it('does not show the refusal of a later command under a form', () => {
+    const answer = page(shown());
+    submit('Lamp');
+    fireEvent.click(form('Loco hub').getByRole('button', { name: 'Connect' }));
+    answer('refused!');
+    expect(alerts()).toHaveLength(0);
+  });
+
+  it('shows no old error under a form that sent nothing', () => {
+    render(<Settings state={shown()} send={vi.fn()} serverError="refused!" />);
+    expect(alerts()).toHaveLength(0);
+  });
+});
+
 describe('Settings lights and signals', () => {
   beforeEach(() => void vi.spyOn(navigator, 'language', 'get').mockReturnValue('en'));
   afterEach(() => {

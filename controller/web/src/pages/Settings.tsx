@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { defaults } from '../../../server/src/drivers/fields.ts';
@@ -18,6 +18,26 @@ function submit(save: () => void) {
     event.preventDefault();
     save();
   };
+}
+
+/** The commands the tab has sent, and the server's refusal of the last one. */
+const Replies = createContext<{ commands: number; serverError: string | null }>({ commands: 0, serverError: null });
+
+/**
+ * The server's refusal of the save that a form sent, shown by that form as it may be far below
+ * the banner at the top. An error after another command is about that one.
+ */
+function useRefusal() {
+  const { commands, serverError } = useContext(Replies);
+  const [mine, setMine] = useState<number | null>(null);
+  const refusal = mine === commands && serverError !== null && (
+    <p className="alert" role="alert">
+      {t('serverError', { message: serverError })}
+    </p>
+  );
+  /** To be called along with the send. */
+  const sentSave = () => setMine(commands + 1);
+  return [refusal, sentSave] as const;
 }
 
 function Buttons({ onDelete }: { onDelete?: () => void }) {
@@ -54,12 +74,13 @@ interface DeviceProps {
 function DeviceForm({ device, driver, state, send }: DeviceProps) {
   const [name, setName] = useState(device.name);
   const [settings, setSettings] = useState(device.settings);
+  const [refusal, sentSave] = useRefusal();
+  const save = () => {
+    send({ type: 'saveDevice', device: { ...device, name, settings } });
+    sentSave();
+  };
   return (
-    <form
-      className="card"
-      aria-label={device.name || t('device')}
-      onSubmit={submit(() => send({ type: 'saveDevice', device: { ...device, name, settings } }))}
-    >
+    <form className="card" aria-label={device.name || t('device')} onSubmit={submit(save)}>
       <DeviceStatusLine device={device} state={state} />
       {fittingActions(state, device).length > 0 && (
         <div className="row">
@@ -75,6 +96,7 @@ function DeviceForm({ device, driver, state, send }: DeviceProps) {
         onChange={setSettings}
       />
       <Buttons onDelete={() => send({ type: 'deleteDevice', id: device.id })} />
+      {refusal}
     </form>
   );
 }
@@ -82,9 +104,11 @@ function DeviceForm({ device, driver, state, send }: DeviceProps) {
 function NewDeviceForm({ state, send }: { state: State; send: Send }) {
   const [draft, setDraft] = useState<{ driver: string; name: string; settings: Values } | null>(null);
   const driver = state.drivers.find((item) => item.id === draft?.driver);
+  const [refusal, sentSave] = useRefusal();
   const save = () => {
     if (!draft) return;
     send({ type: 'saveDevice', device: { id: newId(), ...draft } });
+    sentSave();
     setDraft(null);
   };
   const choose = (id: string) => {
@@ -120,6 +144,7 @@ function NewDeviceForm({ state, send }: { state: State; send: Send }) {
           <Buttons />
         </>
       )}
+      {refusal}
     </form>
   );
 }
@@ -341,6 +366,8 @@ function ItemForm({ role, item, state, send }: ItemProps) {
     return item && driver ? { driver, settings: item.settings } : null;
   });
 
+  const [refusal, sentSave] = useRefusal();
+
   const devices = state.config.devices.filter((device) =>
     state.drivers.some((driver) => driver.id === device.driver && driver.roles.includes(role)),
   );
@@ -356,6 +383,7 @@ function ItemForm({ role, item, state, send }: ItemProps) {
     if (role === 'train') send({ type: 'saveTrain', train: next });
     else if (role === 'switch') send({ type: 'saveSwitch', switch: next });
     else send({ type: 'saveLight', light: { ...next, follow } });
+    sentSave();
     if (item) return;
     setName('');
     setDeviceId(undefined);
@@ -399,6 +427,7 @@ function ItemForm({ role, item, state, send }: ItemProps) {
           <FollowField follow={follow} state={state} onChange={setFollow} />
         ))}
       <Buttons onDelete={item && remove} />
+      {refusal}
     </form>
   );
 }
@@ -503,9 +532,11 @@ function SignalForm({ item, state, send }: { item?: SignalConfig; state: State; 
   };
   const setRule = (index: number, rule: Rule) =>
     set({ rules: draft.rules.map((old, i) => (i === index ? rule : old)) });
+  const [refusal, sentSave] = useRefusal();
 
   const save = () => {
     send({ type: 'saveSignal', signal: { ...draft, id: item?.id ?? newId() } });
+    sentSave();
     // The server refuses a signal without a light; keep what was typed then.
     if (!item && Object.keys(draft.lights).length > 0) setDraft({ id: '', ...newSignal() });
   };
@@ -563,6 +594,7 @@ function SignalForm({ item, state, send }: { item?: SignalConfig; state: State; 
         </fieldset>
       )}
       <Buttons onDelete={item && (() => send({ type: 'deleteSignal', id: item.id }))} />
+      {refusal}
     </form>
   );
 }
@@ -588,7 +620,7 @@ function Hardware({ state, send, serverError, connected = true }: Props) {
   };
   // The keys hold the whole item, so a change made in another browser shows up in the form.
   return (
-    <>
+    <Replies value={{ commands, serverError }}>
       <Devices state={state} send={counted} />
 
       {state.drivers.some((driver) => driver.driverFields.length > 0) && <h2>{t('driverSettings')}</h2>}
@@ -635,7 +667,7 @@ function Hardware({ state, send, serverError, connected = true }: Props) {
           )}
         </div>
       </form>
-    </>
+    </Replies>
   );
 }
 
