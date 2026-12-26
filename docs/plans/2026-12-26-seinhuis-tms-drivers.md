@@ -235,7 +235,7 @@ controller/web/src/
 
 **Does NOT cover:** the web page (Tasks 7, 8).
 
-- [ ] **Step 1: Failing tests** (fake drivers built in the test file; port the existing controller tests to them):
+- [x] **Step 1: Failing tests** (fake drivers built in the test file; port the existing controller tests to them):
   - Every config change runs `parseConfig` and then each driver's `check` on its part; a `check` message refuses the change, names the driver and saves nothing; then `configure` is called with the new part.
   - `throwSwitch` on a device whose status is not ready → error "<device name> is not ready", driver not called.
   - `stopAll` with one driver whose `stopAll` never settles → resolves within 1.2 s, the other drivers' `stopAll` were called, an error names the late driver.
@@ -244,10 +244,10 @@ controller/web/src/
   - `deleteDevice` with a switch on it refused; a switch linked in the layout still cannot be deleted.
   - Protocol: each new message parsed and refused without the PIN; the removed message types are unknown.
   - Server: no `state` message ever contains the board password (send one, search the JSON text).
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src` — Expected: FAIL.
-- [ ] **Step 3: Implement.** `main.ts` builds `new ASeriesDriver(new PacketQueue(createAdvertiser()))`, `new PoweredUpDriver(new PoweredUpHubs())` and `await createMqtt(process.env, boards)` (where `boards` reads the current config's mqtt devices and board password), starts each (one failing `start` is reported, the others still run), loads the config with `DRIVER_INFOS`, prints the MQTT port next to the URLs, and closes all drivers on shutdown after `stopAll`.
-- [ ] **Step 4: Run** `cd controller && npx vitest run server/src` — Expected: PASS. Then `npx tsc -p server`.
-- [ ] **Step 5: Commit** `git commit -m "Drive trains and switches through drivers"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src` — Expected: FAIL.
+- [x] **Step 3: Implement.** `main.ts` builds `new ASeriesDriver(new PacketQueue(createAdvertiser()))`, `new PoweredUpDriver(new PoweredUpHubs())` and `await createMqtt(process.env, boards)` (where `boards` reads the current config's mqtt devices and board password), starts each (one failing `start` is reported, the others still run), loads the config with `DRIVER_INFOS`, prints the MQTT port next to the URLs, and closes all drivers on shutdown after `stopAll`.
+- [x] **Step 4: Run** `cd controller && npx vitest run server/src` — Expected: PASS. Then `npx tsc -p server`.
+- [x] **Step 5: Commit** `git commit -m "Drive trains and switches through drivers"`
 
 ### Task 7: Settings page from driver fields
 
