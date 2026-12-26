@@ -1,0 +1,21 @@
+controller/server/scripts/hardware-check.test.ts
+  s_904cad706d0095::t_32cc7934da6bca 8,40,42,46,75-76,79-99,180,188
+controller/server/scripts/hardware-check.ts
+  s_904cad706d0095::t_2ed6026f4e5a11 7,26-49,55,72,82,146-148,152-154,177,180-183,185-192,216-221,226-228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ce7cda0b64531b059999d2a5d8d19781703bf59c",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
