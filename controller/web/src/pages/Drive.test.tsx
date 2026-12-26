@@ -88,6 +88,19 @@ describe('Drive lights', () => {
     expect(row('Red lamp').queryByRole('button')).toBeNull();
   });
 
+  it('puts each light and signal on one line, with no row in a row', () => {
+    drive(state(
+      [light('l1', 'Lamp A'), light('l2', 'Lamp B', { kind: 'switch', switchId: 's1', onWhen: 'turn' })],
+      [signal({})],
+    ));
+    for (const name of ['Lamp A', 'Lamp B', 'S1']) {
+      const line = screen.getByRole('group', { name });
+      expect(line.className).toBe('line');
+      expect(line.querySelector('.row')).toBeNull();
+      expect(line.firstElementChild?.tagName).toBe('H3');
+    }
+  });
+
   it('has no card without lights', () => {
     drive(state([]));
     expect(screen.queryByRole('heading', { name: 'Lights' })).toBeNull();

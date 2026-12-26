@@ -23,6 +23,9 @@
       .card { background: #fff; border: 1px solid #767676; border-radius: 8px; padding: 12px; margin: 0 0 8px; }
       .row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 8px; }
       .row > * { flex: 1 1 8rem; min-width: 0; }
+      .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 44px; }
+      .line + .line { margin-top: 8px; }
+      .line > h3 { flex: 1 1 8rem; min-width: 0; }
       label { display: flex; flex-direction: column; gap: 2px; }
       label.check { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; }
       .card > label, .card > div > label:not(.check) { margin-top: 8px; }

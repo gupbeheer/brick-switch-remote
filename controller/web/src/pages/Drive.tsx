@@ -113,21 +113,19 @@ function LightRow({ light, state, send }: { light: Light; state: State; send: Se
       return <p>{t('follows', { name: followed?.name || t('unnamed') })}</p>;
     }
     return (
-      <div className="row">
-        <button
-          type="button"
-          aria-pressed={light.on}
-          disabled={!light.ready}
-          onClick={() => send({ type: 'setLight', lightId: light.id, on: !light.on })}
-        >
-          {t('on')}
-        </button>
-      </div>
+      <button
+        type="button"
+        aria-pressed={light.on}
+        disabled={!light.ready}
+        onClick={() => send({ type: 'setLight', lightId: light.id, on: !light.on })}
+      >
+        {t('on')}
+      </button>
     );
   }
 
   return (
-    <div className="row" role="group" aria-label={name}>
+    <div className="line" role="group" aria-label={name}>
       <h3>{name}</h3>
       {control()}
     </div>
@@ -142,27 +140,22 @@ function SignalRow({ signal, state, send }: { signal: Signal; state: State; send
   const offered = ASPECTS.filter((aspect) => aspect !== 'caution' || lights.caution !== undefined);
 
   return (
-    <div role="group" aria-label={name}>
-      <div className="row">
-        <h3>{name}</h3>
-        <p>
-          {t('aspect')}: {t(`aspect.${signal.aspect}`)}
-        </p>
-      </div>
-      {signal.mode === 'manual' && (
-        <div className="row">
-          {offered.map((aspect) => (
-            <button
-              key={aspect}
-              type="button"
-              aria-pressed={signal.aspect === aspect}
-              onClick={() => send({ type: 'setSignal', signalId: signal.id, aspect })}
-            >
-              {t(`aspect.${aspect}`)}
-            </button>
-          ))}
-        </div>
-      )}
+    <div className="line" role="group" aria-label={name}>
+      <h3>{name}</h3>
+      <p>
+        {t('aspect')}: {t(`aspect.${signal.aspect}`)}
+      </p>
+      {signal.mode === 'manual' &&
+        offered.map((aspect) => (
+          <button
+            key={aspect}
+            type="button"
+            aria-pressed={signal.aspect === aspect}
+            onClick={() => send({ type: 'setSignal', signalId: signal.id, aspect })}
+          >
+            {t(`aspect.${aspect}`)}
+          </button>
+        ))}
     </div>
   );
 }
