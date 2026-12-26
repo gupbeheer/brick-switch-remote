@@ -123,7 +123,7 @@ git commit -m "Add the light role to the driver interface"
 
 **Does NOT cover:** cross-driver channel rules (Task 3, driver `check`).
 
-- [ ] **Step 1: Write failing tests** in `config.test.ts`
+- [x] **Step 1: Write failing tests** in `config.test.ts`
 
 - `converts a version 2 file`: a v2 file with a PIN `1234` and one switch → loaded config has `version: 3`, `lights: []`, `signals: []`, the same switch, `pin` kept; `config.v2.json.bak` holds the original bytes; the file on disk now has `"version": 3`.
 - `parses a light`: device on `aseries`, light `{ id: 'l1', name: 'Station', deviceId, settings: {}, follow: { kind: 'manual' } }` → settings filled with the driver's `lightFields` defaults (use a test info with a `power` field default 100).
@@ -133,21 +133,21 @@ git commit -m "Add the light role to the driver interface"
 - Refusals, each with its field path: a signal with no lights (`signals[0].lights: at least one light`); an unknown aspect key; a light id that does not exist; one light in two signals (`signals[1].lights.stop: already in signal S1`); a signal light whose follow is not manual (`signals[0].lights.stop: light follows something`); a rule condition to an unknown switch or train; `mode` other than manual / auto; a manual signal with rules is accepted and keeps them.
 - `version 2 passed to parseConfig is refused` → `invalid config: version` (only `loadConfig` converts).
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run server/src/config.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `items()` gains the `light` role (key `lights`, fields `info.lightFields`) and parses `follow` after `trains` and `switches` are known. Signals are parsed last. `loadConfig`: a file with `version: 2` gets `lights: []` and `signals: []` and version 3, then the same save path as the v1 conversion, with `config.v2.json.bak`. A v1 file converts straight to version 3. Name length and id rules as for switches.
 
-- [ ] **Step 4: Run tests of the config and its users**
+- [x] **Step 4: Run tests of the config and its users**
 
 Run: `npx vitest run server/src/config.test.ts server/src/controller.test.ts server/src/server.test.ts server/src/startup.test.ts && npx tsc -p server`
 Expected: PASS (update fixtures that build a version 2 config to version 3 with `lights: [], signals: []`).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/server/src
@@ -272,25 +272,25 @@ git commit -m "Pure follow and signal rules"
 
 **Security flag:** `security` (input validation)
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 - A layout without `lamps` / `signals` parses with both `[]` (old files).
 - A lamp on an empty square and on a track square both parse.
 - Refused, with path and reason: lamp outside the grid; two lamps on one square (`lamps[1]: duplicate position`); one light on two lamps (`lamps[1].lightId: already on another lamp`); unknown light with `links` given (`lamps[0].lightId: no such light`); signal on a square without track (`signals[0]: no track there`); two signals on one square; one signal id twice; `toward` not 0–7; unknown signal id with `links`.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run server/src/layout`
 Expected: FAIL
 
-- [ ] **Step 3: Implement** in `parseLayout`, after `cells`, using the same `integer`, `text`, `invalid` helpers. `emptyLayout()` (or whatever creates a new layout) includes `lamps: []`, `signals: []`.
+- [x] **Step 3: Implement** in `parseLayout`, after `cells`, using the same `integer`, `text`, `invalid` helpers. `emptyLayout()` (or whatever creates a new layout) includes `lamps: []`, `signals: []`.
 
-- [ ] **Step 4: Run tests of the layout and its users**
+- [x] **Step 4: Run tests of the layout and its users**
 
 Run: `npx vitest run server/src/layout web/src/track && npx tsc -p server`
 Expected: PASS (add `lamps: [], signals: []` to layout fixtures where types need it)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/server/src/layout controller/web/src/track
