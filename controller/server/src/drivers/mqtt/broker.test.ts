@@ -1,5 +1,6 @@
+import { Aedes, type Client } from 'aedes';
 import { connect as open, connectAsync, type IClientOptions, type MqttClient } from 'mqtt';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startBroker } from './broker.ts';
 
 const SERVER = { username: 'seinhuis-server', password: 'server-token' };
@@ -71,6 +72,80 @@ describe('MQTT broker login', () => {
     await broker.close();
     await cut;
     expect(Date.now() - start).toBeLessThan(500);
+  });
+});
+
+describe('MQTT broker login limit', () => {
+  const attempt = (options: IClientOptions) => {
+    const client = open(`mqtt://127.0.0.1:${broker.port}`, { reconnectPeriod: 0, ...options });
+    clients.push(client);
+    client.on('error', () => {});
+    return client;
+  };
+
+  it('refuses a ninth login at once while eight are being checked', async () => {
+    const guesses = Array.from({ length: 8 }, () => connect({ ...BOARD, password: 'wrong-password' }).catch(() => 'refused'));
+    await pause(200);
+    for (const options of [{ ...BOARD, password: 'wrong-password' }, BOARD]) {
+      const start = Date.now();
+      await expect(connect(options)).rejects.toMatchObject(WRONG);
+      expect(Date.now() - start).toBeLessThan(500);
+    }
+    // The server itself is not locked out by strangers.
+    await expect(connect(SERVER)).resolves.toBeDefined();
+    await Promise.all(guesses);
+    await expect(connect(BOARD)).resolves.toBeDefined();
+  });
+
+  it('still delays the eighth login', async () => {
+    for (let i = 0; i < 7; i++) attempt({ ...BOARD, password: 'wrong-password' });
+    await pause(200);
+    const start = Date.now();
+    await expect(connect({ ...BOARD, password: 'wrong-password' })).rejects.toMatchObject(WRONG);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(950);
+  });
+});
+
+describe('MQTT broker connections that fail after the password check', () => {
+  // Storing the will is a step between the password check and the client being connected.
+  async function ownBroker(putWill: (client: Client) => Promise<never> | Promise<void>) {
+    const create = vi.spyOn(Aedes, 'createBroker');
+    await broker.close();
+    broker = await startBroker({ port: 0, host: '127.0.0.1', serverPassword: SERVER.password, boards: () => boards });
+    const aedes = await (create.mock.results[0]!.value as Promise<Aedes>);
+    create.mockRestore();
+    const persistence = (aedes as unknown as { persistence: { putWill(client: Client): Promise<unknown> } }).persistence;
+    vi.spyOn(persistence, 'putWill').mockImplementation(putWill);
+  }
+
+  const will = { topic: 'seinhuis/b1/status', payload: Buffer.from('offline'), qos: 1 as const, retain: true };
+
+  it('leaves nothing behind', async () => {
+    let closed: ReturnType<typeof vi.spyOn> | undefined;
+    await ownBroker(async (client) => {
+      closed = vi.spyOn(client, 'close');
+      throw new Error('storage failed');
+    });
+    const client = open(`mqtt://127.0.0.1:${broker.port}`, { ...BOARD, will, reconnectPeriod: 0 });
+    clients.push(client);
+    client.on('error', () => {});
+    await new Promise((resolve) => client.once('close', () => resolve(undefined)));
+    await pause(200);
+    closed!.mockClear();
+    boards.password = 'another-password';
+    broker.recheck();
+    expect(closed).not.toHaveBeenCalled();
+  });
+
+  it('cuts off a board that lost its login while it was connecting', async () => {
+    await ownBroker(async () => {
+      boards.password = 'another-password';
+      broker.recheck();
+    });
+    const client = open(`mqtt://127.0.0.1:${broker.port}`, { ...BOARD, will, reconnectPeriod: 0 });
+    clients.push(client);
+    client.on('error', () => {});
+    await new Promise((resolve) => client.once('close', () => resolve(undefined)));
   });
 });
 

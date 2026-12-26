@@ -5,6 +5,8 @@ import { Aedes, type Client } from 'aedes';
 
 export const SERVER_USER = 'seinhuis-server';
 const REFUSAL_DELAY_MS = 1000;
+/** A wrong login waits before its refusal; this many may wait at the same time. */
+const MAX_WAITING_LOGINS = 8;
 /** Every message here is tiny; without a limit a stranger could send 256 MB before logging in. */
 const MAX_PACKET_BYTES = 4096;
 
@@ -57,9 +59,16 @@ export async function startBroker(options: {
 
     authenticate: (client, username, password, done) => {
       const secret = password?.toString() ?? '';
+      const fromServer = username === SERVER_USER && same(secret, options.serverPassword);
+      // Refused before the password is looked at, so more connections give no more guesses. The
+      // server's own password is random, and strangers must not be able to lock the server out.
+      if (!fromServer && refusals.size >= MAX_WAITING_LOGINS) {
+        done(null, false);
+        return;
+      }
       let login: Login | undefined;
       if (username === SERVER_USER) {
-        if (same(secret, options.serverPassword)) login = { board: null, password: secret };
+        if (fromServer) login = { board: null, password: secret };
       } else if (username !== undefined && boardAllowed(username, secret)) {
         login = { board: username, password: secret };
       }
@@ -68,7 +77,6 @@ export async function startBroker(options: {
         // the login: nobody can push the server or another board off.
         client.id = login.board === null ? 'server' : `board:${login.board}`;
         logins.set(client, login);
-        if (login.board !== null) connected.add(client);
         done(null, true);
         return;
       }
@@ -93,6 +101,13 @@ export async function startBroker(options: {
     },
 
     authorizeForward: (client, packet) => (who(client) === undefined ? null : packet),
+  });
+  // Only now is `clientDisconnect` certain to follow, also when the connection fails.
+  aedes.on('client', (client) => {
+    if (!logins.get(client)?.board) return;
+    connected.add(client);
+    // Its login may have been revoked while it was connecting.
+    if (who(client) === undefined) client.close();
   });
   // A board that lost its login may not publish its will either, so the broker reports it gone.
   // Otherwise its retained `online` would stay for good.
