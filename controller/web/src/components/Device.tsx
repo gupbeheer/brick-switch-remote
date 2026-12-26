@@ -17,19 +17,23 @@ export function DeviceStatusLine({ device, state }: { device: DeviceConfig; stat
   );
 }
 
-/** The actions that fit the device's status, with what is running while it is busy. */
-export function DeviceActions({ device, state, send }: { device: DeviceConfig; state: State; send: Send }) {
+/** The device's actions that fit its status. */
+export function fittingActions(state: State, device: DeviceConfig): string[] {
   const driver = state.drivers.find(({ id }) => id === device.driver)!;
   const status = state.devices[device.id]?.status;
+  return driver.deviceActions.filter((action) => !status || (driver.actionWhen?.[action]?.includes(status) ?? true));
+}
+
+/** The buttons for those actions, with what is running while the device is busy. */
+export function DeviceActions({ device, state, send }: { device: DeviceConfig; state: State; send: Send }) {
   const busy = state.busy.includes(device.id);
-  const fits = (action: string) => !status || (driver.actionWhen?.[action]?.includes(status) ?? true);
   const label = (action: string) => {
     if (action === 'connect' && busy) return t('connecting');
     if (action === 'pair' && busy) return t('pairing');
     if (action === 'pair' && isReady(state, device.id)) return t('pairAgain');
-    return t(`drivers.${driver.id}.actions.${action}`);
+    return t(`drivers.${device.driver}.actions.${action}`);
   };
-  return driver.deviceActions.filter(fits).map((action) => (
+  return fittingActions(state, device).map((action) => (
     <button
       key={action}
       type="button"

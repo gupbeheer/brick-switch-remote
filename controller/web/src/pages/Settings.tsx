@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { defaults } from '../../../server/src/drivers/fields.ts';
 import type { DeviceConfig, DriverInfo, Role, Settings as Values, TrainConfig } from '../../../server/src/drivers/types.ts';
-import { DeviceActions, DeviceStatusLine } from '../components/Device.tsx';
+import { DeviceActions, DeviceStatusLine, fittingActions } from '../components/Device.tsx';
 import { FieldsForm } from '../components/FieldsForm.tsx';
 import { t } from '../i18n/i18n.ts';
 import type { Send } from '../useServer.ts';
@@ -58,9 +58,11 @@ function DeviceForm({ device, driver, state, send }: DeviceProps) {
       onSubmit={submit(() => send({ type: 'saveDevice', device: { ...device, name, settings } }))}
     >
       <DeviceStatusLine device={device} state={state} />
-      <div className="row">
-        <DeviceActions device={device} state={state} send={send} />
-      </div>
+      {fittingActions(state, device).length > 0 && (
+        <div className="row">
+          <DeviceActions device={device} state={state} send={send} />
+        </div>
+      )}
       <NameField value={name} onChange={setName} />
       <FieldsForm
         driver={driver.id}
@@ -160,32 +162,36 @@ interface DriverSettingsProps {
   driver: DriverInfo;
   state: State;
   send: Send;
+  /** How many commands the tab has sent. */
+  commands: number;
   serverError: string | null;
   connected: boolean;
 }
 
-function DriverSettingsForm({ driver, state, send, serverError, connected }: DriverSettingsProps) {
+function DriverSettingsForm({ driver, state, send, commands, serverError, connected }: DriverSettingsProps) {
   const saved = state.config.drivers[driver.id] ?? {};
   const [settings, setSettings] = useState(saved);
-  /** The save that the server may still refuse: what was typed, and the state it was sent in. */
-  const [sent, setSent] = useState<{ typed: Values; at: State; accepted: boolean } | null>(null);
+  /** The save that is not answered yet: what may be put back, and when it was sent. */
+  const [sent, setSent] = useState<{ typed: Values | null; at: State; command: number } | null>(null);
 
-  // The server answers a refused save with an error and an accepted one with a new state. A state
-  // for something else can come first, so a later error still brings the typed text back.
-  if (sent && serverError !== null) {
-    setSettings(sent.typed);
+  // The server answers a refused save with an error and an accepted one with a new state.
+  if (sent && !connected) {
     setSent(null);
-  } else if (sent && !connected) {
-    setSent(null);
-  } else if (sent && !sent.accepted && state !== sent.at) {
+  } else if (sent && state !== sent.at && (serverError === null || !sent.typed)) {
     // A typed secret must not stay in the page.
     setSettings(saved);
-    setSent({ ...sent, accepted: true });
+    setSent(null);
+  } else if (sent?.typed && commands !== sent.command) {
+    // A later error may be about that other command.
+    setSent({ ...sent, typed: null });
+  } else if (sent?.typed && serverError !== null) {
+    setSettings(sent.typed);
+    setSent(null);
   }
 
   const save = () => {
     send({ type: 'saveDriverSettings', driver: driver.id, settings });
-    setSent({ typed: settings, at: state, accepted: false });
+    setSent({ typed: settings, at: state, command: commands + 1 });
   };
   const change = (next: Values) => {
     setSent(null);
@@ -296,10 +302,15 @@ function Items({ role, title, state, send }: { role: Role; title: ReactNode; sta
 
 function Hardware({ state, send, serverError, connected = true }: Props) {
   const { hasPin } = state.config;
+  const [commands, setCommands] = useState(0);
+  const counted: Send = (message) => {
+    setCommands((count) => count + 1);
+    send(message);
+  };
   // The keys hold the whole item, so a change made in another browser shows up in the form.
   return (
     <>
-      <Devices state={state} send={send} />
+      <Devices state={state} send={counted} />
 
       {state.drivers.some((driver) => driver.driverFields.length > 0) && <h2>{t('driverSettings')}</h2>}
       {state.drivers
@@ -309,21 +320,22 @@ function Hardware({ state, send, serverError, connected = true }: Props) {
             key={JSON.stringify([driver.id, state.config.drivers[driver.id], state.secretsSet[driver.id]])}
             driver={driver}
             state={state}
-            send={send}
+            send={counted}
+            commands={commands}
             serverError={serverError}
             connected={connected}
           />
         ))}
 
-      <Items role="switch" title={t('switches')} state={state} send={send} />
-      <Items role="train" title={t('trains')} state={state} send={send} />
+      <Items role="switch" title={t('switches')} state={state} send={counted} />
+      <Items role="train" title={t('trains')} state={state} send={counted} />
 
       <h2>{t('pin')}</h2>
       <form
         className="card"
         onSubmit={(event) => {
           event.preventDefault();
-          send({ type: 'setPin', pin: String(new FormData(event.currentTarget).get('pin')) });
+          counted({ type: 'setPin', pin: String(new FormData(event.currentTarget).get('pin')) });
           event.currentTarget.reset();
         }}
       >
@@ -336,7 +348,7 @@ function Hardware({ state, send, serverError, connected = true }: Props) {
         <div className="row">
           <button type="submit">{t('save')}</button>
           {hasPin && (
-            <button type="button" onClick={() => send({ type: 'setPin', pin: null })}>
+            <button type="button" onClick={() => counted({ type: 'setPin', pin: null })}>
               {t('removePin')}
             </button>
           )}

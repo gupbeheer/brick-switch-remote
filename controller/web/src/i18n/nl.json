@@ -109,7 +109,7 @@
   "secretSet": "Ingesteld",
   "secretNotSet": "Niet ingesteld",
   "clear": "Wissen",
-  "clearSecretConfirm": "{label} wissen? Alle borden worden afgemeld.",
+  "clearSecretConfirm": "{label} wissen? Alles wat het gebruikt, moet opnieuw inloggen.",
   "choose": "Kies…",
   "notFound": "niet gevonden",
   "needDevice": "Voeg eerst een apparaat toe.",

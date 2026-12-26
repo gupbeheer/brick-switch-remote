@@ -214,14 +214,27 @@ describe('Settings hardware', () => {
     expect(password()).toBe('short');
   });
 
-  it('puts a refused password back when another state came before the refusal', () => {
+  it('keeps the field empty when another command is refused after an accepted save', () => {
     const send = vi.fn();
     const { rerender } = render(page(send, state(set)));
-    typePassword('short');
-    const next = state(set);
-    rerender(page(send, next));
-    rerender(page(send, next, 'password too short'));
-    expect(password()).toBe('short');
+    typePassword('correct horse');
+    const accepted = state(set);
+    rerender(page(send, accepted));
+    fireEvent.click(form('Loco hub').getByRole('button', { name: 'Connect' }));
+    rerender(page(send, accepted, 'no such hub'));
+    expect(password()).toBe('');
+  });
+
+  it('does not put the password back for an error after another command', () => {
+    const send = vi.fn();
+    const first = state(set);
+    const { rerender } = render(page(send, first));
+    typePassword('correct horse');
+    fireEvent.click(form('Loco hub').getByRole('button', { name: 'Connect' }));
+    // The other command can be refused before the save is answered.
+    rerender(page(send, first, 'no such hub'));
+    rerender(page(send, state(set), 'no such hub'));
+    expect(password()).toBe('');
   });
 
   it('keeps a typed password when the connection is lost before the answer', () => {
@@ -235,8 +248,8 @@ describe('Settings hardware', () => {
   });
 
   it.each([
-    ['en', 'MQTT board', 'Clear', 'Clear the board password? Every board will be logged out.'],
-    ['nl', 'MQTT-bord', 'Wissen', 'Bordwachtwoord wissen? Alle borden worden afgemeld.'],
+    ['en', 'MQTT board', 'Clear', 'Clear board password? Whatever uses it will have to log in again.'],
+    ['nl', 'MQTT-bord', 'Wissen', 'Bordwachtwoord wissen? Alles wat het gebruikt, moet opnieuw inloggen.'],
   ])('asks before clearing the board password (%s)', (language, name, button, question) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
@@ -248,6 +261,14 @@ describe('Settings hardware', () => {
     expect(send.mock.calls).toEqual([
       [{ type: 'saveDriverSettings', driver: 'mqtt', settings: { boardPassword: null } }],
     ]);
+  });
+
+  it('has no row for actions on a device without them', () => {
+    settings({ devices: { ...state().devices, d1: { ready: true, status: 'connected' } } });
+    const empty = (name: string) =>
+      [...screen.getByRole('form', { name }).querySelectorAll('.row')].filter((row) => !row.firstChild);
+    expect(empty('Station board')).toEqual([]);
+    expect(empty('Loco hub')).toEqual([]);
   });
 
   it('does not add a board without a board name', () => {
