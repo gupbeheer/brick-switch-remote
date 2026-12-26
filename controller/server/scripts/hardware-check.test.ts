@@ -5,7 +5,7 @@ import { FakeAdvertiser } from '../src/hardware/advertiser.ts';
 import { PAIRING, STOP, packet } from '../src/hardware/aSeries.ts';
 import { FakeHubs } from '../src/hardware/hubs.ts';
 import { PacketQueue } from '../src/hardware/packetQueue.ts';
-import { parseArgs, runHardwareCheck } from './hardware-check.ts';
+import { TimedAdvertiser, parseArgs, runHardwareCheck } from './hardware-check.ts';
 
 const clock = {
   now: () => Date.now(),
@@ -37,11 +37,13 @@ describe('hardware check', () => {
 
   function run(hubCount = 2, seconds = 9) {
     const done = vi.fn<(code: number) => void>();
+    const timed = new TimedAdvertiser(advertiser, clock);
     void runHardwareCheck({
+      advertiser: timed,
       hubCount,
       seconds,
       trains: new PoweredUpDriver(hubs),
-      points: new ASeriesDriver(new PacketQueue(advertiser)),
+      points: new ASeriesDriver(new PacketQueue(timed)),
       clock,
       signal: abort.signal,
       log: (line) => lines.push(line),
@@ -70,11 +72,31 @@ describe('hardware check', () => {
     expect(output()).toContain('Hub AA (AA)');
     expect(output()).toContain('Hub BB (BB)');
     expect(output()).toContain('Pairing… switch the box on now');
-    expect(output()).toContain('Pulse +60: 50 ms on air');
-    expect(output()).toContain('Pulse -60: 50 ms on air');
+    expect(output()).toContain('Pulse +60: advertise 0 ms, throw 50 ms');
+    expect(output()).toContain('Pulse -60: advertise 0 ms, throw 50 ms');
     expect(output()).toContain('Hubs still connected: 2 of 2');
     expect(output()).toContain('Pulses sent: 3');
-    expect(output()).toContain('Pulse time min/avg/max: 50/50/50 ms');
+    expect(output()).toContain('Advertise time min/avg/max: 0/0/0 ms');
+    expect(output()).toContain('Throw time min/avg/max: 50/50/50 ms');
+  });
+
+  it('times the advertise of each pulse apart from the whole throw', async () => {
+    addHub('AA');
+    const real = advertiser.advertise.bind(advertiser);
+    // The pulse packets take 10, 20 and 60 ms to go on air; every other packet 5 ms.
+    const delays = [10, 20, 60];
+    advertiser.advertise = async (uuids) => {
+      const pulse = [packet(60, 0), packet(-60, 0)].some((p) => p.join() === uuids.join());
+      await clock.sleep(pulse ? delays.shift()! : 5);
+      await real(uuids);
+    };
+    const done = run(1, 9);
+    await pass(20000);
+    expect(done).toHaveBeenCalledWith(0);
+    expect(output()).toContain('Pulse +60: advertise 10 ms, throw 65 ms');
+    expect(output()).toContain('Pulse -60: advertise 20 ms, throw 75 ms');
+    expect(output()).toContain('Advertise time min/avg/max: 10/30/60 ms');
+    expect(output()).toContain('Throw time min/avg/max: 65/85/115 ms');
   });
 
   it('waits for hubs that show up later', async () => {
@@ -155,7 +177,7 @@ describe('hardware check', () => {
     expect(output()).toContain('Error: could not stop hub Hub AA: radio gone');
   });
 
-  it('does not hang on a stop that never ends', async () => {
+  it('warns to switch the box off when the stop does not finish', async () => {
     addHub('AA');
     advertiser.advertise = () => new Promise<void>(() => {});
     const done = run(1, 3);
@@ -163,7 +185,7 @@ describe('hardware check', () => {
     abort.abort('interrupted');
     await pass(6000);
     expect(done).toHaveBeenCalledWith(1);
-    expect(output()).toContain('Error: stopping timed out');
+    expect(lines.at(-1)).toBe('Stop did not finish: switch the A Series box off');
   });
 
   it('reads the arguments', () => {

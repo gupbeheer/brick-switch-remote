@@ -4,6 +4,7 @@
 import { ASeriesDriver } from '../src/drivers/aseries/driver.ts';
 import { PoweredUpDriver } from '../src/drivers/poweredUp/driver.ts';
 import type { DeviceConfig, Driver, SwitchConfig, TrainConfig } from '../src/drivers/types.ts';
+import type { Advertiser } from '../src/hardware/advertiser.ts';
 import { createAdvertiser } from '../src/hardware/createAdvertiser.ts';
 import { PoweredUpHubs } from '../src/hardware/hubs.ts';
 import { PacketQueue } from '../src/hardware/packetQueue.ts';
@@ -22,11 +23,36 @@ export interface Clock {
   sleep(ms: number): Promise<void>;
 }
 
+/** Passes packets on and notes how long each one took to get on the air. */
+export class TimedAdvertiser implements Advertiser {
+  /** Per `advertise` call, in order; a call that failed has no time. */
+  readonly times: (number | undefined)[] = [];
+  #advertiser: Advertiser;
+  #clock: Clock;
+
+  constructor(advertiser: Advertiser, clock: Clock) {
+    this.#advertiser = advertiser;
+    this.#clock = clock;
+  }
+
+  async advertise(uuids: readonly string[]): Promise<void> {
+    const call = this.times.push(undefined) - 1;
+    const started = this.#clock.now();
+    await this.#advertiser.advertise(uuids);
+    this.times[call] = Math.round(this.#clock.now() - started);
+  }
+
+  stop(): Promise<void> {
+    return this.#advertiser.stop();
+  }
+}
+
 export interface HardwareCheck {
   hubCount: number;
   seconds: number;
   trains: Driver; // Powered Up
   points: Driver; // A Series
+  advertiser: TimedAdvertiser; // the one `points` sends through
   clock: Clock;
   /** Aborted with an Error for a failure, with anything else on a request to end. */
   signal: AbortSignal;
@@ -43,7 +69,7 @@ export function parseArgs(args: string[]): { hubCount: number; seconds: number }
 
 /** Runs the check and stops everything again. Returns the exit code. */
 export async function runHardwareCheck(check: HardwareCheck): Promise<number> {
-  const { hubCount, seconds, trains, points, clock, log } = check;
+  const { hubCount, seconds, trains, points, advertiser, clock, log } = check;
   const box: DeviceConfig = { id: 'box', name: 'A Series box', driver: 'aseries', settings: {} };
   const point: SwitchConfig = {
     id: 'point',
@@ -53,7 +79,7 @@ export async function runHardwareCheck(check: HardwareCheck): Promise<number> {
   };
   const hubs: DeviceConfig[] = [];
   const running: TrainConfig[] = [];
-  const times: number[] = [];
+  const pulses: { advertise: number; throw: number }[] = [];
   let failed = false;
 
   const fail = (message: string) => {
@@ -117,12 +143,15 @@ export async function runHardwareCheck(check: HardwareCheck): Promise<number> {
     for (let next = clock.now(); next < stopAt; next += PULSE_EVERY_MS) {
       const wait = next - clock.now();
       if (wait > 0) await step(() => clock.sleep(wait));
-      const forward = times.length % 2 === 0;
+      const forward = pulses.length % 2 === 0;
+      // Nothing else sends now, so the next packet is the pulse.
+      const call = advertiser.times.length;
       const started = clock.now();
       await step(() => points.throwSwitch(point, forward ? 'straight' : 'turn'));
       const took = Math.round(clock.now() - started);
-      times.push(took);
-      log(`Pulse ${forward ? '+' : '-'}${POWER}: ${took} ms on air`);
+      const onAir = advertiser.times[call]!;
+      pulses.push({ advertise: onAir, throw: took });
+      log(`Pulse ${forward ? '+' : '-'}${POWER}: advertise ${onAir} ms, throw ${took} ms`);
     }
     await step(() => clock.sleep(Math.max(0, stopAt - clock.now())));
   }
@@ -145,17 +174,22 @@ export async function runHardwareCheck(check: HardwareCheck): Promise<number> {
     await clock.sleep(STOP_ON_AIR_MS);
     return true;
   };
-  if (!(await Promise.race([stop(), clock.sleep(STOP_TIMEOUT_MS).then(() => false)]))) {
-    fail('stopping timed out');
-  }
+  const stopped = await Promise.race([stop(), clock.sleep(STOP_TIMEOUT_MS).then(() => false)]);
 
   log(`Hubs still connected: ${connected} of ${hubCount}`);
-  log(`Pulses sent: ${times.length}`);
-  if (times.length > 0) {
-    const average = Math.round(times.reduce((sum, time) => sum + time, 0) / times.length);
-    log(`Pulse time min/avg/max: ${Math.min(...times)}/${average}/${Math.max(...times)} ms`);
+  log(`Pulses sent: ${pulses.length}`);
+  if (pulses.length > 0) {
+    log(`Advertise time min/avg/max: ${spread(pulses.map((pulse) => pulse.advertise))} ms`);
+    log(`Throw time min/avg/max: ${spread(pulses.map((pulse) => pulse.throw))} ms`);
   }
-  return failed ? 1 : 0;
+  // Last, so it is not missed: the box may still be obeying a packet.
+  if (!stopped) log('Stop did not finish: switch the A Series box off');
+  return failed || !stopped ? 1 : 0;
+}
+
+function spread(times: number[]): string {
+  const average = Math.round(times.reduce((sum, time) => sum + time, 0) / times.length);
+  return `${Math.min(...times)}/${average}/${Math.max(...times)}`;
 }
 
 if (import.meta.main) {
@@ -179,15 +213,19 @@ if (import.meta.main) {
   process.on('uncaughtException', crashed);
   process.on('unhandledRejection', crashed);
 
+  const clock: Clock = {
+    now: () => performance.now(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  };
+  const advertiser = new TimedAdvertiser(createAdvertiser(), clock);
+
   const code = await runHardwareCheck({
     ...args,
     // Built as in main.ts, so the same environment variables work.
     trains: new PoweredUpDriver(new PoweredUpHubs()),
-    points: new ASeriesDriver(new PacketQueue(createAdvertiser())),
-    clock: {
-      now: () => performance.now(),
-      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-    },
+    points: new ASeriesDriver(new PacketQueue(advertiser)),
+    advertiser,
+    clock,
     signal: end.signal,
     log: (line) => console.log(line),
   });
