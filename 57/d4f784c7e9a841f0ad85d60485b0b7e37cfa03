@@ -1,0 +1,61 @@
+.gitignore
+  s_904cad706d0095::t_65a2f5dc90a859 5-13
+Seinhuis/README.md
+  s_da95ff26700c46::t_57925dfa0cd432 29,31,34,58-64
+Seinhuis/Seinhuis/Advertiser.swift
+  s_da95ff26700c46::t_378548b4723cfa 3
+Seinhuis/Seinhuis/BoxProtocol.swift
+  s_da95ff26700c46::t_76ae7813206b26 61-113,116-120
+Seinhuis/Seinhuis/Localizable.xcstrings
+  s_da95ff26700c46::t_a88d56840bb541 494-503
+Seinhuis/Seinhuis/MainScreen.swift
+  s_da95ff26700c46::t_1d5f71ec848848 70,74,97-98,104,108
+Seinhuis/Seinhuis/MotorBox.swift
+  s_da95ff26700c46::t_ffdc436c56f3e7 49,52,55,57,157,174,179-188,192,197,202,219,336,339,373,465,476,497
+Seinhuis/Seinhuis/SettingsScreen.swift
+  s_da95ff26700c46::t_296f28ef6fe0af 13
+Seinhuis/Seinhuis/TrackSwitch.swift
+  s_da95ff26700c46::t_52b8243e3ada6f 11-12,15-26
+Seinhuis/SeinhuisTests/XinlijieTests.swift
+  s_da95ff26700c46::t_93776e2c7d5d48 1-76
+Seinhuis/session-log.md
+  s_904cad706d0095::t_ebf82bc11a2f0e 31-181
+Seinhuis/tools/advertiser/Info.plist
+  s_904cad706d0095::t_9bd7351996173d 1-7
+Seinhuis/tools/advertiser/build.sh
+  s_904cad706d0095::t_73fae154a7c8f4 1-9
+Seinhuis/tools/bleno-test/package-lock.json
+  s_904cad706d0095::t_630793651d3af8 1-1165
+Seinhuis/CLAUDE.md
+  s_904cad706d0095::t_cddfc63f55160a 12-13,26-27,35-37,51-60
+Seinhuis/tools/advertiser/main.swift
+  s_904cad706d0095::t_e0979e576b2cec 1-97
+Seinhuis/tools/bleno-test/advertise.mjs
+  s_904cad706d0095::t_098af95983eb3c 1-158
+Seinhuis/tools/bleno-test/package.json
+  s_904cad706d0095::t_706aad1057b6a3 1-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "57d4f784c7e9a841f0ad85d60485b0b7e37cfa03",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    },
+    "s_da95ff26700c46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8aad6d2c-e214-436d-b50d-4e2391866afe",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
