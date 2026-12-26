@@ -116,15 +116,15 @@ controller/web/src/
 
 **Does NOT cover:** driver `check` rules (run by the controller, Task 6).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `info.test.ts`: each info's fields only for its roles; `DRIVER_INFOS` ids are `poweredUp`, `aseries`, `mqtt`; `info.ts` files import nothing at runtime (read the file text: every `import` line is `import type`).
   - `config.test.ts`: version 2 round trip; a train on an `aseries` device accepted, a switch on a `poweredUp` device refused (`switches[0].deviceId: driver poweredUp has no switches`); unknown driver refused; duplicate ids refused; a bad setting refused with its path.
   - Conversion: a part 1 file with two boxes, three switches, trains `t1` and `t2` on hub `AA:BB` and `t3` on hub `CC:DD`, and PIN `"1234"` → devices `box1`, `box2` (aseries), `hub-1` (name `AA:BB`, settings `{hubId: "AA:BB"}`), `hub-2`; `t1.deviceId === "hub-1"`, `t3.settings.port` kept; switch settings `{output, power, ms, straightIsForward}` kept; PIN kept; `config.v1.json.bak` equals the original bytes; the saved file has `version: 2`.
   - A second load of the converted file does not write `config.v1.json.bak` again.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/config.test.ts server/src/drivers/info.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement.** `config.ts` may break `controller.ts` and its tests; that is fixed in Task 6. Keep `tsc -p server` errors limited to `controller.ts`, `main.ts`, `protocol.ts`, `server.ts` and their tests, and list them in the report.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Move the TMS config to devices and drivers"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/config.test.ts server/src/drivers/info.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement.** `config.ts` may break `controller.ts` and its tests; that is fixed in Task 6. Keep `tsc -p server` errors limited to `controller.ts`, `main.ts`, `protocol.ts`, `server.ts` and their tests, and list them in the report.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Move the TMS config to devices and drivers"`
 
 ### Task 3: A Series driver
 
