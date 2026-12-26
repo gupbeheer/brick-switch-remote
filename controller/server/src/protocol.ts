@@ -1,5 +1,8 @@
 import type { Position, State } from './controller.ts';
-import type { DeviceConfig, Settings, SwitchConfig, TrainConfig } from './drivers/types.ts';
+import type {
+  Aspect, DeviceConfig, LightConfig, Settings, SignalConfig, SwitchConfig, TrainConfig,
+} from './drivers/types.ts';
+import { ASPECTS } from './lights.ts';
 
 export type ClientMessage =
   | { type: 'auth'; pin: string }
@@ -18,7 +21,13 @@ export type ClientMessage =
   | { type: 'setPin'; pin: string | null }
   | { type: 'dismissError'; index: number }
   | { type: 'saveLayout'; layout: unknown; baseVersion: number }
-  | { type: 'setManualSwitch'; x: number; y: number; position: Position };
+  | { type: 'setManualSwitch'; x: number; y: number; position: Position }
+  | { type: 'setLight'; lightId: string; on: boolean }
+  | { type: 'setSignal'; signalId: string; aspect: Aspect }
+  | { type: 'saveLight'; light: LightConfig }
+  | { type: 'deleteLight'; id: string }
+  | { type: 'saveSignal'; signal: SignalConfig }
+  | { type: 'deleteSignal'; id: string };
 
 export type ServerMessage =
   | { type: 'state'; state: State }
@@ -37,6 +46,8 @@ const string: Check = (value) => typeof value === 'string';
 const number: Check = (value) => typeof value === 'number' && Number.isFinite(value);
 const integer: Check = (value) => Number.isInteger(value);
 const position: Check = (value) => value === 'straight' || value === 'turn';
+const boolean: Check = (value) => typeof value === 'boolean';
+const aspect: Check = (value) => (ASPECTS as readonly unknown[]).includes(value);
 const pin: Check = (value) => value === null || typeof value === 'string';
 // The controller checks the whole layout, and all settings, before it saves.
 const object: Check = (value) => typeof value === 'object' && value !== null;
@@ -61,6 +72,12 @@ const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   dismissError: { index: number },
   saveLayout: { layout: object, baseVersion: number },
   setManualSwitch: { x: integer, y: integer, position },
+  setLight: { lightId: string, on: boolean },
+  setSignal: { signalId: string, aspect },
+  saveLight: { light: item },
+  deleteLight: { id: string },
+  saveSignal: { signal: item },
+  deleteSignal: { id: string },
 };
 
 /** Throws an `Error` with the reason. The reason never quotes the message, which may hold the PIN. */

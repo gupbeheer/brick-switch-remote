@@ -21,6 +21,15 @@ const messages = [
   { type: 'dismissError', index: 0 },
   { type: 'saveLayout', layout: emptyLayout(), baseVersion: 0 },
   { type: 'setManualSwitch', x: 2, y: 3, position: 'turn' },
+  { type: 'setLight', lightId: 'l1', on: true },
+  { type: 'setLight', lightId: 'l1', on: false },
+  { type: 'setSignal', signalId: 'g1', aspect: 'stop' },
+  { type: 'setSignal', signalId: 'g1', aspect: 'go' },
+  { type: 'setSignal', signalId: 'g1', aspect: 'caution' },
+  { type: 'saveLight', light: { id: 'l1', name: 'Lamp', deviceId: 'd1', settings: { port: 'B' }, follow: { kind: 'manual' } } },
+  { type: 'deleteLight', id: 'l1' },
+  { type: 'saveSignal', signal: { id: 'g1', name: 'Exit', lights: { stop: 'l1' }, mode: 'manual', rules: [] } },
+  { type: 'deleteSignal', id: 'g1' },
 ];
 
 describe('parseClientMessage', () => {
@@ -52,6 +61,14 @@ describe('parseClientMessage', () => {
     ['a device action without action', '{"type":"deviceAction","deviceId":"b1"}', 'action'],
     ['a driver action without driver', '{"type":"driverAction","action":"scan"}', 'driver'],
     ['driver settings that are no object', '{"type":"saveDriverSettings","driver":"mqtt","settings":"x"}', 'settings'],
+    ['a light state that is no boolean', '{"type":"setLight","lightId":"l1","on":"yes"}', 'setLight: missing or invalid on'],
+    ['a light without lightId', '{"type":"setLight","on":true}', 'setLight: missing or invalid lightId'],
+    ['an unknown aspect', '{"type":"setSignal","signalId":"g1","aspect":"red"}', 'setSignal: missing or invalid aspect'],
+    ['a signal without signalId', '{"type":"setSignal","aspect":"go"}', 'setSignal: missing or invalid signalId'],
+    ['a light without id', '{"type":"saveLight","light":{}}', 'saveLight: missing or invalid light'],
+    ['a signal without id', '{"type":"saveSignal","signal":{}}', 'saveSignal: missing or invalid signal'],
+    ['a light id that is no text', '{"type":"deleteLight","id":1}', 'deleteLight: missing or invalid id'],
+    ['a signal id that is missing', '{"type":"deleteSignal"}', 'deleteSignal: missing or invalid id'],
   ])('rejects %s', (_, raw, reason) => {
     expect(() => parseClientMessage(raw)).toThrow(reason);
   });
