@@ -382,6 +382,8 @@ export class Controller {
     if (reason === undefined) this.#changed();
     else this.report(reason);
     await Promise.all(stops);
+    // Once more: a light command the stop cancelled was still in flight at the sync above.
+    this.#changed();
   }
 
   async saveDevice(device: DeviceConfig): Promise<void> {
@@ -712,11 +714,13 @@ export class Controller {
     let token = this.#lightTokens.get(light.id);
     if (!token) this.#lightTokens.set(light.id, (token = {}));
     const run = async () => {
+      // Queued behind a command in flight: by now the light may be rewired, deleted or dark for good.
+      if (this.#dark || this.#lightTokens.get(light.id) !== token) return;
       try {
         await driver.setLight(light, on);
       } catch (error) {
         if (this.#lightTokens.get(light.id) !== token) return;
-        // Cancelled by a stop all: no error, and the next sync tries again.
+        // Cancelled by a stop all: no error; the sync that stopAll runs at its end sends it again.
         if (text(error) === 'cancelled') {
           if (this.#sent.get(light.id) === on) this.#sent.delete(light.id);
         } else {

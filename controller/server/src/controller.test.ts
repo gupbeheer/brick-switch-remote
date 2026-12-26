@@ -1000,6 +1000,36 @@ describe('lights', () => {
     expect(lightOf('l1').on).toBe(true);
   });
 
+  it.each<[string, () => Promise<void>]>([
+    ['the light is deleted', () => controller.deleteLight('l1')],
+    ['lightsOff runs', () => controller.lightsOff()],
+  ])('drops the commands queued behind one in flight when %s', async (_, end) => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
+    let finish = () => {};
+    boxes.onSetLight = () => new Promise<void>((resolve) => (finish = resolve));
+    boards.positioned('s2', 'turn');
+    boards.positioned('s2', 'straight');
+    boards.positioned('s2', 'turn');
+    const first = finish;
+    boxes.onSetLight = async () => {};
+    await end();
+    first();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toEqual([['setLight', 'l1', true], ['setLight', 'l1', false]]);
+  });
+
+  it('sends a light again after stopAll cancelled it, without another event', async () => {
+    controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
+    let cancel = () => {};
+    boxes.onSetLight = () => new Promise<void>((_, reject) => (cancel = () => reject(new Error('cancelled'))));
+    boards.positioned('s2', 'turn');
+    boxes.onStopAll = async () => cancel();
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lit()).toEqual([['setLight', 'l1', true], ['setLight', 'l1', true]]);
+    expect(controller.state().errors).toEqual([]);
+  });
+
   it('takes a cancelled result as no error, and tries again on the next sync', async () => {
     controller = build({ config: withLights([lamp('l1', { kind: 'switch', switchId: 's2', onWhen: 'turn' })]) });
     boxes.onSetLight = fail('cancelled');
