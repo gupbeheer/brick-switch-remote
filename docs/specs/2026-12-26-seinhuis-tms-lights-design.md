@@ -160,7 +160,8 @@ interface SignalConfig {
 - On a change of aspect the controller turns the old aspect's light off first, then the
   new one on, so two aspects are never lit together.
 - Manual signals: the Drive page and a click on the signal in the drawing step through the
-  aspects the signal has lights for (stop → go → caution → stop).
+  aspects it offers: stop and go always, caution only when it has a light
+  (stop → go → caution → stop).
 - Auto signals: worked out after every change of a switch position or train speed, like
   following lights. A switch position that is not known makes its condition false.
 - At start every signal shows stop; auto signals then get their worked-out aspect.
@@ -252,7 +253,7 @@ New messages, all behind the PIN:
 | Sending fails | `on` unchanged, error in the list |
 | Hand toggle of a light in a signal | refused: `this light belongs to <signal>` |
 | Delete something a signal uses | refused: `signal <name> uses this` |
-| `setSignal` on an auto signal, or an aspect without a light | refused |
+| `setSignal` on an auto signal, or caution without a caution light | refused |
 
 ## Testing
 

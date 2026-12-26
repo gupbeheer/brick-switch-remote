@@ -80,26 +80,26 @@ controller/web/src/
 
 **Security flag:** none
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 In `info.test.ts`: `it('has light fields only for the light role')` — for every info in `DRIVER_INFOS`, `info.lightFields.length > 0` equals `info.roles.includes('light')`; `POWERED_UP_INFO.lightFields` and `MQTT_INFO.lightFields` are `[]`.
 In `contract.ts` add: `it('rejects setLight without the light role')` — when `!info.roles.includes('light')`, `driver.setLight({ id: 'l', name: 'l', deviceId: config.devices[0].id, settings: {}, follow: { kind: 'manual' } }, true)` rejects with `unknown role: light`. Extend the existing "fields only for its roles" case to `lightFields`.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run server/src/drivers`
 Expected: FAIL (type errors / `lightFields` undefined)
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Add the types above. `lightFields: []` in poweredUp and mqtt infos; `setLight` in their drivers is `async () => { throw new Error('unknown role: light'); }`. In `aseries/info.ts` leave `roles` and `lightFields: []` for now (Task 3 fills them) and give `ASeriesDriver.setLight` the same rejecting body. In the controller, `partFor` must return `lights: []` so it compiles (Task 6 fills it).
 
-- [ ] **Step 4: Run all tests and both type checks**
+- [x] **Step 4: Run all tests and both type checks**
 
 Run: `npm test && npx tsc -p server`
 Expected: PASS, no type errors. (`tsc -p web` may fail where web code builds `DriverConfig`; fix only type errors in files this task touches.)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/server/src/drivers controller/server/src/controller.ts
@@ -221,7 +221,7 @@ git commit -m "Lights on A Series outputs"
   - `followWanted(follow: Follow, world: World): boolean | null` — `null` for `manual`.
   - `signalAspect(signal: SignalConfig, world: World): Aspect` — auto only.
   - `aspectLights(signal: SignalConfig, aspect: Aspect): Record<string, boolean>` — every light of the signal, true only for the aspect's light.
-  - `nextAspect(signal: SignalConfig, aspect: Aspect): Aspect` — next in `ASPECTS` order that has a light, wrapping; the current one if no other.
+  - `nextAspect(signal: SignalConfig, aspect: Aspect): Aspect` — next in `ASPECTS` order among the signal's *offered* aspects, wrapping. Offered: `stop` and `go` always; `caution` only when it has a light.
 
 **Security flag:** none
 
@@ -232,7 +232,7 @@ git commit -m "Lights on A Series outputs"
 - `followWanted`: switch w1 `onWhen: 'turn'` → `true` when position `turn`, `false` when `straight`, `false` when `null` or missing; train t1 `onWhen: 'moving'` → `true` at speed -20, `false` at 0 and when missing; `onWhen: 'stopped'` the opposite; manual → `null`.
 - `signalAspect`: rules `[go when w1 straight and t1 stopped, caution when w1 turn]` → `go` for straight + 0, `stop` for straight + 30, `caution` for turn, `stop` for `null` position; first matching rule wins when two match; no rules → `stop`; a rule with empty `when` always matches.
 - `aspectLights`: `{ stop: 'r', go: 'g' }` with `go` → `{ r: false, g: true }`; with `caution` (no light) → `{ r: false, g: false }`.
-- `nextAspect`: lights stop + go → stop→go→stop; stop + go + caution → stop→go→caution→stop; only stop → stop.
+- `nextAspect`: lights stop + go → stop→go→stop; stop + go + caution → stop→go→caution→stop; only a stop light → stop→go→stop (go turns it off); only a go light → stop→go→stop.
 
 - [ ] **Step 2: Run to verify they fail**
 
@@ -329,7 +329,7 @@ git commit -m "Lamps and signals in the layout"
 - `follows a switch`: light following w1 `onWhen: 'turn'` → after `throwSwitch('w1', 'turn')` resolves, driver got `setLight(l, true)`; after a reported `null` position → `false`; the same result twice sends nothing the second time.
 - `follows a train`: `onWhen: 'moving'` → `setSpeed(t1, 30)` → on; `stopAll()` → off.
 - `waits for the device`: light following w1, device not ready → no call; device becomes ready (driver `onChange`) → one call.
-- `manual signal`: starts `stop` (state); `setSignal('s1', 'go')` → `setLight(red, false)` resolved before `setLight(green, true)` is called; `setSignal` with an aspect without a light → refused; on an auto signal → refused `signal is automatic`.
+- `manual signal`: starts `stop` (state); `setSignal('s1', 'go')` → `setLight(red, false)` resolved before `setLight(green, true)` is called; `setSignal` with `caution` on a signal without a caution light → refused; on an auto signal → refused `signal is automatic`.
 - `auto signal`: rule go when w1 straight → `throwSwitch(w1, straight)` → aspect `go`, lights switched in order (old off first).
 - `stopAll sets manual signals to stop` and leaves auto signals and plain lights as they were.
 - Refusals (nothing saved): delete a switch a light follows → `light <name> follows this`; delete a switch or train a signal rule uses, or a light a signal uses → `signal <name> uses this`; delete a light shown by a lamp → `light is used in the track layout`; delete a signal placed in the layout → `signal is used in the track layout`.
@@ -462,7 +462,7 @@ git commit -m "Settings: lights and signals"
 - [ ] **Step 1: Write failing tests**
 
 - Lights card: a manual light shows a toggle; clicking sends `setLight` with the opposite of `on`; a light that is not ready has the toggle disabled; a following light shows "follows Switch 3" and no toggle; a light in a signal shows "in signal S1" and no toggle. No lights → the card is not shown.
-- Signals card: each signal shows its aspect; a manual signal has one button per aspect that has a light, the current one pressed (`aria-pressed`), clicking sends `setSignal`; an auto signal has no buttons.
+- Signals card: each signal shows its aspect; a manual signal has one button per offered aspect (stop and go always, caution when it has a light), the current one pressed (`aria-pressed`), clicking sends `setSignal`; an auto signal has no buttons.
 
 - [ ] **Step 2: Run to verify they fail**
 
