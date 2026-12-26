@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
-import { BLOCK_COLORS, SPEED_CLASSES, SYMBOL_KINDS, cellAt, openEnds } from '../../../server/src/layout/geometry.ts';
-import type { Cell, Hand, Layout, SpeedClass, SymbolKind } from '../../../server/src/layout/geometry.ts';
+import { BLOCK_COLORS, SPEED_CLASSES, SYMBOL_KINDS, cellAt, openEnds, points } from '../../../server/src/layout/geometry.ts';
+import type { Cell, Hand, Layout, Point, SpeedClass, SymbolKind } from '../../../server/src/layout/geometry.ts';
+import { ASPECTS } from '../../../server/src/lights.ts';
 import { t } from '../i18n/i18n.ts';
 import { TrackDrawing } from '../track/TrackDrawing.tsx';
 import { apply, canRedo, canUndo, isDirty, newDraft, redo, undo } from '../track/draft.ts';
@@ -11,11 +12,24 @@ import type { Draft, Edit, Tool } from '../track/draft.ts';
 import type { Send } from '../useServer.ts';
 
 const CELL_PX = 40;
-const MODES = ['track', 'blocks', 'stops', 'links'] as const;
+const MODES = ['track', 'blocks', 'stops', 'links', 'lights'] as const;
 type Mode = (typeof MODES)[number];
 const MODE_KEYS: Record<Mode, string> = {
-  track: 'modeTrack', blocks: 'modeBlocks', stops: 'modeStops', links: 'modeLinks',
+  track: 'modeTrack', blocks: 'modeBlocks', stops: 'modeStops', links: 'modeLinks', lights: 'modeLights',
 };
+const LIGHT_TOOLS = ['lamp', 'signal'] as const;
+const LIGHT_TOOL_KEYS = { lamp: 'toolLamp', signal: 'toolSignal' };
+/** The eight directions of travel, in the order of `Point`. */
+const DIRECTIONS: ReadonlyArray<{ point: Point; key: string; arrow: string }> = [
+  { point: 0, key: 'toward.up', arrow: '↑' },
+  { point: 1, key: 'toward.upRight', arrow: '↗' },
+  { point: 2, key: 'toward.right', arrow: '→' },
+  { point: 3, key: 'toward.downRight', arrow: '↘' },
+  { point: 4, key: 'toward.down', arrow: '↓' },
+  { point: 5, key: 'toward.downLeft', arrow: '↙' },
+  { point: 6, key: 'toward.left', arrow: '←' },
+  { point: 7, key: 'toward.upLeft', arrow: '↖' },
+];
 const KIND_KEYS: Record<SymbolKind, string> = {
   straight: 'pieceStraight',
   curve: 'pieceCurve',
@@ -41,6 +55,7 @@ const REFUSALS: Record<string, string> = {
   'only a switch can be mirrored': 'refusedMirror',
   'the grid is 4 to 64 cells per side': 'refusedGridSize',
   'cells outside the new size': 'refusedShrink',
+  'no track there': 'refusedNoTrack',
 };
 /** The server's refusal of a save that is based on an older version. */
 const CHANGED_ELSEWHERE = 'the layout was changed elsewhere';
@@ -121,6 +136,35 @@ function ToolIcon({ tool }: { tool: Tool }) {
   );
 }
 
+interface Choice {
+  id: string;
+  name: string;
+}
+
+/** What can go on the selected square, or none; items on another square say so. */
+function Choices(props: {
+  label: string;
+  unnamed: string;
+  items: Choice[];
+  here: string | undefined;
+  placed: Array<string>;
+  onChoose: (id: string | null) => void;
+}) {
+  const { label, unnamed, items, here, placed, onChoose } = props;
+  return (
+    <div role="group" aria-label={label}>
+      <Row>
+        {[undefined, ...items].map((item) => (
+          <button key={item?.id ?? ''} type="button" aria-pressed={here === item?.id} onClick={() => onChoose(item?.id ?? null)}>
+            {item ? item.name || unnamed : t('none')}
+            {item && item.id !== here && placed.includes(item.id) && ` ${t('placedElsewhere')}`}
+          </button>
+        ))}
+      </Row>
+    </div>
+  );
+}
+
 function Row({ children }: { children: ReactNode }) {
   return <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '8px 0' }}>{children}</div>;
 }
@@ -140,6 +184,8 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
   const [selected, setSelected] = useState<{ x: number; y: number } | null>(null);
   const [blockId, setBlockId] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [lightTool, setLightTool] = useState<(typeof LIGHT_TOOLS)[number]>('lamp');
+  const [direction, setDirection] = useState<Point | null>(null);
   const grid = useRef<HTMLDivElement>(null);
 
   const { base, draft, sent } = session;
@@ -182,6 +228,25 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
   const broken = layout.cells.filter(isBroken).length;
   const hasStopPoint = layout.blocks.some((b) => b.stopPoints.some((s) => s.x === selected?.x && s.y === selected.y));
 
+  const lampHere = layout.lamps.find((item) => item.x === selected?.x && item.y === selected.y);
+  const signalHere = layout.signals.find((item) => item.x === selected?.x && item.y === selected.y);
+  // A new signal takes the direction last chosen, or else one the track of its square has.
+  const toward: Point = signalHere?.toward ?? direction ?? (selectedCell ? points(selectedCell)[0]! : 2);
+  const lights = Object.fromEntries(state.lights.map((light) => [light.id, light.on]));
+  const aspects = Object.fromEntries(
+    state.config.signals.map((item) => {
+      const aspect = state.signals.find((shown) => shown.id === item.id)?.aspect ?? 'stop';
+      // Stop and go always, caution only with a light, as when driving.
+      const has = ASPECTS.filter((a) => a !== 'caution' || item.lights.caution !== undefined);
+      return [item.id, { aspect, has }];
+    }),
+  );
+
+  function turnSignal(next: Point): void {
+    setDirection(next);
+    if (selected && signalHere) edit({ type: 'signal', ...selected, signalId: signalHere.signalId, toward: next });
+  }
+
   function tap(x: number, y: number): void {
     // A disabled fieldset does not stop clicks on the drawing.
     if (grid.current?.closest('fieldset:disabled')) return;
@@ -192,6 +257,8 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
     else if (mode === 'blocks') {
       if (block) edit({ type: 'toggleBlockCell', blockId: block.id, x, y });
       else setRefusal('chooseBlock');
+    } else if (mode === 'lights') {
+      if (lightTool === 'signal' && !cellAt(layout, x, y)) setRefusal('refusedNoTrack');
     } else {
       const cell = cellAt(layout, x, y);
       if (cell?.kind !== 'switch') setRefusal(cell ? 'refusedLink' : 'refusedEmptyCell');
@@ -424,6 +491,71 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
           <p>{t('chooseSwitchCell')}</p>
         ))}
 
+      {mode === 'lights' && (
+        <>
+          <Row>
+            {LIGHT_TOOLS.map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={lightTool === name}
+                onClick={() => {
+                  setLightTool(name);
+                  setRefusal(null);
+                }}
+              >
+                {t(LIGHT_TOOL_KEYS[name])}
+              </button>
+            ))}
+          </Row>
+          {lightTool === 'lamp' &&
+            (selected ? (
+              <Choices
+                label={t('light')}
+                unnamed={t('light')}
+                items={state.config.lights}
+                here={lampHere?.lightId}
+                placed={layout.lamps.map((item) => item.lightId)}
+                onChoose={(lightId) => edit({ type: 'lamp', ...selected, lightId })}
+              />
+            ) : (
+              <p>{t('chooseLight')}</p>
+            ))}
+          {lightTool === 'signal' &&
+            (selected && selectedCell ? (
+              <>
+                <Choices
+                  label={t('signal')}
+                  unnamed={t('signal')}
+                  items={state.config.signals}
+                  here={signalHere?.signalId}
+                  placed={layout.signals.map((item) => item.signalId)}
+                  onChoose={(signalId) => edit({ type: 'signal', ...selected, signalId, toward })}
+                />
+                <div role="group" aria-label={t('direction')}>
+                  <Row>
+                    <span aria-hidden="true">{t('direction')}</span>
+                    {DIRECTIONS.map(({ point, key, arrow }) => (
+                      <button
+                        key={point}
+                        type="button"
+                        aria-label={t(key)}
+                        aria-pressed={toward === point}
+                        style={{ width: 44 }}
+                        onClick={() => turnSignal(point)}
+                      >
+                        {arrow}
+                      </button>
+                    ))}
+                  </Row>
+                </div>
+              </>
+            ) : (
+              <p>{t('chooseSignal')}</p>
+            ))}
+        </>
+      )}
+
       {refusal && (
         <div className="alert" role="alert">
           <span>{t(refusal)}</span>
@@ -442,6 +574,8 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
           labelOf={labelOf}
           stopPoints={layout.blocks.flatMap((item) => item.stopPoints)}
           onCellTap={tap}
+          lights={lights}
+          aspects={aspects}
         />
       </div>
 
