@@ -23,7 +23,7 @@ const item = (id: string, name: string) => ({
 function state(saved: Layout = layout()): State {
   return {
     config: {
-      version: 2, drivers: {}, devices: [], trains: [], hasPin: false,
+      version: 3, drivers: {}, devices: [], trains: [], lights: [], signals: [], hasPin: false,
       switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')],
     },
     layout: saved,

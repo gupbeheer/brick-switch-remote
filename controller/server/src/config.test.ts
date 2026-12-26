@@ -8,7 +8,7 @@ import { DRIVER_INFOS } from './drivers/index.ts';
 const switchSettings = { output: 'A', power: 60, ms: 50, straightIsForward: true };
 
 const sample = (): Config => ({
-  version: 2,
+  version: 3,
   drivers: { mqtt: { boardPassword: 'secret-password' } },
   devices: [
     { id: 'box1', name: 'Yard', driver: 'aseries', settings: {} },
@@ -23,6 +23,8 @@ const sample = (): Config => ({
     { id: 's1', name: 'Siding', deviceId: 'box1', settings: { ...switchSettings } },
     { id: 's2', name: 'Depot', deviceId: 'esp1', settings: { index: 3 } },
   ],
+  lights: [],
+  signals: [],
   pin: '1234',
 });
 
@@ -52,7 +54,7 @@ const partOne = () => ({
 });
 
 const converted = (): Config => ({
-  version: 2,
+  version: 3,
   drivers: { mqtt: { boardPassword: '' } },
   devices: [
     { id: 'box1', name: 'Yard', driver: 'aseries', settings: {} },
@@ -70,6 +72,8 @@ const converted = (): Config => ({
     { id: 's2', name: 'Two', deviceId: 'box1', settings: { output: 'B', power: 100, ms: 120, straightIsForward: false } },
     { id: 's3', name: 'Three', deviceId: 'box2', settings: { output: 'A', power: 35, ms: 10, straightIsForward: true } },
   ],
+  lights: [],
+  signals: [],
   pin: '1234',
 });
 
@@ -110,7 +114,9 @@ describe('parseConfig', () => {
 
   it.each([
     [null, 'config'],
-    [{ ...sample(), version: 3 }, 'version'],
+    [{ ...sample(), version: 4 }, 'version'],
+    [{ ...sample(), lights: undefined }, 'lights'],
+    [{ ...sample(), signals: {} }, 'signals'],
     [{ ...sample(), drivers: [] }, 'drivers'],
     [{ ...sample(), drivers: { nope: {} } }, 'drivers.nope: unknown driver'],
     [{ ...sample(), drivers: { mqtt: { boardPassword: 'short' } } }, 'drivers.mqtt.boardPassword'],
@@ -160,6 +166,123 @@ describe('parseConfig', () => {
   it('drops unknown fields', () => {
     const config = parse(withSwitch({ extra: 1, settings: { ...switchSettings, extra: 1 } }));
     expect(config.switches).toEqual([sample().switches[0]]);
+  });
+});
+
+const light = (id: string, more: Record<string, unknown> = {}) => ({
+  id, name: 'Station', deviceId: 'box1', settings: {}, follow: { kind: 'manual' }, ...more,
+});
+
+const signal = (more: Record<string, unknown> = {}) => ({
+  id: 's1',
+  name: 'S1',
+  lights: { stop: 'l1', go: 'l2' },
+  mode: 'auto',
+  rules: [{ aspect: 'go', when: [{ kind: 'switch', switchId: 's1', position: 'straight' }] }],
+  ...more,
+});
+
+const withSignals = (...signals: unknown[]): unknown => ({
+  ...sample(),
+  lights: [light('l1'), light('l2'), light('l3', { follow: { kind: 'train', trainId: 't1', onWhen: 'moving' } })],
+  signals,
+});
+
+describe('parseConfig lights', () => {
+  const withLight = (more: Record<string, unknown>): unknown => ({ ...sample(), lights: [light('l1', more)] });
+
+  it('parses a light and fills in the settings of its driver', () => {
+    expect(parse(withLight({})).lights).toEqual([light('l1', { settings: { output: 'A', power: 100 } })]);
+  });
+
+  it.each([
+    { kind: 'switch', switchId: 's1', onWhen: 'straight' },
+    { kind: 'switch', switchId: 's2', onWhen: 'turn' },
+    { kind: 'train', trainId: 't1', onWhen: 'moving' },
+    { kind: 'train', trainId: 't2', onWhen: 'stopped' },
+  ])('keeps follow %o', (follow) => {
+    expect(parse(withLight({ follow: { ...follow, extra: 1 } })).lights[0]!.follow).toStrictEqual(follow);
+  });
+
+  it.each([
+    [{ deviceId: 'hub1' }, 'lights[0].deviceId: driver poweredUp has no lights'],
+    [{ deviceId: 'esp1' }, 'lights[0].deviceId: driver mqtt has no lights'],
+    [{ deviceId: 'nope' }, 'lights[0].deviceId: no such device'],
+    [{ id: '' }, 'lights[0].id'],
+    [{ name: 5 }, 'lights[0].name'],
+    [{ follow: undefined }, 'lights[0].follow'],
+    [{ follow: { kind: 'timer' } }, 'lights[0].follow.kind'],
+    [{ follow: { kind: 'switch', switchId: 'nope', onWhen: 'turn' } }, 'lights[0].follow.switchId: no such switch'],
+    [{ follow: { kind: 'train', trainId: 'nope', onWhen: 'moving' } }, 'lights[0].follow.trainId: no such train'],
+    [{ follow: { kind: 'switch', switchId: 's1', onWhen: 'moving' } }, 'lights[0].follow.onWhen'],
+    [{ follow: { kind: 'train', trainId: 't1', onWhen: 'turn' } }, 'lights[0].follow.onWhen'],
+  ])('rejects a light with %o, naming the field', (change, message) => {
+    expect(() => parse(withLight(change))).toThrow(`invalid config: ${message}`);
+  });
+
+  it('rejects a light setting out of range', () => {
+    expect(() => parse(withLight({ settings: { power: 101 } }))).toThrow('lights[0].settings.power: must be 1 to 100');
+  });
+
+  it('rejects a duplicate light id', () => {
+    expect(() => parse({ ...sample(), lights: [light('l1'), light('l1')] })).toThrow('lights[1].id: duplicate');
+  });
+});
+
+describe('parseConfig signals', () => {
+  it('parses a signal', () => {
+    expect(parse(withSignals(signal())).signals).toStrictEqual([signal()]);
+  });
+
+  it('accepts a manual signal with rules and keeps them', () => {
+    const manual = signal({
+      mode: 'manual',
+      lights: { stop: 'l1' },
+      rules: [{ aspect: 'caution', when: [{ kind: 'train', trainId: 't1', state: 'stopped' }] }],
+    });
+    expect(parse(withSignals(manual)).signals).toStrictEqual([manual]);
+  });
+
+  const rule = (condition: unknown) => ({ rules: [{ aspect: 'go', when: [condition] }] });
+
+  it.each([
+    [{ id: '' }, 'signals[0].id'],
+    [{ name: null }, 'signals[0].name'],
+    [{ lights: {} }, 'signals[0].lights: at least one light'],
+    [{ lights: [] }, 'signals[0].lights'],
+    [{ lights: { slow: 'l1' } }, 'signals[0].lights.slow: unknown aspect'],
+    [JSON.parse('{ "lights": { "__proto__": "l1" } }'), 'signals[0].lights.__proto__: unknown aspect'],
+    [{ lights: { stop: 'nope' } }, 'signals[0].lights.stop: no such light'],
+    [{ lights: { stop: 'l1', go: 'l1' } }, 'signals[0].lights.go: already in signal S1'],
+    [{ lights: { stop: 'l3' } }, 'signals[0].lights.stop: light follows something'],
+    [{ mode: 'off' }, 'signals[0].mode'],
+    [{ rules: {} }, 'signals[0].rules'],
+    [{ rules: [null] }, 'signals[0].rules[0]'],
+    [{ rules: [{ aspect: 'slow', when: [] }] }, 'signals[0].rules[0].aspect'],
+    [{ rules: [{ aspect: 'go' }] }, 'signals[0].rules[0].when'],
+    [{ rules: [{ aspect: 'go', when: [] }] }, 'signals[0].rules[0].when: at least one condition'],
+    [rule(null), 'signals[0].rules[0].when[0]'],
+    [rule({ kind: 'blockFree', blockId: 'b' }), 'signals[0].rules[0].when[0].kind'],
+    [rule({ kind: 'switch', switchId: 'nope', position: 'turn' }), 'signals[0].rules[0].when[0].switchId: no such switch'],
+    [rule({ kind: 'switch', switchId: 's1', position: 'curved' }), 'signals[0].rules[0].when[0].position'],
+    [rule({ kind: 'train', trainId: 'nope', state: 'moving' }), 'signals[0].rules[0].when[0].trainId: no such train'],
+    [rule({ kind: 'train', trainId: 't1', state: 'turn' }), 'signals[0].rules[0].when[0].state'],
+  ])('rejects a signal with %o, naming the field', (change, message) => {
+    expect(() => parse(withSignals(signal(change)))).toThrow(`invalid config: ${message}`);
+  });
+
+  it('refuses one light in two signals', () => {
+    const other = signal({ id: 's2', name: 'S2', lights: { stop: 'l2' } });
+    expect(() => parse(withSignals(signal(), other))).toThrow('signals[1].lights.stop: already in signal S1');
+  });
+
+  it('rejects a duplicate signal id', () => {
+    expect(() => parse(withSignals(signal({ lights: { stop: 'l1' } }), signal({ lights: { stop: 'l2' } }))))
+      .toThrow('signals[1].id: duplicate');
+  });
+
+  it('refuses version 2, which only loadConfig converts', () => {
+    expect(() => parse({ ...sample(), version: 2 })).toThrow('invalid config: version');
   });
 });
 
@@ -219,7 +342,7 @@ describe('loadConfig and saveConfig', () => {
     expect(await readdir(dir)).toEqual(['config.json']);
   });
 
-  it.each(['{ not json', '{"boxes": 1}', '{"version": 3}', 'null'])(
+  it.each(['{ not json', '{"boxes": 1}', '{"version": 4}', 'null'])(
     'backs up an unusable file containing %s',
     async (content) => {
       await writeFile(path, content);
@@ -249,6 +372,36 @@ describe('loadConfig and saveConfig', () => {
 
   it('passes on other read errors', async () => {
     await expect(loadConfig(dir, DRIVER_INFOS)).rejects.toThrow('EISDIR');
+  });
+
+  const versionTwo = () => {
+    const { lights: _lights, signals: _signals, ...rest } = sample();
+    return { ...rest, version: 2, switches: [sample().switches[0]] };
+  };
+
+  it('converts a version 2 file and keeps a copy of it', async () => {
+    const original = JSON.stringify(versionTwo());
+    await writeFile(path, original);
+    const expected = { ...sample(), switches: [sample().switches[0]] };
+    expect(await load()).toEqual({ config: expected, warning: null });
+    expect((await readdir(dir)).sort()).toEqual(['config.json', 'config.v2.json.bak']);
+    expect(await readFile(join(dir, 'config.v2.json.bak'), 'utf8')).toBe(original);
+    expect((await stat(join(dir, 'config.v2.json.bak'))).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(expected);
+  });
+
+  it('keeps an earlier version 2 copy', async () => {
+    await writeFile(join(dir, 'config.v2.json.bak'), 'earlier');
+    await writeFile(path, JSON.stringify(versionTwo()));
+    await load();
+    expect(await readFile(join(dir, 'config.v2.json.bak'), 'utf8')).toBe('earlier');
+    expect(await readFile(join(dir, 'config.v2.json.bak.1'), 'utf8')).toBe(JSON.stringify(versionTwo()));
+  });
+
+  it('moves an unusable version 2 file aside without converting it', async () => {
+    await writeFile(path, JSON.stringify({ ...versionTwo(), devices: {} }));
+    expect((await load()).warning).toContain('config.json.bak');
+    expect(await readdir(dir)).toEqual(['config.json.bak']);
   });
 
   it('round-trips', async () => {

@@ -16,7 +16,9 @@ const points = {
 function state(changes: Partial<State> = {}): State {
   return {
     config: {
-      version: 2,
+      version: 3,
+      lights: [],
+      signals: [],
       drivers: { mqtt: { boardPassword: '' } },
       devices: [hub, box, board],
       trains: [],

@@ -21,7 +21,9 @@ const hub = { id: 'h', name: 'Loco hub', driver: 'poweredUp', settings: { hubId:
 function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): State {
   return {
     config: {
-      version: 2,
+      version: 3,
+      lights: [],
+      signals: [],
       drivers: {},
       devices: [box],
       switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')],
