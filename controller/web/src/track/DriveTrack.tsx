@@ -1,15 +1,16 @@
 // The drawing on the Drive page: tap a switch to throw it, or to record one thrown by hand,
-// a manual lamp to switch it and a manual signal to step through its aspects.
+// a manual lamp to switch it and a manual signal to step through its aspects. It also shows the
+// reserved blocks and the trains, and while a train is being placed a tap only places it.
 import { useCallback, useEffect, useState } from 'react';
 import type { Position, State } from '../../../server/src/controller.ts';
 import { cellAt } from '../../../server/src/layout/geometry.ts';
-import type { Cell, SymbolKind } from '../../../server/src/layout/geometry.ts';
+import type { Cell, StopPoint, SymbolKind } from '../../../server/src/layout/geometry.ts';
 import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
 import { ASPECTS, nextAspect } from '../../../server/src/lights.ts';
 import type { Send } from '../useServer.ts';
-import { drawnBounds, TrackDrawing } from './TrackDrawing.tsx';
-import type { SymbolAction } from './TrackDrawing.tsx';
+import { drawnBounds, TRAIN_COLORS, TrackDrawing } from './TrackDrawing.tsx';
+import type { SymbolAction, TrainMarker } from './TrackDrawing.tsx';
 import { BASE_CELL_PX, fitScale, loadZoom, saveZoom, zoomIn, zoomOut } from './zoom.ts';
 import type { Zoom } from './zoom.ts';
 
@@ -22,6 +23,12 @@ const PIECE_KEYS: Record<SymbolKind, string> = {
   crossingDiagonal: 'pieceCrossingDiagonal',
   buffer: 'pieceBuffer',
 };
+
+/** By point, clockwise from the top. */
+const TOWARD_KEYS = [
+  'toward.up', 'toward.upRight', 'toward.right', 'toward.downRight',
+  'toward.down', 'toward.downLeft', 'toward.left', 'toward.upLeft',
+];
 
 /** The width of an element, or of the window while the element has none. */
 function useWidth() {
@@ -38,7 +45,16 @@ function useWidth() {
   return { ref: setElement, element, width: width || window.innerWidth, measure };
 }
 
-export function DriveTrack({ state, send }: { state: State; send: Send }) {
+interface Props {
+  state: State;
+  send: Send;
+  /** The id of the train being placed, or null. */
+  placing?: string | null;
+  /** Called once the train being placed has been sent to a stop point. */
+  onPlaced?: () => void;
+}
+
+export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
   const { layout, switchPositions, busy } = state;
   const [zoom, setZoom] = useState<Zoom>(() => loadZoom());
   const area = useWidth();
@@ -46,6 +62,11 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
   const [asked, setAsked] = useState<{ x: number; y: number; switchId?: string } | null>(null);
   /** The tapped switch whose device was not ready. */
   const [refused, setRefused] = useState<{ x: number; y: number } | null>(null);
+  // Placing closes what a tap on a switch had opened.
+  useEffect(() => {
+    setAsked(null);
+    setRefused(null);
+  }, [placing]);
 
   const used = drawnBounds(layout);
   if (!used) return null;
@@ -94,7 +115,43 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
     else send({ type: 'throwSwitch', switchId: cell.switchId!, position });
   }
 
+  const trainName = (id: string) => state.config.trains.find((item) => item.id === id)?.name || t('unnamed');
+  const colorOf = (id: string) => {
+    const index = state.config.trains.findIndex((item) => item.id === id);
+    return TRAIN_COLORS[index % TRAIN_COLORS.length];
+  };
+  const shades = Object.fromEntries(
+    Object.entries(state.engine.reserved).map(([blockId, trainId]) => [blockId, colorOf(trainId)]),
+  );
+  const markers = state.config.trains.flatMap(({ id }): TrainMarker[] => {
+    const place = state.engine.trains[id]?.place;
+    if (!place) return [];
+    const { x, y, toward } = place;
+    const label = t('drive.trainAt', { name: trainName(id), direction: t(TOWARD_KEYS[toward]) });
+    return [{ trainId: id, x, y, toward, color: colorOf(id), label }];
+  });
+  const stopPoints = layout.blocks.flatMap((block) => block.stopPoints);
+
+  function place(stop: StopPoint): void {
+    const block = layout.blocks.find((item) => item.stopPoints.includes(stop));
+    if (placing === null || !block || !connected()) return;
+    const { x, y, toward } = stop;
+    send({ type: 'placeTrain', trainId: placing, blockId: block.id, x, y, toward });
+    onPlaced?.();
+  }
+
+  function placeAction(stop: StopPoint): SymbolAction {
+    const label = t('drive.placeHere', { name: trainName(placing!), direction: t(TOWARD_KEYS[stop.toward]) });
+    return { label, title: label, onTap: () => place(stop) };
+  }
+
   function tap(x: number, y: number): void {
+    if (placing !== null) {
+      // With a stop point each way, only an arrow says which one is meant.
+      const here = stopPoints.filter((stop) => stop.x === x && stop.y === y);
+      if (here.length === 1) place(here[0]);
+      return;
+    }
     const cell = target(x, y);
     if (!cell) return;
     const position = positionOf(cell);
@@ -196,18 +253,23 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
           onCellTap={tap}
           lights={lights}
           aspects={aspects}
-          lampAction={lampAction}
-          signalAction={signalAction}
+          // While placing, lamps and signals let a tap through to the cell.
+          lampAction={placing === null ? lampAction : undefined}
+          signalAction={placing === null ? signalAction : undefined}
+          shades={shades}
+          markers={markers}
+          stopPoints={placing === null ? undefined : stopPoints}
+          stopPointAction={placing === null ? undefined : placeAction}
         />
       </div>
       {/* Below the drawing, so that no cell moves under the finger, and kept on the screen. */}
       <div style={{ position: 'sticky', bottom: 0 }}>
-        {refusedDevice && (
+        {placing === null && refusedDevice && (
           <p className="alert" role="alert">
             {t('drive.deviceNotReady', { name: deviceName(refusedDevice) })}
           </p>
         )}
-        {askedCell && (
+        {placing === null && askedCell && (
           <div className="card" role="group" aria-label={labelOf(askedCell)}>
             <h3>{labelOf(askedCell)}</h3>
             <div className="row">

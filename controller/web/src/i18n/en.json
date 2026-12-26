@@ -1,6 +1,8 @@
 {
   "drive": "Drive",
   "drive.deviceNotReady": "{name} is not ready",
+  "drive.placeHere": "Place {name} here, direction: {direction}",
+  "drive.trainAt": "{name}, direction: {direction}",
   "settings": "Settings",
   "emergencyStop": "Emergency stop",
   "statusConnecting": "Connecting…",

@@ -1,6 +1,8 @@
 {
   "drive": "Rijden",
   "drive.deviceNotReady": "{name} is niet gereed",
+  "drive.placeHere": "Zet {name} hier neer, richting: {direction}",
+  "drive.trainAt": "{name}, richting: {direction}",
   "settings": "Instellingen",
   "emergencyStop": "Noodstop",
   "statusConnecting": "Verbinden…",
