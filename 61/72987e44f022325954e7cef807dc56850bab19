@@ -1,0 +1,37 @@
+controller/server/src/controller.test.ts
+  s_904cad706d0095::t_f94180888909fd 14-15,17-18,23,174,177,1333-1657
+controller/server/src/controller.ts
+  s_904cad706d0095::t_babc12dae3f86a 7,9-11,34-35,116-150,193-195,205-206,216,295,309-315,335-336,339-347,349-362,441-442,454-463,485-488,490-501,504,508-557,561-652,679-682,705,711-716,911-915
+controller/server/src/protocol.test.ts
+  s_904cad706d0095::t_a18bbdf142cae7 33-46,86-94
+controller/server/src/protocol.ts
+  s_904cad706d0095::t_ba52e375eaff1e 5,8-10,34-45,71-73,99-109
+controller/server/src/server.test.ts
+  s_904cad706d0095::t_cce8c479983f65 120-138,278-301
+controller/server/src/server.ts
+  s_904cad706d0095::t_e7fde8ad4a077d 92-113
+controller/web/src/pages/Drive.test.tsx
+  s_904cad706d0095::t_743dc014473ee4 41
+controller/web/src/pages/Settings.test.tsx
+  s_904cad706d0095::t_1e8d43a807ea93 46
+controller/web/src/pages/TrackEditor.test.tsx
+  s_904cad706d0095::t_f46a420b2f6f11 51
+controller/web/src/track/DriveTrack.test.tsx
+  s_904cad706d0095::t_1d930c66f3994d 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6172987e44f022325954e7cef807dc56850bab19",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
