@@ -12,7 +12,8 @@ const OUTPUTS = ['A', 'B'] as const;
 type Output = (typeof OUTPUTS)[number];
 
 // Every packet carries both outputs and every paired box obeys it, so one driver holds
-// the train speeds for all boxes and sends them with each packet.
+// the train speeds for all boxes and sends them with each packet. A packet is built when it
+// goes on the air, not when it is queued, so a stopped train stays stopped in waiting pulses.
 export class ASeriesDriver implements Driver {
   readonly info = ASERIES_INFO;
   #queue: PacketQueue;
@@ -64,7 +65,7 @@ export class ASeriesDriver implements Driver {
     if (!this.#devices.includes(deviceId)) throw new Error('unknown device');
     // Pairing takes the air for a few seconds, and a train could not be told to stop.
     if (this.#speeds.A || this.#speeds.B) throw new Error('stop the A Series trains first');
-    await this.#queue.run([{ uuids: PAIRING, ms: PAIRING_MS }], this.#idle());
+    await this.#queue.run([{ uuids: PAIRING, ms: PAIRING_MS }], () => this.#idle());
     this.#paired.add(deviceId);
     for (const cb of this.#listeners) cb();
   }
@@ -80,17 +81,12 @@ export class ASeriesDriver implements Driver {
     if (speed === this.#speeds[output] && !this.#unsent) return this.#sent;
     this.#speeds[output] = speed;
     this.#unsent = false;
-    this.#sent = this.#queue.run([], this.#idle()).catch(async (error: Error) => {
-      if (error.message !== 'cancelled') {
-        this.#unsent = true;
-        // Else the next switch pulse would start a train that was reported as not started.
-        if (this.#speeds[output] === speed && speed !== 0) {
-          this.#speeds[output] = 0;
-          await this.#queue.run([], this.#idle()).catch(() => {});
-        }
-      }
-      throw error;
-    });
+    const failed = () => {
+      this.#unsent = true;
+      // Else a later packet would start a train that was reported as not started.
+      if (this.#speeds[output] === speed) this.#speeds[output] = 0;
+    };
+    this.#sent = this.#queue.run([], () => this.#idle(), failed);
     return this.#sent;
   }
 
@@ -99,9 +95,9 @@ export class ASeriesDriver implements Driver {
     const { output, power, ms, straightIsForward } = item.settings;
     const forward = (position === 'straight') === straightIsForward;
     const pulse = forward ? Number(power) : -Number(power);
-    const uuids = output === 'A' ? packet(pulse, this.#speeds.B) : packet(this.#speeds.A, pulse);
+    const uuids = () => (output === 'A' ? packet(pulse, this.#speeds.B) : packet(this.#speeds.A, pulse));
     const held = Math.max(MIN_PULSE_MS, Math.min(MAX_PULSE_MS, Number(ms)));
-    await this.#queue.run([{ uuids, ms: held }], this.#idle());
+    await this.#queue.run([{ uuids, ms: held }], () => this.#idle());
   }
 
   stopAll(): Promise<void> {

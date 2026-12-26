@@ -1,7 +1,12 @@
 import type { Advertiser } from './advertiser.ts';
 
+/** A packet, or how to build it at the moment it goes on the air. */
+type Packet = readonly string[] | (() => readonly string[]);
+
+const build = (packet: Packet) => (typeof packet === 'function' ? packet() : packet);
+
 interface Step {
-  uuids: readonly string[];
+  uuids: Packet;
   ms: number;
 }
 
@@ -21,8 +26,9 @@ export class PacketQueue {
     this.#advertiser = advertiser;
   }
 
-  // Holds each packet for its time, then leaves the idle packet on the air.
-  run(steps: Step[], idle: readonly string[]): Promise<void> {
+  // Holds each packet for its time, then leaves the idle packet on the air. `failed` is called
+  // before the idle packet is put back, so that it can change what that packet holds.
+  run(steps: Step[], idle: Packet, failed?: () => void): Promise<void> {
     const token = this.#token;
     return this.#enqueue(async () => {
       const check = () => {
@@ -31,17 +37,18 @@ export class PacketQueue {
       check();
       try {
         for (const { uuids, ms } of steps) {
-          await this.#advertiser.advertise(uuids);
+          await this.#advertiser.advertise(build(uuids));
           check();
           await this.#sleep(ms, token);
           check();
         }
-        await this.#advertiser.advertise(idle);
+        await this.#advertiser.advertise(build(idle));
         check();
       } catch (error) {
         // cancel() sends its own idle packet, and its "superseded" is no failure.
         check();
-        await this.#restore(idle);
+        failed?.();
+        await this.#restore(build(idle));
         throw error;
       }
     });

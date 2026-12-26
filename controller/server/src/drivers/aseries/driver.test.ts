@@ -152,7 +152,8 @@ describe('ASeriesDriver', () => {
     await finish(Promise.all([throwing, speeding]));
     expect(advertiser.sent).toEqual([
       { at: 0, uuids: packet(60, 0) },
-      { at: 50, uuids: STOP },
+      // The pulse's own idle packet already has the new speed.
+      { at: 50, uuids: packet(0, 50) },
       { at: 50, uuids: packet(0, 50) },
     ]);
   });
@@ -169,6 +170,27 @@ describe('ASeriesDriver', () => {
     await finish(driver.throwSwitch(point('s1', 'A'), 'straight'));
     expect(sent().at(-2)).toEqual(packet(60, 0));
     expect(sent().at(-1)).toEqual(STOP);
+  });
+
+  it('takes a stopped train out of pulses that were already queued', async () => {
+    await pairBox();
+    await driver.setSpeed(train('t', 'B'), 50);
+    const first = driver.throwSwitch(point('s1', 'A'), 'straight');
+    const second = driver.throwSwitch(point('s2', 'A'), 'turn');
+    await vi.advanceTimersByTimeAsync(10);
+    advertiser.sent = [];
+    const stopping = driver.setSpeed(train('t', 'B'), 0);
+    await finish(Promise.all([first, second, stopping]));
+    expect(sent()).toEqual([STOP, packet(-60, 0), STOP, STOP]);
+  });
+
+  it('sends a failed speed neither again nor with a pulse queued behind it', async () => {
+    await pairBox();
+    advertiser.failNext = true;
+    const speeding = expect(driver.setSpeed(train('t', 'B'), 50)).rejects.toThrow('advertise failed');
+    const throwing = driver.throwSwitch(point('s1', 'A'), 'straight');
+    await finish(Promise.all([speeding, throwing]));
+    expect(sent()).toEqual([STOP, packet(60, 0), STOP]);
   });
 
   it('refuses to pair while a train runs', async () => {
