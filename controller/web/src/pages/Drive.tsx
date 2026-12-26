@@ -6,6 +6,7 @@ import { ASPECTS } from '../../../server/src/lights.ts';
 import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
 import { DriveTrack } from '../track/DriveTrack.tsx';
+import { TRAIN_COLORS } from '../track/TrackDrawing.tsx';
 import type { Send } from '../useServer.ts';
 
 type Train = State['config']['trains'][number];
@@ -55,7 +56,101 @@ function notFound(state: State, device: DeviceConfig): boolean {
   );
 }
 
-function TrainCard({ train, state, send, stops }: { train: Train; state: State; send: Send; stops: number }) {
+type EngineTrain = State['engine']['trains'][string];
+
+const IDLE: EngineTrain = {
+  place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+};
+const engineOf = (state: State, trainId: string): EngineTrain => state.engine.trains[trainId] ?? IDLE;
+
+/** The current step of a running plan, as text. */
+function stepText(state: State, trainId: string, step: number | null): string | null {
+  if (step === null) return null;
+  const current = state.config.plans.find((plan) => plan.trainId === trainId)?.steps[step];
+  if (!current) return null;
+  const block = current.kind === 'driveTo' ? state.layout.blocks.find((item) => item.id === current.blockId) : undefined;
+  const action =
+    current.kind === 'driveTo'
+      ? t('drive.stepDriveTo', { block: block?.name || t('unnamed') })
+      : current.kind === 'wait'
+        ? t('drive.stepWait', { seconds: current.seconds })
+        : t('drive.stepReverse');
+  return t('drive.step', { number: step + 1, action });
+}
+
+interface EngineProps {
+  train: Train;
+  state: State;
+  send: Send;
+  placing: boolean;
+  onPlace: () => void;
+}
+
+/** Placing the train, running its plan and calibrating it. */
+function EngineControls({ train, state, send, placing, onPlace }: EngineProps) {
+  const engine = engineOf(state, train.id);
+  const { run, place, manualSwitch } = engine;
+  const trainId = train.id;
+  const idle = run === 'idle';
+  const placed = idle && place !== null;
+  const step = stepText(state, trainId, engine.step);
+  const button = (label: string, onClick: () => void) => (
+    <button type="button" onClick={onClick}>
+      {t(label)}
+    </button>
+  );
+  const calibrate = (mark: 'start' | 'passing' | 'atStop' | 'stop') => () =>
+    send({ type: 'calibrate', trainId, mark });
+
+  return (
+    <>
+      {train.timingsStale && <p>{t('drive.recalibrate')}</p>}
+      {step && <p>{step}</p>}
+      {engine.waiting && <p>{engine.waiting}</p>}
+      {manualSwitch && (
+        <>
+          <p>
+            {t('drive.throwByHand', {
+              x: manualSwitch.x,
+              y: manualSwitch.y,
+              position: t(manualSwitch.position).toLowerCase(),
+            })}
+          </p>
+          <div className="row">{button('drive.done', () => send({ type: 'confirmManualSwitch', trainId }))}</div>
+        </>
+      )}
+      {placing && <p>{t('drive.tapStopPoint')}</p>}
+      <div className="row">
+        {(idle || placing) && (
+          <button type="button" aria-pressed={placing} onClick={onPlace}>
+            {t('drive.place')}
+          </button>
+        )}
+        {placed && button('remove', () => send({ type: 'unplaceTrain', trainId }))}
+        {placed &&
+          state.config.plans.some((plan) => plan.trainId === trainId) &&
+          button('drive.start', () => send({ type: 'startPlan', trainId }))}
+        {run === 'plan' && button('drive.pause', () => send({ type: 'pausePlan', trainId }))}
+        {run === 'paused' && button('drive.resume', () => send({ type: 'resumePlan', trainId }))}
+        {(run === 'plan' || run === 'paused') && button('stop', () => send({ type: 'stopPlan', trainId }))}
+        {placed && button('drive.calibrate', calibrate('start'))}
+        {run === 'calibrating' && (
+          <>
+            {button('drive.passing', calibrate('passing'))}
+            {button('drive.atStop', calibrate('atStop'))}
+            {button('stop', calibrate('stop'))}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function TrainCard({ train, state, send, stops, placing, onPlace }: EngineProps & { stops: number }) {
+  // A plan or calibration drives the train: the server refuses a speed set by hand.
+  const idle = engineOf(state, train.id).run === 'idle';
+  // The colour of the train in the drawing.
+  const color = TRAIN_COLORS[state.config.trains.findIndex(({ id }) => id === train.id) % TRAIN_COLORS.length];
   const device = findDevice(state, train.deviceId)!;
   const driver = driverOf(state, device);
   const ready = isReady(state, device.id);
@@ -67,7 +162,20 @@ function TrainCard({ train, state, send, stops }: { train: Train; state: State; 
 
   return (
     <div className="card">
-      <h3>{name}</h3>
+      <h3>
+        <span
+          aria-hidden="true"
+          style={{
+            display: 'inline-block',
+            width: '0.8em',
+            height: '0.8em',
+            marginRight: '0.4em',
+            borderRadius: '50%',
+            backgroundColor: color,
+          }}
+        />
+        {name}
+      </h3>
       <DeviceStatusLine device={device} state={state} />
       {!ready && <p>{t('drive.deviceNotReady', { name: deviceName(device) })}</p>}
       {/* A new slider after a stop ends a drag in progress, which would start the train again. */}
@@ -75,21 +183,24 @@ function TrainCard({ train, state, send, stops }: { train: Train; state: State; 
         key={`${stops}:${stopped}`}
         label={t('speed', { name })}
         speed={state.speeds[train.id] ?? 0}
-        disabled={!ready}
+        disabled={!ready || !idle}
         onSpeed={(percent) => send({ type: 'setSpeed', trainId: train.id, percent })}
       />
       <div className="row">
-        <button
-          type="button"
-          onClick={() => {
-            setStopped(stopped + 1);
-            send({ type: 'setSpeed', trainId: train.id, percent: 0 });
-          }}
-        >
-          {t('stop')}
-        </button>
+        {idle && (
+          <button
+            type="button"
+            onClick={() => {
+              setStopped(stopped + 1);
+              send({ type: 'setSpeed', trainId: train.id, percent: 0 });
+            }}
+          >
+            {t('stop')}
+          </button>
+        )}
         {actions && <DeviceActions device={device} state={state} send={send} />}
       </div>
+      <EngineControls train={train} state={state} send={send} placing={placing} onPlace={onPlace} />
     </div>
   );
 }
@@ -162,6 +273,17 @@ function SignalRow({ signal, state, send }: { signal: Signal; state: State; send
 
 export function Drive({ state, send, stops }: { state: State; send: Send; stops: number }) {
   const { devices, switches, trains } = state.config;
+  /** The train being placed, with where it stood when placing began. */
+  const [placing, setPlacing] = useState<{ trainId: string; from: string | null } | null>(null);
+  const placeOf = (trainId: string) => {
+    const { place } = engineOf(state, trainId);
+    return place ? `${place.blockId},${place.x},${place.y},${place.toward}` : null;
+  };
+  // Placing lasts until the server shows the train at a new place, so a refusal does not end it.
+  if (placing) {
+    const now = placeOf(placing.trainId);
+    if ((now !== null && now !== placing.from) || !trains.some(({ id }) => id === placing.trainId)) setPlacing(null);
+  }
   // Drivers that have to look for a train's device before it can be connected.
   const searching = state.drivers.filter(
     (driver) =>
@@ -182,7 +304,7 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
 
   return (
     <>
-      <DriveTrack state={state} send={send} />
+      <DriveTrack state={state} send={send} placing={placing?.trainId ?? null} />
 
       <h2>{t('trains')}</h2>
       {trains.length === 0 && <p>{t('noTrains')}</p>}
@@ -196,7 +318,17 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
         </p>
       ))}
       {trains.map((train) => (
-        <TrainCard key={train.id} train={train} state={state} send={send} stops={stops} />
+        <TrainCard
+          key={train.id}
+          train={train}
+          state={state}
+          send={send}
+          stops={stops}
+          placing={placing?.trainId === train.id}
+          onPlace={() =>
+            setPlacing(placing?.trainId === train.id ? null : { trainId: train.id, from: placeOf(train.id) })
+          }
+        />
       ))}
 
       {(switches.length === 0 || unlinked.length > 0) && <h2>{t('switches')}</h2>}
