@@ -98,7 +98,7 @@ describe('parseConfig', () => {
 
   it.each([
     [{ settings: { ...switchSettings, output: 'C' } }, 'switches[0].settings.output: must be A or B'],
-    [{ settings: { ...switchSettings, power: 63 } }, 'switches[0].settings.power: must be a multiple of 5'],
+    [{ settings: { ...switchSettings, power: 0 } }, 'switches[0].settings.power: must be 1 to 100'],
     [{ settings: { ...switchSettings, ms: 2001 } }, 'switches[0].settings.ms'],
     [{ settings: null }, 'switches[0].settings'],
     [{ deviceId: 'nope' }, 'switches[0].deviceId: no such device'],
@@ -167,15 +167,11 @@ describe('convertV1', () => {
     expect(parse(convertV1(partOne()))).toEqual(converted());
   });
 
-  // Part 1 allowed any power from 1 to 100; rounding up never weakens a throw.
-  it.each([
-    [1, 10],
-    [63, 65],
-    [99, 100],
-  ])('rounds a power of %i up to %i', (power, expected) => {
+  it('keeps every part 1 pulse as it is', () => {
     const json = partOne();
-    json.switches[0].power = power;
-    expect(convertV1(json).switches[0].settings.power).toBe(expected);
+    json.switches[0].power = 33;
+    json.switches[0].ms = 15;
+    expect(parse(convertV1(json)).switches[0].settings).toMatchObject({ power: 33, ms: 15 });
   });
 
   it('does not reuse a box id for a hub', () => {

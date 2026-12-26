@@ -145,15 +145,13 @@ export function convertV1(json: unknown): Config {
     const boxId = id(item.boxId, `${at}.boxId`);
     if (!boxIds.has(boxId)) throw invalid(`${at}.boxId`);
     if (typeof item.straightIsForward !== 'boolean') throw invalid(`${at}.straightIsForward`);
-    const power = integer(item.power, 1, 100, `${at}.power`);
     return {
       id: id(item.id, `${at}.id`),
       name: name(item.name, `${at}.name`),
       deviceId: boxId,
       settings: {
         output: aOrB(item.output, `${at}.output`),
-        // Part 1 took any power; now it goes in steps of 5 from 10. Up, so a throw never gets weaker.
-        power: Math.max(10, Math.ceil(power / 5) * 5),
+        power: integer(item.power, 1, 100, `${at}.power`),
         ms: integer(item.ms, 10, 2000, `${at}.ms`),
         straightIsForward: item.straightIsForward,
       },
