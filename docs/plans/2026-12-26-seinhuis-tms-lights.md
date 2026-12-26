@@ -574,7 +574,7 @@ git commit -m "Track editor: place lamps and signals"
 
 **Security flag:** none
 
-- [ ] **Step 1: Docs.** In `controller/CLAUDE.md`, after the Drivers paragraph, add:
+- [x] **Step 1: Docs.** In `controller/CLAUDE.md`, after the Drivers paragraph, add:
 
 ```
 Lights and signals ([spec](../docs/specs/2026-12-26-seinhuis-tms-lights-design.md)): `light` is a driver role (`lightFields`, `setLight`); a light driver needs nothing else. Follow and signal rules are pure, in `server/src/lights.ts`; the controller syncs wanted and actual light states. On A Series boxes a light holds its output: no switch, train or second light may share it (`channelOf`).
@@ -583,7 +583,7 @@ Lights and signals ([spec](../docs/specs/2026-12-26-seinhuis-tms-lights-design.m
 In `README.md`, in the list of what the TMS does, add: `- Lights and signals on A Series outputs: by hand, from the drawing, or following a switch or train.`
 Set the spec's Status to `built on branch tms-lights; hand check pending`.
 
-- [ ] **Step 2: Full checks**
+- [x] **Step 2: Full checks**
 
 Run: `npm test && npx tsc -p server && npx tsc -p web && npm run build:web`
 Expected: all pass, no type errors, build succeeds.
@@ -591,7 +591,7 @@ Expected: all pass, no type errors, build succeeds.
 Run: `git ls-files | grep -i lego`
 Expected: no output.
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add controller/CLAUDE.md README.md docs/specs/2026-12-26-seinhuis-tms-lights-design.md
