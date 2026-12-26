@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { t } from '../i18n/i18n.ts';
+import { DriveTrack } from '../track/DriveTrack.tsx';
 import type { Send } from '../useServer.ts';
 
 type Train = State['config']['trains'][number];
@@ -87,8 +88,13 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
   // After a restart of the server the hubs have to be found again.
   const missingHub = trains.some((train) => !state.hubs.some((hub) => hub.id === train.hubId));
 
+  // Switches in the drawing are thrown there; the others need a card to stay reachable.
+  const unlinked = switches.filter((item) => !state.layout.cells.some((cell) => cell.switchId === item.id));
+
   return (
     <>
+      <DriveTrack state={state} send={send} />
+
       <h2>{t('trains')}</h2>
       {trains.length === 0 && <p>{t('noTrains')}</p>}
       {missingHub && (
@@ -102,9 +108,9 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
         <TrainCard key={train.id} train={train} state={state} send={send} stops={stops} />
       ))}
 
-      <h2>{t('switches')}</h2>
+      {(switches.length === 0 || unlinked.length > 0) && <h2>{t('switches')}</h2>}
       {switches.length === 0 && <p>{t('noSwitches')}</p>}
-      {switches.map((item) => {
+      {unlinked.map((item) => {
         const name = item.name || t('switch');
         const disabled = !state.pairedBoxes.includes(item.boxId) || state.busy.includes(item.id);
         return (

@@ -113,5 +113,11 @@
   "refusedLink": "Alleen een wissel kan worden toegewezen.",
   "refusedMirror": "Alleen een wissel kan worden gespiegeld.",
   "refusedGridSize": "Het raster is 4 tot 64 vakken per zijde.",
-  "refusedShrink": "Er ligt spoor buiten de nieuwe maat."
+  "refusedShrink": "Er ligt spoor buiten de nieuwe maat.",
+  "positionUnknown": "stand onbekend",
+  "byHand": "met de hand",
+  "pairFirst": "Koppel eerst de box",
+  "zoomIn": "Inzoomen",
+  "zoomOut": "Uitzoomen",
+  "fit": "Passend"
 }

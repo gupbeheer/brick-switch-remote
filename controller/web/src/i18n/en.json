@@ -113,5 +113,11 @@
   "refusedLink": "Only a switch can be linked.",
   "refusedMirror": "Only a switch can be mirrored.",
   "refusedGridSize": "The grid is 4 to 64 cells per side.",
-  "refusedShrink": "There is track outside the new size."
+  "refusedShrink": "There is track outside the new size.",
+  "positionUnknown": "position unknown",
+  "byHand": "by hand",
+  "pairFirst": "Pair the box first",
+  "zoomIn": "Zoom in",
+  "zoomOut": "Zoom out",
+  "fit": "Fit"
 }
