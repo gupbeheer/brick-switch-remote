@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { State } from '../../../server/src/controller.ts';
+import type { DeviceConfig, DriverInfo } from '../../../server/src/drivers/types.ts';
+import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
 import { DriveTrack } from '../track/DriveTrack.tsx';
 import type { Send } from '../useServer.ts';
@@ -41,26 +43,69 @@ function SpeedSlider(props: { label: string; speed: number; disabled: boolean; o
   );
 }
 
+const driverOf = (state: State, device: DeviceConfig) => state.drivers.find(({ id }) => id === device.driver)!;
+
+/** Whether the device is set to something its driver has not found, such as a hub after a restart. */
+function notFound(state: State, device: DeviceConfig): boolean {
+  const found = state.found[device.driver] ?? [];
+  return driverOf(state, device).deviceFields.some(
+    (field) => field.type === 'found' && !found.some(({ id }) => id === device.settings[field.key]),
+  );
+}
+
+function DeviceActions({ device, driver, state, send }: { device: DeviceConfig; driver: DriverInfo; state: State; send: Send }) {
+  const busy = state.busy.includes(device.id);
+  const label = (action: string) => {
+    if (action === 'connect' && busy) return t('connecting');
+    if (action === 'pair' && busy) return t('pairing');
+    if (action === 'pair' && isReady(state, device.id)) return t('pairAgain');
+    return t(`drivers.${driver.id}.actions.${action}`);
+  };
+  return driver.deviceActions.map((action) => (
+    <button
+      key={action}
+      type="button"
+      disabled={busy}
+      onClick={() => send({ type: 'deviceAction', deviceId: device.id, action })}
+    >
+      {label(action)}
+    </button>
+  ));
+}
+
+/** The driver's status of a device, with its battery when it has one. */
+function Status({ device, state }: { device: DeviceConfig; state: State }) {
+  const status = state.devices[device.id];
+  if (!status) return null;
+  return (
+    <p>
+      {t(`drivers.${device.driver}.status.${status.status}`)}
+      {status.battery != null && ` · ${t('battery', { percent: status.battery })}`}
+    </p>
+  );
+}
+
 function TrainCard({ train, state, send, stops }: { train: Train; state: State; send: Send; stops: number }) {
-  const hub = state.hubs.find(({ id }) => id === train.hubId);
-  const busy = state.busy.includes(train.hubId);
+  const device = findDevice(state, train.deviceId)!;
+  const driver = driverOf(state, device);
+  const ready = isReady(state, device.id);
   const name = train.name || t('unnamed');
   // Counted up by the Stop button, like `stops` by the emergency stop.
   const [stopped, setStopped] = useState(0);
+  // A device that also has switches has its buttons in the list of devices.
+  const actions = !ready && !driver.roles.includes('switch') && !notFound(state, device);
 
   return (
     <div className="card">
       <h3>{name}</h3>
-      <p>
-        {t(!hub ? 'hubNotFound' : hub.connected ? 'hubConnected' : 'hubNotConnected')}
-        {hub?.battery != null && ` · ${t('battery', { percent: hub.battery })}`}
-      </p>
+      <Status device={device} state={state} />
+      {!ready && <p>{t('drive.deviceNotReady', { name: deviceName(device) })}</p>}
       {/* A new slider after a stop ends a drag in progress, which would start the train again. */}
       <SpeedSlider
         key={`${stops}:${stopped}`}
         label={t('speed', { name })}
         speed={state.speeds[train.id] ?? 0}
-        disabled={!hub?.connected}
+        disabled={!ready}
         onSpeed={(percent) => send({ type: 'setSpeed', trainId: train.id, percent })}
       />
       <div className="row">
@@ -73,20 +118,28 @@ function TrainCard({ train, state, send, stops }: { train: Train; state: State; 
         >
           {t('stop')}
         </button>
-        {hub && !hub.connected && (
-          <button type="button" disabled={busy} onClick={() => send({ type: 'connectHub', hubId: hub.id })}>
-            {t(busy ? 'connecting' : 'connect')}
-          </button>
-        )}
+        {actions && <DeviceActions device={device} driver={driver} state={state} send={send} />}
       </div>
     </div>
   );
 }
 
 export function Drive({ state, send, stops }: { state: State; send: Send; stops: number }) {
-  const { boxes, switches, trains } = state.config;
-  // After a restart of the server the hubs have to be found again.
-  const missingHub = trains.some((train) => !state.hubs.some((hub) => hub.id === train.hubId));
+  const { devices, switches, trains } = state.config;
+  // Drivers that have to look for a train's device before it can be connected.
+  const searching = state.drivers.filter(
+    (driver) =>
+      driver.driverActions.length > 0 &&
+      trains.some((train) => {
+        const device = findDevice(state, train.deviceId)!;
+        return device.driver === driver.id && !isReady(state, device.id) && notFound(state, device);
+      }),
+  );
+  // Devices of switches, such as boxes to pair.
+  const switching = devices.filter((device) => {
+    const driver = driverOf(state, device);
+    return driver.roles.includes('switch') && driver.deviceActions.length > 0;
+  });
 
   // Switches in the drawing are thrown there; the others need a card to stay reachable.
   const unlinked = switches.filter((item) => !state.layout.cells.some((cell) => cell.switchId === item.id));
@@ -97,13 +150,15 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
 
       <h2>{t('trains')}</h2>
       {trains.length === 0 && <p>{t('noTrains')}</p>}
-      {missingHub && (
-        <p>
-          <button type="button" onClick={() => send({ type: 'scanHubs' })}>
-            {t('scan')}
-          </button>
+      {searching.map((driver) => (
+        <p key={driver.id}>
+          {driver.driverActions.map((action) => (
+            <button key={action} type="button" onClick={() => send({ type: 'driverAction', driver: driver.id, action })}>
+              {t(`drivers.${driver.id}.actions.${action}`)}
+            </button>
+          ))}
         </p>
-      )}
+      ))}
       {trains.map((train) => (
         <TrainCard key={train.id} train={train} state={state} send={send} stops={stops} />
       ))}
@@ -112,7 +167,7 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
       {switches.length === 0 && <p>{t('noSwitches')}</p>}
       {unlinked.map((item) => {
         const name = item.name || t('switch');
-        const disabled = !state.pairedBoxes.includes(item.boxId) || state.busy.includes(item.id);
+        const disabled = !isReady(state, item.deviceId) || state.busy.includes(item.id);
         return (
           <div className="card" key={item.id} role="group" aria-label={name}>
             <h3>{name}</h3>
@@ -133,23 +188,16 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
         );
       })}
 
-      <h2>{t('boxes')}</h2>
-      {boxes.length === 0 && <p>{t('noBoxes')}</p>}
-      {boxes.map((box) => {
-        const paired = state.pairedBoxes.includes(box.id);
-        const busy = state.busy.includes(box.id);
-        return (
-          <div className="card" key={box.id} role="group" aria-label={box.name || t('box')}>
-            <h3>{box.name || t('box')}</h3>
-            <p>{t(paired ? 'paired' : 'notPaired')}</p>
-            <div className="row">
-              <button type="button" disabled={busy} onClick={() => send({ type: 'pairBox', boxId: box.id })}>
-                {t(busy ? 'pairing' : paired ? 'pairAgain' : 'pair')}
-              </button>
-            </div>
+      {switching.length > 0 && <h2>{t('devices')}</h2>}
+      {switching.map((device) => (
+        <div className="card" key={device.id} role="group" aria-label={deviceName(device)}>
+          <h3>{deviceName(device)}</h3>
+          <Status device={device} state={state} />
+          <div className="row">
+            <DeviceActions device={device} driver={driverOf(state, device)} state={state} send={send} />
           </div>
-        );
-      })}
+        </div>
+      ))}
     </>
   );
 }

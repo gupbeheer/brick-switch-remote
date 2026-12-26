@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { Position, State } from '../../../server/src/controller.ts';
 import { cellAt, usedBounds } from '../../../server/src/layout/geometry.ts';
 import type { Cell, SymbolKind } from '../../../server/src/layout/geometry.ts';
+import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
 import type { Send } from '../useServer.ts';
 import { TrackDrawing } from './TrackDrawing.tsx';
@@ -35,12 +36,12 @@ function useWidth() {
 }
 
 export function DriveTrack({ state, send }: { state: State; send: Send }) {
-  const { layout, switchPositions, pairedBoxes, busy } = state;
+  const { layout, switchPositions, busy } = state;
   const [zoom, setZoom] = useState<Zoom>(() => loadZoom());
   const area = useWidth();
   /** The switch whose position is being asked. */
   const [asked, setAsked] = useState<{ x: number; y: number; switchId?: string } | null>(null);
-  /** The tapped switch whose box was not paired. */
+  /** The tapped switch whose device was not ready. */
   const [refused, setRefused] = useState<{ x: number; y: number } | null>(null);
 
   const used = usedBounds(layout);
@@ -53,9 +54,9 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
     const item = switchOf(cell);
     return item ? (switchPositions[item.id] ?? null) : null;
   };
-  const unpaired = (cell: Cell) => {
+  const unready = (cell: Cell) => {
     const item = switchOf(cell);
-    return item !== undefined && !pairedBoxes.includes(item.boxId);
+    return item !== undefined && !isReady(state, item.deviceId);
   };
 
   function labelOf(cell: Cell): string {
@@ -78,7 +79,7 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
     if (cell.kind === 'manualSwitch') return cell;
     const item = switchOf(cell);
     if (!item || busy.includes(item.id)) return null;
-    if (unpaired(cell)) {
+    if (unready(cell)) {
       setRefused({ x, y });
       return null;
     }
@@ -106,6 +107,8 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
 
   const refusedCell = refused && cellAt(layout, refused.x, refused.y);
   const askedCell = asked && cellAt(layout, asked.x, asked.y);
+  const refusedItem = refusedCell && unready(refusedCell) ? switchOf(refusedCell) : undefined;
+  const refusedDevice = refusedItem && findDevice(state, refusedItem.deviceId);
 
   // As many columns as the cropped drawing has: the cells in use and one of margin.
   const columns = Math.min(used.maxX + 1, layout.width - 1) - Math.max(used.minX - 1, 0) + 1;
@@ -137,16 +140,16 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
           cellPx={(zoom === 'fit' ? fit : zoom) * BASE_CELL_PX}
           crop
           positionOf={positionOf}
-          outlined={unpaired}
+          outlined={unready}
           labelOf={labelOf}
           onCellTap={tap}
         />
       </div>
       {/* Below the drawing, so that no cell moves under the finger, and kept on the screen. */}
       <div style={{ position: 'sticky', bottom: 0 }}>
-        {refusedCell && unpaired(refusedCell) && (
+        {refusedDevice && (
           <p className="alert" role="alert">
-            {t('pairFirst')}
+            {t('drive.deviceNotReady', { name: deviceName(refusedDevice) })}
           </p>
         )}
         {askedCell && (

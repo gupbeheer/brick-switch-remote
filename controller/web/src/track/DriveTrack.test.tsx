@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { State } from '../../../server/src/controller.ts';
+import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
 import type { Cell } from '../../../server/src/layout/geometry.ts';
 import { Drive } from '../pages/Drive.tsx';
 import { DriveTrack } from './DriveTrack.tsx';
@@ -11,27 +12,52 @@ const linked: Cell = { x: 1, y: 1, kind: 'switch', rotation: 0, hand: 'right', s
 const manual: Cell = { x: 2, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: 'straight' };
 
 const item = (id: string, name: string) => ({
-  id, name, boxId: 'b', output: 'A' as const, power: 60, ms: 50, straightIsForward: true,
+  id, name, deviceId: 'b', settings: { output: 'A', power: 60, ms: 50, straightIsForward: true },
 });
+
+const box = { id: 'b', name: 'Yard box', driver: 'aseries', settings: {} };
+const hub = { id: 'h', name: 'Loco hub', driver: 'poweredUp', settings: { hubId: 'h1' } };
 
 function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): State {
   return {
     config: {
-      boxes: [{ id: 'b', name: 'Box' }] as State['config']['boxes'],
+      version: 2,
+      drivers: {},
+      devices: [box],
       switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')],
       trains: [],
       hasPin: false,
     },
     layout: { version: 1, width: 24, height: 16, cells, blocks: [] },
-    hubs: [],
+    drivers: [...DRIVER_INFOS],
+    devices: { b: { ready: true, status: 'paired' } },
+    found: {},
+    secretsSet: {},
     speeds: {},
     switchPositions: { s1: 'straight' },
-    pairedBoxes: ['b'],
     busy: [],
     errors: [],
     ...changes,
   };
 }
+
+const unready = { devices: { b: { ready: false, status: 'notPaired' } } };
+
+/** The Drive page with one train, on a Powered Up hub in the given state. */
+function train(status: State['devices'][string], changes: Partial<State> = {}) {
+  const base = state();
+  const send = vi.fn();
+  const next = state([], {
+    config: { ...base.config, devices: [box, hub], switches: [], trains: [{ id: 't', name: 'Loco', deviceId: 'h', settings: { port: 'A' } }] },
+    devices: { b: { ready: true, status: 'paired' }, h: status },
+    found: { poweredUp: [{ id: 'h1', name: 'Red hub' }] },
+    ...changes,
+  });
+  render(<Drive state={next} send={send} stops={0} />);
+  return send;
+}
+
+const slider = () => screen.getByRole('slider', { name: 'Speed Loco' }) as HTMLInputElement;
 
 function drawing(cells?: Cell[], changes?: Partial<State>) {
   const send = vi.fn();
@@ -94,20 +120,67 @@ describe('DriveTrack', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('outlines a switch with an unpaired box and asks to pair instead', () => {
-    const { send } = drawing(undefined, { pairedBoxes: [] });
+  it.each([
+    ['en', 'Yard box is not ready'],
+    ['nl', 'Yard box is niet gereed'],
+  ])('outlines a switch whose device is not ready, and a tap only says so (%s)', (language, message) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    const { send } = drawing(undefined, unready);
     expect(cell(1, 1).querySelector('[data-outline]')!.getAttribute('stroke')).toBe('#b00020');
     expect(cell(2, 1).querySelector('[data-outline]')).toBeNull();
     tap(1, 1);
-    expect(screen.getByRole('alert').textContent).toBe('Pair the box first');
+    expect(screen.getByRole('alert').textContent).toBe(message);
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('drops "Pair the box first" once the box is paired', () => {
-    const { send, rerender } = drawing(undefined, { pairedBoxes: [] });
+  it('drops the message once the device is ready', () => {
+    const { send, rerender } = drawing(undefined, unready);
     tap(1, 1);
     rerender(<DriveTrack state={state()} send={send} />);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['en', 'Loco hub is not ready', 'Not connected', 'Connect'],
+    ['nl', 'Loco hub is niet gereed', 'Niet verbonden', 'Verbinden'],
+  ])('says on a train card that its device is not ready (%s)', (language, message, status, action) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    const send = train({ ready: false, status: 'disconnected', battery: null });
+    expect(screen.getByText(message)).toBeTruthy();
+    expect(screen.getByText(status)).toBeTruthy();
+    expect((screen.getByRole('slider') as HTMLInputElement).disabled).toBe(true);
+    click(action);
+    expect(send.mock.calls).toEqual([[{ type: 'deviceAction', deviceId: 'h', action: 'connect' }]]);
+  });
+
+  it('shows the battery of the device on a train card', () => {
+    train({ ready: true, status: 'connected', battery: 55 });
+    expect(screen.getByText('Connected · Battery 55%')).toBeTruthy();
+    expect(screen.queryByText('Loco hub is not ready')).toBeNull();
+    expect(slider().disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+  });
+
+  it('offers a scan, not a connect, for a train whose hub is not found', () => {
+    const send = train({ ready: false, status: 'disconnected' }, { found: {} });
+    expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+    click('Scan for hubs');
+    expect(send.mock.calls).toEqual([[{ type: 'driverAction', driver: 'poweredUp', action: 'scan' }]]);
+  });
+
+  it.each([
+    [false, 'Not paired', 'Pair', []],
+    [true, 'Paired', 'Pair again', []],
+    [false, 'Not paired', 'Pairing…', ['b']],
+  ])('pairs a box from the Drive page (ready %s, %s)', (ready, status, name, busy) => {
+    const send = vi.fn();
+    const devices = { b: { ready, status: ready ? 'paired' : 'notPaired' } };
+    render(<Drive state={state(undefined, { devices, busy })} send={send} stops={0} />);
+    const card = within(screen.getByRole('group', { name: 'Yard box' }));
+    expect(card.getByText(status)).toBeTruthy();
+    fireEvent.click(card.getByRole('button', { name }));
+    expect(send.mock.calls).toEqual(busy.length ? [] : [[{ type: 'deviceAction', deviceId: 'b', action: 'pair' }]]);
+    expect((screen.getByRole('group', { name: 'Yard exit' }).querySelector('button') as HTMLButtonElement).disabled).toBe(!ready);
   });
 
   it('stays on Fit when + cannot make it larger', () => {
@@ -137,7 +210,7 @@ describe('DriveTrack', () => {
   });
 
   it('records a manual switch, labelled as by hand', () => {
-    const { send } = drawing(undefined, { pairedBoxes: [] });
+    const { send } = drawing(undefined, unready);
     expect(cell(2, 1).getAttribute('aria-label')).toContain('by hand');
     tap(2, 1);
     expect(send.mock.calls).toEqual([[{ type: 'setManualSwitch', x: 2, y: 1, position: 'turn' }]]);

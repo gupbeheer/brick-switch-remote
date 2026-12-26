@@ -62,9 +62,9 @@ describe('App with unsaved track changes', () => {
   it('asks before the Drive page replaces the editor', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const state = {
-      config: { boxes: [], devices: [], drivers: {}, switches: [], trains: [], hasPin: false },
+      config: { version: 2, devices: [], drivers: {}, switches: [], trains: [], hasPin: false },
       layout: { version: 0, width: 8, height: 6, cells: [], blocks: [] },
-      hubs: [], drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, pairedBoxes: [], busy: [], errors: [],
+      drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, busy: [], errors: [],
     };
     render(<App />);
     act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));
