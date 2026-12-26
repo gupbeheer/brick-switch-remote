@@ -152,7 +152,7 @@ controller/
 
 **Does NOT cover:** throwing switches from the layout; the web page uses the existing `throwSwitch`.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `state().layout` equals the layout passed in.
   - `saveLayout(l, 0)` on a version-0 layout saves `version: 1`, calls `saveLayout` dep once, and notifies `onChange`.
   - A second `saveLayout(l2, 0)` rejects with "the layout was changed elsewhere"; the layout stays at version 1.
@@ -162,11 +162,11 @@ controller/
   - `setManualSwitch(2, 3, "turn")` sets it, saves, keeps the version; on a `switch` cell or an empty cell it rejects.
   - `deleteSwitch("s1")` rejects while a cell links to "s1"; after the link is removed it succeeds.
   - `layoutWarning: "layout.json was corrupt"` appears in `state().errors`.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/controller.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement.** Layout edits run through the same serialising queue as config edits (`#edit` chain), so a config edit and a layout save never interleave.
-- [ ] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p server`.
-- [ ] **Step 5: Run the users' tests** (this changes the Controller's constructor and `State`): `cd controller && npm test` — Expected: all pass. Fix any test helper that builds a `Controller` or a `State` (e.g. in `server.test.ts`, web tests) by adding `layout: emptyLayout()`.
-- [ ] **Step 6: Commit** `git commit -m "Keep the track layout in the TMS controller"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/controller.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement.** Layout edits run through the same serialising queue as config edits (`#edit` chain), so a config edit and a layout save never interleave.
+- [x] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p server`.
+- [x] **Step 5: Run the users' tests** (this changes the Controller's constructor and `State`): `cd controller && npm test` — Expected: all pass. Fix any test helper that builds a `Controller` or a `State` (e.g. in `server.test.ts`, web tests) by adding `layout: emptyLayout()`.
+- [x] **Step 6: Commit** `git commit -m "Keep the track layout in the TMS controller"`
 
 ### Task 4: Protocol, server and main
 
