@@ -107,7 +107,10 @@ describe('nextAspect', () => {
     expect(nextAspect(three, 'caution')).toBe('stop');
   });
 
-  it('stays when there is no other aspect', () => {
-    expect(nextAspect(signal({ lights: { stop: 'r' } }), 'stop')).toBe('stop');
+  it('offers go with only a stop light, and stop with only a go light', () => {
+    for (const lights of [{ stop: 'r' }, { go: 'g' }]) {
+      expect(nextAspect(signal({ lights }), 'stop')).toBe('go');
+      expect(nextAspect(signal({ lights }), 'go')).toBe('stop');
+    }
   });
 });

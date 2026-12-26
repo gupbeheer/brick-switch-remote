@@ -40,9 +40,8 @@ export function aspectLights(signal: SignalConfig, aspect: Aspect): Record<strin
   return Object.fromEntries(Object.values(signal.lights).map((id) => [id, id === wanted]));
 }
 
-/** The next aspect that has a light, wrapping around; `aspect` itself if there is no other. */
+/** The next aspect the signal offers, wrapping around: stop and go always, caution only with a light. */
 export function nextAspect(signal: SignalConfig, aspect: Aspect): Aspect {
-  const from = ASPECTS.indexOf(aspect);
-  const order = [...ASPECTS.slice(from + 1), ...ASPECTS.slice(0, from)];
-  return order.find((a) => signal.lights[a] !== undefined) ?? aspect;
+  const offered = ASPECTS.filter((a) => a !== 'caution' || signal.lights.caution !== undefined);
+  return offered[(offered.indexOf(aspect) + 1) % offered.length];
 }
