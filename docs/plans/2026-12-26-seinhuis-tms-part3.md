@@ -137,11 +137,11 @@ Rules:
 - Middle blocks: `block` timing `wayIn → wayOut`. Target: `stop` timing from its `wayIn`. Any missing → `"calibrate <block name>"` (block name from the layout).
 - `speed` = `speeds[block.speedClass]`. `stopAt` = target `enterAt` + stop ms; `brakeAt` = `max(target enterAt, stopAt − RAMP_MS / 2)`.
 
-- [ ] **Step 1: Write failing tests**: a three-block route with timings gives exact `enterAt`/`leaveAt`/`brakeAt`/`stopAt` numbers (e.g. start 1500, block 4000, stop 1200 → entries at 0, 1500, 5500; stopAt 6700; brakeAt 6200); speeds follow each block's class; a missing middle timing errors with that block's name; the arrival fallback; the reversed fallback (`stopMs` reused); `brakeAt` never before the target's entry.
-- [ ] **Step 2:** `npx vitest run server/src/engine/timing.test.ts` → FAIL.
-- [ ] **Step 3: Implement** `timing.ts` (pure).
-- [ ] **Step 4:** → PASS.
-- [ ] **Step 5: Commit** `Engine: schedule a leg from measured times`.
+- [x] **Step 1: Write failing tests**: a three-block route with timings gives exact `enterAt`/`leaveAt`/`brakeAt`/`stopAt` numbers (e.g. start 1500, block 4000, stop 1200 → entries at 0, 1500, 5500; stopAt 6700; brakeAt 6200); speeds follow each block's class; a missing middle timing errors with that block's name; the arrival fallback; the reversed fallback (`stopMs` reused); `brakeAt` never before the target's entry.
+- [x] **Step 2:** `npx vitest run server/src/engine/timing.test.ts` → FAIL.
+- [x] **Step 3: Implement** `timing.ts` (pure).
+- [x] **Step 4:** → PASS.
+- [x] **Step 5: Commit** `Engine: schedule a leg from measured times`.
 
 ### Task 4: Clock and timing source
 
@@ -162,11 +162,11 @@ Rules:
 
 **Does NOT cover:** sensors (part 4).
 
-- [ ] **Step 1: Write failing tests** with `FakeClock`: `follow` emits `entered` for each entry after the first at its `enterAt`, `left` at each `leaveAt`, `brake` at `brakeAt`, `atStop` at `stopAt`, in time order; `cancel` stops all later events of that train only; two trains are independent; `FakeClock.advance` runs timers scheduled by timers.
-- [ ] **Step 2:** `npx vitest run server/src/engine/positions.test.ts` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** → PASS.
-- [ ] **Step 5: Commit** `Engine: timing source of position events`.
+- [x] **Step 1: Write failing tests** with `FakeClock`: `follow` emits `entered` for each entry after the first at its `enterAt`, `left` at each `leaveAt`, `brake` at `brakeAt`, `atStop` at `stopAt`, in time order; `cancel` stops all later events of that train only; two trains are independent; `FakeClock.advance` runs timers scheduled by timers.
+- [x] **Step 2:** `npx vitest run server/src/engine/positions.test.ts` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** → PASS.
+- [x] **Step 5: Commit** `Engine: timing source of position events`.
 
 ### Task 5: Engine core: places, reservations, legs
 
