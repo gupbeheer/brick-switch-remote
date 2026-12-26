@@ -90,6 +90,11 @@ describe('schedule', () => {
     expect(leaveStart(run([passing, through, stop], arrival))).toBe(1800);
   });
 
+  it.each([3200, 3000])('asks to calibrate when the block time of %i ms is not longer than the stop time', (ms) => {
+    const arrival = { wayIn: '0,0,6', stopMs: 3200 };
+    expect(run([{ ...passing, ms }, through, stop], arrival)).toEqual({ error: 'calibrate Yard' });
+  });
+
   it('prefers a measured start time to the arrival', () => {
     const arrival = { wayIn: '0,0,6', stopMs: 3200 };
     expect(leaveStart(run([start, passing, through, stop], arrival))).toBe(1500);

@@ -46,7 +46,8 @@ export function schedule(
     if (start !== undefined || !arrival) return start;
     // The rest of the way through the block, past where the train stopped.
     const through = measured(blockId, 'block', arrival.wayIn, wayOut);
-    if (through !== undefined) return through - arrival.stopMs;
+    // A block time no longer than the stop time is a bad measurement.
+    if (through !== undefined) return through > arrival.stopMs ? through - arrival.stopMs : undefined;
     // Reversed: the way it came in, driven backwards.
     return arrival.wayIn === wayOut ? arrival.stopMs : undefined;
   };
