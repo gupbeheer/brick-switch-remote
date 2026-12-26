@@ -1,0 +1,201 @@
+# Seinhuis TMS part 3: plan runner on timings
+
+Date: 2026-12-26
+Status: approved in conversation 2026-12-26
+Builds on: [main spec](2026-12-25-seinhuis-tms-design.md) (part 3 summary), [part 2](2026-12-25-seinhuis-tms-part2-design.md) (layout), [drivers](2026-12-26-seinhuis-tms-drivers-design.md), [lights](2026-12-26-seinhuis-tms-lights-design.md).
+
+Trains drive plans on the drawn layout: the server finds routes, reserves blocks, throws
+switches and positions trains on measured timings. Sensors (part 4) later replace the
+timings without changing plans or layouts.
+
+## Scope
+
+- Placing a train on the drawing (block and direction).
+- Class speeds per train, ramping on block entry.
+- Calibration: measured times per train, per block, per way in and way out.
+- Route finding, block reservation, switch setting, release after time plus margin.
+- Plans per train: drive to block, wait, reverse; repeat; start, pause, stop.
+- A signal rule condition on block reservation.
+- Drive page: placing, plan controls, calibration, reservations and trains in the drawing.
+- Settings: class speeds, plans, safety margin.
+
+## Non-goals
+
+- Real safety: timings drift as batteries run down, so a block can be released early.
+  The margin and the emergency stop are the only protection until part 4.
+- Deadlock resolution: two trains can each wait for the block the other stands in. The
+  page shows what each waits for; the user resolves it (stop a plan, move a train).
+- Exact stopping: braking starts half the ramp time before the measured stop point, so
+  the train stops roughly there.
+- Checking placements: the engine believes where the user placed a train.
+- Positions surviving a restart: after a restart every train must be placed again.
+- Routes turning around by themselves, choosing among plans, clock-time timetables.
+- Driving over track that belongs to no block: such a route is refused.
+
+## Terms
+
+- **Way in / way out** of a block: the boundary where a route enters or leaves it,
+  written as the cell and the point on that cell's edge (`{x, y, point}`).
+- **Place**: where a train stands: `{ blockId, toward }`, at the block's stop point that
+  has that direction (a `StopPoint` from part 2). A train is placed by tapping a stop point.
+- **Leg**: the run from one place to the stop point of another block, along one route.
+
+## Architecture
+
+New folder `server/src/engine/`:
+
+- `graph.ts` (pure): walks the track from cell to cell using `paths()` and `neighbour()`
+  from `layout/geometry.ts`. `findRoute(layout, from: Place, toBlockId, switches)` returns
+  the shortest route (fewest cells; ties broken by the first found in point order) as a
+  list of `{ blockId, wayIn, wayOut }` steps, the switch positions it needs
+  (`{ switchId | cell, position }`), and the target stop point. Routes never turn
+  around. Motorised switches may be set either way; a manual switch's recorded position
+  is used if known, otherwise both ways are tried and the needed position is reported.
+  A route ends at the target block's first stop point (in `stopPoints` order) whose
+  direction matches the direction the route travels there. No route, a cell in no block,
+  or a target without a matching stop point gives an error naming why.
+- `timing.ts` (pure): from a route, the train's timings and its class speeds, builds the
+  schedule of a leg: for each block the time it is entered, the time it is left, and the
+  time braking starts at the target. Missing timings give an error naming the block.
+- `positions.ts`: the `PositionSource` interface the engine listens to
+  (`entered(trainId, blockId, wayIn)`, `atStop(trainId)`), and `TimingSource`, which
+  emits those events from a schedule with an injected clock (`setTimeout`-like). Part 4
+  adds a sensor source behind the same interface.
+- `engine.ts`: owns places, reservations, plans and calibration runs. It uses the
+  controller only through a small interface: `setSpeed`, `throwSwitch`, the current
+  config and layout, switch positions, and a change callback. It never touches drivers.
+
+The controller creates the engine, forwards the new protocol commands to it, adds the
+engine's part to `State`, and gives the engine's reservations to the lights `World`.
+
+## Speeds
+
+- Each train config gets `classSpeeds: { fast, normal, slow, crawl }`, percent 1–100,
+  defaults 80, 60, 40, 25. A negative direction comes from the train's own `reverse`
+  setting, as with the slider.
+- On entering a block (by the schedule) the train ramps from its speed to the block's
+  class speed over 1000 ms in steps of 200 ms. Departing ramps up the same way; braking
+  ramps down to 0 the same way.
+- Class speeds only apply in plans and calibration. While a train runs a plan or a
+  calibration its slider is locked: `setSpeed` for it is refused ("<train> runs a plan").
+
+## Timings and calibration
+
+- Stored per train in config: `timings: Array<{ blockId, wayIn, wayOut?, ms }>`.
+  An entry with `wayOut` is the block time (way in to way out); one without is the stop
+  time (way in to the stop point the train passes in that direction).
+- `timingsStale: boolean` per train: set when its class speeds change; shown as
+  "recalibrate". Old timings stay usable.
+- Calibration (Drive page, per placed train, no plan running):
+  1. Calibrate: the train ramps up to the class speed of its block and drives, following
+     the switches as they are now. The engine predicts the next block from the graph.
+  2. "Passing": the train has just entered the next block. Records the block time of the
+     block it left (unless that was the starting block, entered at no known time) and
+     makes the next block current; the train ramps to that block's speed.
+  3. "At stop point": records the stop time for the current block and way in.
+  4. Stop: brakes. The train is no longer placed.
+  A track end or a cell in no block ahead ends the run with a message; the train brakes.
+  Saving replaces older entries with the same key. `timingsStale` is cleared when a
+  calibration run saves at least one entry.
+
+## Routes, reservations and switches
+
+- Before a leg departs, every block of the route is reserved for the train and every
+  switch is set. The train's own current block counts as reserved by it.
+- A block reserved by another train: the leg waits; the train shows "waiting for <block>
+  (<train>)". It is retried whenever reservations change.
+- Motorised switches are thrown one after another before departure; a failed throw
+  ends the plan with the error.
+- A manual switch whose recorded position is unknown or differs: the leg waits and the
+  train shows "throw <cell> to <position> by hand" with a Done button, which records that
+  position (as `setManualSwitch`) and retries.
+- While reserved, a switch on the route cannot be thrown or a manual switch recorded
+  differently: refused with "<switch> is on the route of <train>".
+- Release: a block the train has left is released at the time it was left plus the
+  safety margin (`config.engine.marginMs`, default 2000, 0–10000). The target block
+  stays reserved while the train stands there.
+
+## Plans
+
+- Config: `plans: Array<{ trainId, steps: Step[], repeat: boolean }>`, at most one per
+  train. `Step` is `{ kind: 'driveTo', blockId }`, `{ kind: 'wait', seconds }` (1–3600),
+  or `{ kind: 'reverse' }`.
+- Start (train placed, not calibrating): runs the steps from the first; with `repeat`
+  it starts again after the last, otherwise it ends.
+- `driveTo`: finds the route from the train's place, reserves, sets switches, departs,
+  and ends at the target's stop point. A route error ends the plan with that error.
+- `reverse`: the train stands; its place becomes the same block with the opposite
+  direction. Driving on from there, the time to leave the block is the stop time
+  measured in the old direction (the same stretch, driven backwards).
+- Pause: the current step finishes (a drive ends at its stop point, a wait runs out),
+  then the plan holds. Resume continues with the next step.
+- Stop: brakes now; the plan ends; a train that was moving is no longer placed and its
+  reservations are released. A standing train keeps its place.
+- Emergency stop: every plan and calibration stops as with Stop.
+- A train deleted, or a block on a reserved route changed by a layout save, stops its
+  plan. A layout save that removes a placed train's block or stop point unplaces it.
+
+## Signals
+
+New condition kind for signal rules: `{ kind: 'block', blockId, state: 'reserved' |
+'free' }`. `World` gains `reserved: Record<blockId, trainId>`. Config checks the block id
+against the layout on save, as other references are checked.
+
+## State and protocol
+
+`State.engine`:
+`{ trains: Record<trainId, { place: Place | null, run: 'idle' | 'plan' | 'paused' |
+'calibrating', step: number | null, waiting: string | null, manualSwitch: {x, y,
+position} | null }>, reserved: Record<blockId, trainId> }`.
+
+Commands (PIN required): `placeTrain {trainId, blockId, toward}`, `unplaceTrain
+{trainId}`, `startPlan {trainId}`, `pausePlan {trainId}`, `stopPlan {trainId}`,
+`savePlan {plan}`, `deletePlan {trainId}`, `calibrate {trainId, mark: 'start' |
+'passing' | 'atStop' | 'stop'}`, `saveEngineSettings {marginMs}`,
+`confirmManualSwitch {trainId}`. Class speeds are saved with `saveTrain`.
+
+## Config version 4
+
+Adds `plans: []`, `engine: { marginMs: 2000 }`, and per train `classSpeeds` (defaults)
+, `timings: []`, `timingsStale: false`. A version 3 file is converted on load and the
+original kept as `config.v3.json.bak`, as earlier conversions do.
+
+## Pages
+
+- **Drive, drawing**: reserved blocks shaded in their train's colour (one colour per
+  train, from a fixed list), each placed train as a marker with an arrow at its place or
+  last passed block. A "Place" button per train, then tapping a stop point places it.
+- **Drive, per train**: plan controls (Start, Pause/Resume, Stop), the current step,
+  the waiting reason, the manual-switch prompt with Done, Calibrate with Passing, At
+  stop point and Stop, and "recalibrate" when stale.
+- **Settings, trains**: class speeds (four numbers).
+- **Settings, plans**: per train a list of steps (add, remove, move up/down), repeat,
+  save, delete.
+- **Settings, general**: safety margin in seconds.
+- All new text in `en.json` and `nl.json`.
+
+## Errors
+
+Refusals come back as `error` replies, as now: no route, cell in no block, no stop
+point for that direction, missing timing ("calibrate <block>"), train not placed,
+slider locked, switch on a route. Driver failures during a plan stop that plan and are
+reported.
+
+## Testing
+
+- `graph.ts`: loops, switches both ways, manual switch known/unknown, a cell in no
+  block, no matching stop point, a track end, no turning around, crossings.
+- `timing.ts`: schedule times, missing timings, after a reverse.
+- Engine with a fake clock, fake controller interface and the timing source: reserve,
+  wait for another train, release after margin, switches thrown before departure,
+  manual switch prompt, pause, stop, emergency stop, repeat, layout save, delete.
+- Calibration sequence records the right entries.
+- Config v3 to v4 conversion; validation of plans and timings.
+- Web: placing, plan controls, calibration buttons, plan editor, class speeds, margin.
+- Tests never touch Bluetooth.
+
+## Hand checks
+
+- Calibrate one train over a loop, run a two-block plan, check where it stops.
+- Two trains on one loop: the second waits, then follows after the margin.
+- A reverse step on a line with a buffer.
