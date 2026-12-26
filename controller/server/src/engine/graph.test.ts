@@ -26,7 +26,8 @@ const switchCell = (x: number, y: number, rotation: Point, hand: Hand, switchId:
 function block(id: string, cells: Array<[number, number]>, stops: Array<[number, number, Point]> = []): Block {
   return {
     id,
-    name: id,
+    // Unlike the id, as in a real layout: errors must show the name.
+    name: id[0].toUpperCase() + id.slice(1),
     color: '#e6194b',
     speedClass: 'normal',
     cells: cells.map(([x, y]) => ({ x, y })),
@@ -172,7 +173,7 @@ describe('findRoute', () => {
   });
 
   it('does not turn around', () => {
-    expect(findRoute(line(), place('a', 1, 0, 6), 'b')).toEqual({ error: 'no route to b' });
+    expect(findRoute(line(), place('a', 1, 0, 6), 'b')).toEqual({ error: 'no route to B' });
     expect(route(findRoute(line(), place('a', 1, 0, 2), 'b')).end).toEqual(place('b', 3, 0, 2));
   });
 
@@ -189,8 +190,8 @@ describe('findRoute', () => {
   });
 
   it('takes only the recorded branch of a known manual switch', () => {
-    expect(findRoute(manual('straight'), home, 'siding')).toEqual({ error: 'no route to siding' });
-    expect(findRoute(manual('turn'), home, 'main')).toEqual({ error: 'no route to main' });
+    expect(findRoute(manual('straight'), home, 'siding')).toEqual({ error: 'no route to Siding' });
+    expect(findRoute(manual('turn'), home, 'main')).toEqual({ error: 'no route to Main' });
     expect(route(findRoute(manual('turn'), home, 'siding')).switches)
       .toEqual([{ x: 2, y: 1, switchId: null, position: 'turn' }]);
   });
@@ -207,7 +208,7 @@ describe('findRoute', () => {
   });
 
   it('needs a stop point in the direction of travel', () => {
-    expect(findRoute(siding(6), home, 'siding')).toEqual({ error: 'siding has no stop point in this direction' });
+    expect(findRoute(siding(6), home, 'siding')).toEqual({ error: 'Siding has no stop point in this direction' });
   });
 
   it('refuses an unknown block', () => {

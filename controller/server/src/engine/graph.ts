@@ -196,8 +196,8 @@ function search(layout: Layout, from: Place, target: Block, oneWay: boolean): Ro
 
   if (outside !== null) return { error: `track at ${outside} is in no block` };
   if (motorless !== null) return { error: motorless };
-  if (reached) return { error: `${toBlockId} has no stop point in this direction` };
-  return { error: `no route to ${toBlockId}` };
+  if (reached) return { error: `${target.name} has no stop point in this direction` };
+  return { error: `no route to ${target.name}` };
 }
 
 /** The route over the fewest cells to a stop point of the block, never turning around. */
