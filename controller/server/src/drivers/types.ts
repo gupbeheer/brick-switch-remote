@@ -68,7 +68,11 @@ export interface Driver {
   status(): { devices: Record<string, DeviceStatus>; found: { id: string; name: string }[] };
   deviceAction(deviceId: string, action: string): Promise<void>;
   driverAction(action: string): Promise<void>;
-  setSpeed(train: TrainConfig, percent: number): Promise<void>; // -100..100
+  /**
+   * -100..100. Reads everything it needs from `train` before its first await, so a following
+   * `configure` cannot redirect it.
+   */
+  setSpeed(train: TrainConfig, percent: number): Promise<void>;
   throwSwitch(item: SwitchConfig, position: Position): Promise<void>; // resolves once the switch is there
   /** Stops everything this driver moves. Must settle within 1 s; never throws for one failed item. */
   stopAll(): Promise<void>;

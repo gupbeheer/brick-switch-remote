@@ -5,6 +5,12 @@ interface Subject {
   driver: Driver;
   config: DriverConfig;
   cleanup(): Promise<void>;
+  /** Needed for a train driver: a change that moves `config.trains[0]` elsewhere. */
+  move?: {
+    changed: DriverConfig;
+    /** Fails unless the last thing the old device or output was told is to stop. */
+    expectOldStopped(): void;
+  };
 }
 
 const STOP_LIMIT_MS = 1000;
@@ -60,6 +66,28 @@ export function driverContract(name: string, make: () => Promise<Subject>): void
           clearTimeout(timer);
         }
       }));
+
+    it('stops the old motor when configure follows setSpeed at once', async () => {
+      const { driver, config, cleanup, move } = await make();
+      try {
+        if (!driver.info.roles.includes('train')) return;
+        expect(move, 'a train driver needs a move for the contract').toBeDefined();
+        driver.configure(config);
+        await driver.start();
+        try {
+          const train = config.trains[0]!;
+          await driver.setSpeed(train, 50);
+          const stopped = driver.setSpeed(train, 0);
+          driver.configure(move!.changed);
+          await stopped;
+          move!.expectOldStopped();
+        } finally {
+          await driver.close();
+        }
+      } finally {
+        await cleanup();
+      }
+    });
 
     it('closes', async () => {
       const { driver, config, cleanup } = await make();

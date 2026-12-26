@@ -18,7 +18,16 @@ function config(): DriverConfig {
 driverContract('poweredUp', async () => {
   const hubs = new FakeHubs();
   hubs.add({ id: 'AA', name: 'Train hub', connected: true, battery: 80 });
-  return { driver: new PoweredUpDriver(hubs), config: config(), cleanup: async () => {} };
+  hubs.add({ id: 'CC', name: 'Other hub', connected: true, battery: 80 });
+  const changed = config();
+  changed.devices[0]!.settings = { hubId: 'CC' };
+  changed.trains = [{ ...train, settings: { port: 'A' } }];
+  return {
+    driver: new PoweredUpDriver(hubs),
+    config: config(),
+    cleanup: async () => {},
+    move: { changed, expectOldStopped: () => expect([...hubs.power]).toEqual([['AA/B', 0]]) },
+  };
 });
 
 describe('PoweredUpDriver', () => {

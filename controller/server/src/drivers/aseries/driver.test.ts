@@ -30,11 +30,18 @@ const config = (part: Partial<DriverConfig> = {}): DriverConfig => ({
   ...part,
 });
 
-driverContract('aseries', async () => ({
-  driver: new ASeriesDriver(new PacketQueue(new FakeAdvertiser())),
-  config: config(),
-  cleanup: async () => {},
-}));
+driverContract('aseries', async () => {
+  const advertiser = new FakeAdvertiser();
+  return {
+    driver: new ASeriesDriver(new PacketQueue(advertiser)),
+    config: config({ trains: [train('t', 'A')] }),
+    cleanup: async () => {},
+    move: {
+      changed: config({ devices: [box('b2')], trains: [train('t', 'B', false, 'b2')] }),
+      expectOldStopped: () => expect(advertiser.sent.at(-1)!.uuids).toEqual(STOP),
+    },
+  };
+});
 
 describe('ASeriesDriver', () => {
   let advertiser: FakeAdvertiser;
