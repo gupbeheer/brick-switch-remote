@@ -28,3 +28,154 @@ Decisions:
 - iOS 17 pinned as deployment target (two-parameter onChange).
 Rejected: Unit test reading .stringsdata; test process can't find the build folder, use tools/check-strings.sh.
 Open: Done 2026-12-25: scanner confirmed UUID order and the A Series box works. Powerbox mode untested.
+
+## 2026-12-25 [saved]
+Goal: Control a whole train set (Powered Up trains plus switches) from a Mac.
+Decisions:
+- Electron considered: node-poweredup (uses @stoprocent/noble) drives Powered Up hubs; Powerbox mode is a plain connection, easy in Node.
+- A Series box needs advertising; test @stoprocent/bleno first (tools/bleno-test) before choosing Electron or SwiftUI.
+- Train position feedback planned via color/distance sensor on trains reading colored track tiles.
+- bleno mac drops a start right after a stop (isAdvertising lags); advertise.mjs retries every 20 ms.
+Rejected: Time/speed-only train positioning; drifts with battery and curves.
+- Tested on the A Series box: both bleno and the Swift advertiser drive it from a Mac, so Electron needs no helper.
+Rejected: Assuming "no movement" means a protocol fault; earlier runs failed because the box was off or the wrong box.
+Open: Choose Electron or SwiftUI for the Mac train controller.
+
+## 2026-12-25 [saved]
+Goal: Alternative for the 新立捷 app (box of unknown brand).
+Decisions:
+- Added as box kind `xinlijie` in Seinhuis; protocol decoded from scanner captures, works on the real box.
+- Its framing matches Mould King / A Series in the J0EK3R BrickController2 fork, with another address and command byte.
+Rejected: The BrickController2 fork as is; it lacks this address and command byte.
+Open: Record the run time this motor needs.
+
+## 2026-12-25 [saved]
+Goal: Design Seinhuis TMS: whole train set from a server, spec in docs/specs.
+Decisions:
+- Node server with web UI, not Electron: runs on a Raspberry Pi 4/5 in the room, any browser controls it.
+- Grid editor with signal-box symbols; plans are repeating step lists; timings per train per block first.
+- Sensors later: ESP32 trackside hall sensors or light gates, emitting the same position events as timings.
+- Linux Bluetooth: BlueZ D-Bus for noble and advertising first, raw HCI with NOBLE_MULTI_ROLE second, USB dongle last.
+Rejected: Electron (not needed once a server exists); Web Bluetooth (cannot advertise); LEGO color sensor (unavailable).
+- Spec approved incl. *new* points; part 1 plan in docs/plans/2026-12-25-seinhuis-tms-part1.md (Node 24 native TS, no framework, one shared packet queue).
+Open: Execute part 1; Task 1 (two A Series boxes) and Task 8 (Pi Bluetooth option) need the user.
+
+## 2026-12-25 [saved]
+Goal: Seinhuis TMS part 1, tasks 2-7 built on branch tms-part1 (worktree .claude/worktrees/tms-part1).
+Decisions:
+- Advertisers serialize calls themselves; a newer advertise/stop supersedes a pending one ("superseded"), so a stop always wins.
+- Hubs: setPower gives up after 2 s without a motor, connect after 15 s; scanning pauses while connecting; listeners re-attached on rediscovery.
+- BlueZ advertiser sets a 20 ms interval; BlueZ 5.66 needs bluetoothd --experimental for it (check on the Pi).
+Open: Task 1 (two boxes) and Task 8 (hardware check) need the user at home; carry-forward notes in .superpowers/sdd/2026-12-25-seinhuis-tms-part1/carry-forward.md.
+
+## 2026-12-25 20:25 [saved]
+Goal: Seinhuis TMS part 1, tasks 9-12 (config, controller, server, web UI) on branch tms-part1.
+Decisions:
+- Emergency stop accepted without PIN, per spec "reachable from every browser"; all other commands need the PIN.
+- WebSocket refuses foreign Origin and any Host except IP literals, localhost, os.hostname() and .local (DNS rebinding).
+- Server heartbeat every 5 s; web client reconnects after 15 s of silence.
+- Section speeds (parts 2-3): speed class per block (Fast/Normal/Slow/Crawl), per-train percentage per class, 1 s ramp on block entry.
+Rejected: braking ahead of a slow block (needs per-train braking time, fragile on timings).
+Open: hardware tasks 1, 8, 12 step 5; final review list in .superpowers/sdd/.../carry-forward.md.
+
+## 2026-12-25 21:30 [saved]
+Goal: Design Seinhuis TMS part 2 (track editor) on branch tms-part2 from tms-part1.
+Decisions:
+- 8-direction grid, 8 connection points per cell; curve is a 45° bend, like a signal-box panel.
+- Blocks painted by tapping cells; speed class stored per block, train percentages come in part 3.
+- Drawing on the Drive page replaces linked switch cards; unlinked switches keep a card.
+- Manual switch position stored in layout.json; crossing is one block, one train at a time.
+- Editor works by tap only (mouse and touch); draft until Save, version check against concurrent saves.
+Rejected: pinch zoom on the drawing (gesture conflicts on iOS); zoom buttons plus browser page zoom instead.
+Open: user review of the spec's new detail points; then writing-plans for part 2.
+
+## 2026-12-25 21:50 [saved]
+Goal: Plan Seinhuis TMS part 2 (track editor), docs/plans/2026-12-25-seinhuis-tms-part2.md on tms-part2.
+Decisions:
+- Manual switch positions do not raise layout version, so taps never break an open editor's Save.
+- Switch links checked on save only, not on load, so a lost config.json keeps the drawing.
+- geometry.ts stays pure (type-only imports) because the web bundle imports it at runtime.
+- WebSocket message limit raised from 16 KB to 1 MiB so a 64x64 layout fits.
+Open: user's go to execute part 2; part 1 hardware tasks still waiting.
+
+## 2026-12-26 10:50 [saved]
+Goal: Build Seinhuis TMS part 2 (track editor) via subagent-driven development.
+Decisions:
+- Track cells react to click and Enter, not Space; Space stays the app-wide emergency stop.
+- Stop-point arrows go in TrackDrawing as an optional `stopPoints` prop, added in Task 8.
+- Block colours must come from the 12-colour palette; parseLayout refuses others.
+- Editor starts a fresh draft after each save, so baseVersion never goes stale.
+Rejected: Space as cell-tap key (would stop all trains and throw a switch at once).
+Open: Task 8 waits on Task 3's State.layout; part 1 hardware checks still pending.
+
+## 2026-12-26 11:05 [saved]
+Goal: Finish TMS part 2 tasks and record late decisions.
+Decisions:
+- Leaving the editor by any route (top nav, Settings tab, browser close) asks first; spec line 113 wins over the brief.
+- A save refusal only counts while this draft's save is pending; Load/Discard/own save clear it.
+- setManualSwitch uses flat x, y; the spec was corrected to match the plan.
+Open: final whole-branch review running; by-hand check on Mac/iPad by the user.
+
+## 2026-12-26 12:00 [saved]
+Goal: Design pluggable drivers for TMS trains and switches (branch tms-drivers).
+Decisions:
+- Drivers are repo folders with a pure info.ts plus driver.ts; forms come from driver field lists.
+- ESP32 switches over MQTT with an Aedes broker in the server; boards log in, topic rules per board.
+- A Series driver owns the one radio; idle packet carries train speeds, output clashes refused.
+- Config v2 (devices/trains/switches with settings); part 1 file converted, copy kept as config.v1.json.bak.
+Rejected: plain WebSocket to ESP32 (needs board IPs, own offline logic); drivers as npm packages.
+Open: spec draft awaits user review; ESP32 firmware is a later part.
+
+## 2026-12-26 15:30 [saved]
+Goal: TMS pluggable drivers built on branch tms-drivers (on tms-part2), reviewed ready to merge.
+Decisions:
+- Drivers live in controller/server/src/drivers/<id>/ (pure info.ts + driver.ts); Settings forms come from field lists.
+- setSpeed must read its config before its first await; contract test enforces it (old motor stops before configure).
+- A Series packets built when sent, so a Stop reaches queued pulses; a pulse on air is never cut short.
+- Fields marked tuning (A Series power, ms) keep a switch's position when changed.
+- Built-in broker closes boards whose login became invalid, publishing retained offline.
+Rejected: TLS for MQTT for now (password plain on LAN).
+Open: hand checks (part1 T1/T8, part2 T8 S5, drivers T9 S6); merge order part1→part2→drivers.
+
+## 2026-12-26 17:30 [saved]
+Goal: everything not needing hardware done on the TMS stack; part 1 reviewed as a whole.
+Decisions:
+- Fixes for part 1 code land on tms-drivers (top of stack), not on tms-part1.
+- stopAll always passes, also after 5 wrong PINs; PIN change signs out other browsers without auto-resend.
+- Hub (re)connect sends 0 first; crash/SIGHUP stops all; backups numbered, never overwritten.
+- Only new driver-check problems block an edit; max 8 MQTT logins checked at once.
+- Last browser disconnecting keeps trains running (user confirmed 2026-12-26).
+Rejected: save acknowledgement in protocol for now (page forgets typed secret at first state).
+Open: hand checks incl. hub behaviour on link loss.
+
+## 2026-12-26 19:00 [saved]
+Goal: Mould King Power Functions lights on A Series outputs in Seinhuis TMS.
+Decisions:
+- Lights are a third driver role; the aseries driver holds the output at steady power.
+- Rules keyed on a channel (output today, box+output if Task 1 finds addresses), so both outcomes work.
+- A light's channel allows no switch, train or second light; without box addresses that leaves two channels total.
+- Spec on branch tms-lights (docs/specs/2026-12-26-seinhuis-tms-lights-design.md); its 9 extra choices await user review.
+Rejected:
+- Dropping train power does not free outputs: no box address means all boxes share A and B.
+Open: user review of the lights spec, then the plan; Task 1 box-address test at home.
+
+## 2026-12-26 20:00 [saved]
+Goal: Lights and signals spec and plan approved (branch tms-lights).
+Decisions:
+- Signals added: lights per aspect (stop/go/caution), manual or first-matching rule; stop all sets manual signals to stop.
+- Lights stay pluggable: role `light`; MQTT light topics fixed in spec for later ESP32 LEDs.
+- Controller syncs wanted vs actual light state, so lights wait for a device to be ready.
+- Plan: 12 tasks in docs/plans/2026-12-26-seinhuis-tms-lights.md; switch position word is `turn`, not curved.
+Rejected:
+- Block-occupancy signal rules before parts 3/4 provide train positions.
+Open: execute the plan (subagent-driven) when the user says go.
+
+## 2026-12-26 23:30 [saved]
+Goal: Lights and signals built on branch tms-lights; final review ready.
+Decisions:
+- A lit light moved to another output is switched off on the old one, then on at the new one.
+- Stop and go are always offered aspects; caution only with a light, so one-LED signals toggle.
+- Lights in a signal cannot be tapped or given a Follow; deleting a device with lights is refused.
+Rejected:
+- Holding a light change until a running pulse ends: spec says the pulse is resent with the new level.
+Open: hand checks (brightness, plug direction, Ctrl-C vs kill -9, two-box test); merge stack.

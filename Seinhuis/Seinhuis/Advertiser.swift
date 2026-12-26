@@ -1,6 +1,6 @@
 import CoreBluetooth
 
-/// Sends Bluetooth advertisements: how the A Series box is driven.
+/// Sends Bluetooth advertisements: how the A Series and Xinlijie boxes are driven.
 protocol Advertiser: AnyObject {
     var delegate: AdvertiserDelegate? { get set }
     /// Bluetooth on and allowed.

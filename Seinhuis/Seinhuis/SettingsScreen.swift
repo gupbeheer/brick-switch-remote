@@ -10,6 +10,7 @@ struct SettingsScreen: View {
                 Section {
                     Picker("Box", selection: $box.boxKind) {
                         Text("A Series (no connection)").tag(BoxKind.aSeries)
+                        Text("Xinlijie (no connection)").tag(BoxKind.xinlijie)
                         Text("Powerbox (connection)").tag(BoxKind.powerbox)
                     }
                 } footer: {

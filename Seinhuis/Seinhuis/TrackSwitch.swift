@@ -8,8 +8,22 @@ enum Position: String, Codable {
 enum BoxKind: String, Codable, CaseIterable {
     /// "A Serial" in the Power Box app: no connection, driven by Bluetooth advertisements.
     case aSeries
+    /// The box of the "新立捷" (Xinlijie) app: also driven by advertisements.
+    case xinlijie
     /// A "powerbox" box that accepts a Bluetooth connection.
     case powerbox
+
+    /// Driven by advertisements, without a connection.
+    var broadcasts: Bool { self != .powerbox }
+
+    /// How many outputs the box has, counted from A.
+    var outputs: Int {
+        switch self {
+        case .aSeries: return BoxProtocol.ASeries.outputs
+        case .xinlijie: return BoxProtocol.Xinlijie.outputs
+        case .powerbox: return 4
+        }
+    }
 }
 
 /// Settings of one motor box output.

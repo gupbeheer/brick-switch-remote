@@ -26,12 +26,12 @@ the app in demo mode.
 
 ## Motor boxes
 
-The app supports two kinds of box that work with the *Power Box* app. Choose
-yours under **Settings > Box**.
+The app supports three kinds of box. Choose yours under **Settings > Box**.
 
-| Box | In the Power Box app | How the app talks to it | Outputs |
+| Box | In its original app | How the app talks to it | Outputs |
 |---|---|---|---|
 | **A Series** (default) | "A Serial" | Bluetooth advertising, no connection | A and B |
+| **Xinlijie** | the box of the *新立捷* app | Bluetooth advertising, no connection | A to D |
 | **Powerbox** | a box named `powerbox` | Bluetooth connection | A to D |
 
 ### A Series
@@ -54,6 +54,13 @@ The protocol was worked out by recording the Power Box app's advertisements
 with the Mac scanner in [`tools/scanner/`](tools/scanner/). The packets
 Seinhuis sends match those recordings, and they work with a real box. Details:
 [`../docs/specs/2026-12-25-english-i18n-a-series-design.md`](../docs/specs/2026-12-25-english-i18n-a-series-design.md).
+
+### Xinlijie
+
+Works like the A Series: close the original app, switch the box on and tap
+**Start**. The same notes about the screen and the background apply. The
+packets match recordings of the original app, and they work with a real box.
+The motor in that test needed a longer *Run time* than the default 50 ms.
 
 ### Powerbox
 

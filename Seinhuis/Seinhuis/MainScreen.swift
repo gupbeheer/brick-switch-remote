@@ -67,11 +67,11 @@ struct ConnectionPanel: View {
         switch box.status {
         case .off(let reason): return reason
         case .disconnected:
-            return box.boxKind == .aSeries ? String(localized: "Not started") : String(localized: "Not connected")
+            return box.boxKind.broadcasts ? String(localized: "Not started") : String(localized: "Not connected")
         case .searching: return String(localized: "Searching for the box…")
         case .connecting: return String(localized: "Connecting…")
         case .connected:
-            return box.boxKind == .aSeries ? String(localized: "Ready") : String(localized: "Connected")
+            return box.boxKind.broadcasts ? String(localized: "Ready") : String(localized: "Connected")
         case .pairing: return String(localized: "Pairing…")
         case .demo: return String(localized: "Demo, without a box")
         }
@@ -94,18 +94,18 @@ struct ConnectionPanel: View {
                 switch (box.status, box.boxKind) {
                 case (.demo, _): Button("End demo") { box.disconnect() }
                 case (.off, _): EmptyView()
-                case (.disconnected, .aSeries): Button("Start") { box.startBroadcast() }
-                case (_, .aSeries): Button("Stop") { box.disconnect() }
+                case (.disconnected, .aSeries), (.disconnected, .xinlijie): Button("Start") { box.startBroadcast() }
+                case (_, .aSeries), (_, .xinlijie): Button("Stop") { box.disconnect() }
                 case (.disconnected, .powerbox): Button("Search") { box.search() }
                 case (.searching, .powerbox): Button("Stop") { box.stopSearching() }
                 case (_, .powerbox): Button("Disconnect") { box.disconnect() }
                 }
             }
-            if box.boxKind == .aSeries && box.status == .pairing {
+            if box.boxKind.broadcasts && box.status == .pairing {
                 Text("Keep the phone close to the box.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if box.boxKind == .aSeries && box.status == .connected {
+            if box.boxKind.broadcasts && box.status == .connected {
                 Button("Pair again") { box.startBroadcast() }
                     .font(.subheadline)
             }

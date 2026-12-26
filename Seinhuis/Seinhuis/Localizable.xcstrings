@@ -491,6 +491,16 @@
           }
         }
       }
+    },
+    "Xinlijie (no connection)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xinlijie (zonder verbinding)"
+          }
+        }
+      }
     }
   }
 }

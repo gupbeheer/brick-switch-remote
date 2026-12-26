@@ -46,15 +46,15 @@ final class MotorBox: NSObject, ObservableObject {
 
     var canSend: Bool { status == .connected || status == .demo }
 
-    /// The A Series box switches itself off when it hears nothing for a while, and iOS stops
+    /// A broadcast box switches itself off when it hears nothing for a while, and iOS stops
     /// advertising when the screen locks. So keep the screen on while pairing or ready.
     var keepsScreenOn: Bool {
-        boxKind == .aSeries && (status == .pairing || status == .connected)
+        boxKind.broadcasts && (status == .pairing || status == .connected)
     }
 
-    /// The outputs the chosen box has: A and B for the A Series, A to D for a Powerbox.
+    /// The outputs the chosen box has: A and B for the A Series, A to D for the others.
     var availableSwitches: [TrackSwitch] {
-        boxKind == .aSeries ? Array(switches.prefix(BoxProtocol.ASeries.outputs)) : switches
+        Array(switches.prefix(boxKind.outputs))
     }
 
     private var central: CBCentralManager!
@@ -154,7 +154,7 @@ final class MotorBox: NSObject, ObservableObject {
         disconnectedOnPurpose = true
         if status == .demo {
             status = .disconnected
-        } else if boxKind == .aSeries {
+        } else if boxKind.broadcasts {
             endBroadcast()
         } else if let device {
             // Give the stop message a moment to arrive.
@@ -171,26 +171,35 @@ final class MotorBox: NSObject, ObservableObject {
 
     func startDemo() {
         stopSearching()
-        if boxKind == .aSeries { endBroadcast() }
+        if boxKind.broadcasts { endBroadcast() }
         message = nil
         status = .demo
     }
 
-    // MARK: A Series
+    // MARK: Broadcast boxes
+
+    private func broadcastPacket(speeds: [Int]) -> [CBUUID] {
+        boxKind == .xinlijie ? BoxProtocol.Xinlijie.packet(speeds: speeds)
+            : BoxProtocol.ASeries.packet(speeds: speeds)
+    }
+
+    private var pairingPacket: [CBUUID] {
+        boxKind == .xinlijie ? BoxProtocol.Xinlijie.pairingPacket : BoxProtocol.ASeries.pairingPacket
+    }
 
     /// Start, or Pair again: sends the pairing packet, then the stop packet, then ready.
     func startBroadcast() {
-        guard boxKind == .aSeries else { return }
+        guard boxKind.broadcasts else { return }
         broadcastRun += 1
         cleanUp()
         message = nil
         status = .pairing
-        advertiser.advertise(BoxProtocol.ASeries.pairingPacket)
+        advertiser.advertise(pairingPacket)
     }
 
     /// Before the app goes to the background: iOS can't advertise there.
     func leaveForeground() {
-        if boxKind == .aSeries, status == .connected || status == .pairing {
+        if boxKind.broadcasts, status == .connected || status == .pairing {
             disconnect()
         } else {
             stopAll()
@@ -207,7 +216,7 @@ final class MotorBox: NSObject, ObservableObject {
             advertiser.stopAdvertising()
             return
         }
-        advertiser.advertise(BoxProtocol.ASeries.packet(speeds: [0, 0, 0, 0]))
+        advertiser.advertise(broadcastPacket(speeds: [0, 0, 0, 0]))
         let run = broadcastRun
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self, self.broadcastRun == run else { return }
@@ -324,10 +333,10 @@ final class MotorBox: NSObject, ObservableObject {
     // MARK: Sending
 
     private func send() {
-        if boxKind == .aSeries {
+        if boxKind.broadcasts {
             guard status == .connected else { return }
             // Pulses start when the advertiser reports the packet is on the air.
-            advertiser.advertise(BoxProtocol.ASeries.packet(speeds: speeds))
+            advertiser.advertise(broadcastPacket(speeds: speeds))
             return
         }
         guard status == .connected, let device, let channel else { return }
@@ -361,7 +370,7 @@ final class MotorBox: NSObject, ObservableObject {
 
 extension MotorBox: CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        // The A Series only uses the advertiser; its state arrives there.
+        // Broadcast boxes only use the advertiser; its state arrives there.
         if status == .demo || boxKind != .powerbox { return }
         switch central.state {
         case .poweredOn:
@@ -453,7 +462,7 @@ extension MotorBox: CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 }
 
-// MARK: - A Series advertising
+// MARK: - Advertising
 
 extension MotorBox: AdvertiserDelegate {
     func advertiserDidStart(_ advertiser: Advertiser) {
@@ -464,7 +473,7 @@ extension MotorBox: AdvertiserDelegate {
                 guard let self, self.broadcastRun == run, self.status == .pairing else { return }
                 self.pairingTimer = nil
                 self.status = .connected
-                self.advertiser.advertise(BoxProtocol.ASeries.packet(speeds: [0, 0, 0, 0]))
+                self.advertiser.advertise(broadcastPacket(speeds: [0, 0, 0, 0]))
             }
         case .connected:
             startPulses()
@@ -485,7 +494,7 @@ extension MotorBox: AdvertiserDelegate {
     }
 
     func advertiserStateChanged(_ advertiser: Advertiser, state: CBManagerState) {
-        guard boxKind == .aSeries, status != .demo else { return }
+        guard boxKind.broadcasts, status != .demo else { return }
         switch state {
         case .poweredOn:
             if case .off = status { status = .disconnected }

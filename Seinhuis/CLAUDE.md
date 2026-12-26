@@ -9,7 +9,8 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that throws LEGO track switche
 
 ## Status (25 December 2026)
 - Builds with Xcode 27.3; tests pass on the iPhone 17 Pro simulator.
-- Two box kinds, chosen in settings (default A Series). Tested on a real A Series box: pairing and both directions work. The scanner showed iOS keeps the order of the service UUIDs.
+- Three box kinds, chosen in settings (default A Series). Tested on a real A Series box: pairing and both directions work. The scanner showed iOS keeps the order of the service UUIDs.
+- The Xinlijie mode works on the real box (25 December 2026). The motor used there needed a longer run time than the 50 ms default; the value was not recorded.
 - The Powerbox connect mode has never been tried on a real box. The iPad layout is unchecked.
 - While pairing or ready the app keeps the screen on (`MotorBox.keepsScreenOn`): with the screen locked iOS stops advertising and the box switches itself off.
 - The real pulse on the air is somewhat longer than set: switching advertisements takes time. The scanner (about 300 ms resolution) can't measure it.
@@ -22,6 +23,8 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that throws LEGO track switche
   `xcodebuild test -project Seinhuis.xcodeproj -scheme Seinhuis -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`
 - Texts: `tools/check-strings.sh` lists texts in the code that are missing from `Localizable.xcstrings`. Run it after changing UI text and add the Dutch translation.
 - Mac Bluetooth scanner: `tools/scanner/build.sh`, then the user runs `tools/scanner/scanner [min RSSI]` in Terminal. It crashes when started from Claude's shell (no Bluetooth permission there).
+- bleno advertising test (can Node drive the A Series box from a Mac?): in `tools/bleno-test`, `npm install`, then `node advertise.mjs selftest` (no Bluetooth). The user runs `node advertise.mjs box [A|B] [percent] [ms]` or `node advertise.mjs stop [seconds]` in Terminal. A Mac doesn't see its own advertisements: check with the box or a scanner on another device. Works on the real A Series box (25 December 2026), both directions. bleno's mac binding drops a start right after a stop, so the script retries; each switch costs 20-30 ms on the air.
+- Mac advertiser (Swift, sends exactly what the app sends, built with `Seinhuis/BoxProtocol.swift`): `tools/advertiser/build.sh`, then the user runs `tools/advertiser/advertiser box [aseries|xinlijie] [A-D] [percent] [ms]` in Terminal. Works on the real A Series box; a switch costs about 1 ms.
 
 ## Rules
 - Tests create `MotorBox(store:advertiser:pairingTime:)` with their own `UserDefaults` and a `FakeAdvertiser`; never `.standard` in tests.
@@ -29,9 +32,9 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that throws LEGO track switche
 - The simulator has no Bluetooth; use demo mode ("View without a box") there. The user picks their own team under Signing & Capabilities to install on a device.
 
 ## Files
-- `BoxProtocol.swift`: Powerbox message and `BoxProtocol.ASeries` packets
-- `Advertiser.swift`: Bluetooth advertising for the A Series
-- `MotorBox.swift`: state, pulses, stop, both box kinds
+- `BoxProtocol.swift`: Powerbox message, `BoxProtocol.ASeries` and `BoxProtocol.Xinlijie` packets
+- `Advertiser.swift`: Bluetooth advertising for the A Series and Xinlijie
+- `MotorBox.swift`: state, pulses, stop, all box kinds
 - `TrackSwitch.swift`: settings per output, `Position`, `BoxKind`
 - `Theme.swift`: colors and button titles
 - `MainScreen.swift`, `SettingsScreen.swift`: screens (on iPad the switches sit in a grid, with larger drawings and buttons)
@@ -44,6 +47,16 @@ Reverse-engineered from the Power Box app with `tools/scanner`; details in `../d
 - Command: high byte of UUID 6 = `0x94 XOR (nibble(A) << 4 | nibble(B))`, nibble = forward bit 8 + step 0-7.
 - UUID 9: CRC-16 (poly 0x1021, reflected, init 0) over the 16 data bytes as sent (little-endian), XOR `0x919C`.
 - Outputs A and B only.
+
+## Protocol: Xinlijie (box of the "新立捷" app, App Store id6618140585)
+Decoded from four `tools/scanner` captures of that app (25 December 2026).
+- No connection, like the A Series, but thirteen 16-bit service UUIDs.
+- After Start: pairing packet for 3.5 s (the original app: about 1.5 s), then the stop packet.
+- Stop: `08F9 E249 5AC7 7C44 9B53 8AEC B96D 03B5 A92D AAEE 1514 1716 1918`. Pairing: `08F9 E249 5AC7 7C44 9BCB 8AEC B96D DFB5 3125 1312 1514 1716 1918`.
+- Descrambled: address `C6 C5 C4 C3 C2`, command data `3D 0F 52 A B C D c5 c6 22`, pairing data `A5 0F 52 80 80 80 80 5C`. Speed: `80` = stop, `FF` / `01` = full forward / backward. Same framing as Mould King 6.0, other address and command byte. `0F 52` may be an ID of the phone or app.
+- On the air, speed XOR a fixed byte: A = high byte of UUID 6 (`0x0A`), B = low byte of UUID 7 (`0xED`), C = high byte of UUID 7 (`0x39`), D = low byte of UUID 8 (`0x35`). All four were captured.
+- UUID 10: the A Series CRC over the first 18 bytes, XOR `0xDA20`. UUIDs 11-13 are filler.
+- Some combinations of speeds give a repeated UUID, which iOS drops; `packet(speeds:)` then lowers the last running output by one step.
 
 ## Protocol: Powerbox (connection)
 Source: https://github.com/julienrat/Powerbox_Block (`docs/protocole.md`)

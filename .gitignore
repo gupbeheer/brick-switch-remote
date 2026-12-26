@@ -2,3 +2,12 @@
 xcuserdata/
 DerivedData/
 build/
+node_modules/
+
+# AI assistant artifacts
+context-snapshot.json
+
+# Built tools and local worktrees
+Seinhuis/tools/advertiser/advertiser
+Seinhuis/tools/advertiser/_CodeSignature/
+.claude/worktrees/

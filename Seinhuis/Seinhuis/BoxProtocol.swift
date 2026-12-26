@@ -57,17 +57,66 @@ enum BoxProtocol {
             return finish(data)
         }
 
-        /// Adds the checksum UUID: CRC-16 (poly 0x1021, reflected, init 0) over the 16 data
-        /// bytes as sent (little-endian), XOR 0x919C.
         private static func finish(_ data: [UInt16]) -> [CBUUID] {
-            var crc: UInt16 = 0
-            for value in data {
-                for byte in [UInt8(value & 0xFF), UInt8(value >> 8)] {
-                    crc ^= UInt16(byte)
-                    for _ in 0..<8 { crc = crc & 1 != 0 ? (crc >> 1) ^ 0x8408 : crc >> 1 }
-                }
-            }
-            return (data + [crc ^ 0x919C]).map { CBUUID(string: String(format: "%04X", $0)) }
+            BoxProtocol.uuids(data + [BoxProtocol.checksum(data) ^ 0x919C])
         }
+    }
+
+    /// The box of the "新立捷" (Xinlijie) app. Like the A Series it only listens to
+    /// advertisements, but with thirteen UUIDs and a full byte of speed per output.
+    /// Reverse-engineered from captures of that app.
+    enum Xinlijie {
+        /// A, B, C and D are channels 1 to 4 of the six in the packet.
+        static let outputs = 4
+
+        /// Sent for a few seconds after "Start" so the box binds to this phone.
+        static let pairingPacket = BoxProtocol.uuids([
+            0x08F9, 0xE249, 0x5AC7, 0x7C44, 0x9BCB, 0x8AEC, 0xB96D, 0xDFB5, 0x3125,
+            0x1312, 0x1514, 0x1716, 0x1918,
+        ])
+
+        /// Speeds in percent for A, B, C and D.
+        static func packet(speeds: [Int]) -> [CBUUID] {
+            var steps = (0..<outputs).map { speed(percent: $0 < speeds.count ? speeds[$0] : 0) }
+            var packet = build(steps)
+            // iOS drops repeated UUIDs, which would break the packet. A few combinations of
+            // speeds give one; then the last running output goes one step (of 127) slower.
+            while Set(packet).count < packet.count, let last = steps.lastIndex(where: { $0 != 0 }) {
+                steps[last] -= steps[last].signum()
+                packet = build(steps)
+            }
+            return BoxProtocol.uuids(packet)
+        }
+
+        /// Percent to -127...127.
+        static func speed(percent: Int) -> Int { max(-100, min(100, percent)) * 127 / 100 }
+
+        /// On the air a speed is 0x80 + speed, scrambled by XOR with a fixed byte per output.
+        private static func build(_ steps: [Int]) -> [UInt16] {
+            let mask: [UInt16] = [0x0A, 0xED, 0x39, 0x35]
+            let byte = zip(steps, mask).map { UInt16(0x80 + $0) ^ $1 }
+            let data: [UInt16] = [
+                0x08F9, 0xE249, 0x5AC7, 0x7C44, 0x9B53,
+                byte[0] << 8 | 0xEC, byte[2] << 8 | byte[1], 0x0300 | byte[3], 0xA92D,
+            ]
+            return data + [BoxProtocol.checksum(data) ^ 0xDA20, 0x1514, 0x1716, 0x1918]
+        }
+    }
+
+    /// CRC-16 (poly 0x1021, reflected, init 0) over the bytes as sent (little-endian).
+    /// Each box kind XORs it with its own constant.
+    private static func checksum(_ data: [UInt16]) -> UInt16 {
+        var crc: UInt16 = 0
+        for value in data {
+            for byte in [UInt8(value & 0xFF), UInt8(value >> 8)] {
+                crc ^= UInt16(byte)
+                for _ in 0..<8 { crc = crc & 1 != 0 ? (crc >> 1) ^ 0x8408 : crc >> 1 }
+            }
+        }
+        return crc
+    }
+
+    private static func uuids(_ values: [UInt16]) -> [CBUUID] {
+        values.map { CBUUID(string: String(format: "%04X", $0)) }
     }
 }
