@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CLASS_SPEEDS } from '../../../server/src/layout/geometry.ts';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
 import type { Follow } from '../../../server/src/drivers/types.ts';
@@ -22,7 +23,9 @@ const hub = { id: 'h', name: 'Loco hub', driver: 'poweredUp', settings: { hubId:
 function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): State {
   return {
     config: {
-      version: 3,
+      version: 4,
+      plans: [],
+      engine: { marginMs: 2000 },
       lights: [],
       signals: [],
       drivers: {},
@@ -53,7 +56,10 @@ function train(status: State['devices'][string], changes: Partial<State> = {}) {
   const base = state();
   const send = vi.fn();
   const next = state([], {
-    config: { ...base.config, devices: [box, hub], switches: [], trains: [{ id: 't', name: 'Loco', deviceId: 'h', settings: { port: 'A' } }] },
+    config: { ...base.config, devices: [box, hub], switches: [], trains: [{
+      id: 't', name: 'Loco', deviceId: 'h', settings: { port: 'A' },
+      classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+    }] },
     devices: { b: { ready: true, status: 'paired' }, h: status },
     found: { poweredUp: [{ id: 'h1', name: 'Red hub' }] },
     ...changes,

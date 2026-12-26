@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
-import { emptyConfig } from './config.ts';
+import { DEFAULT_CLASS_SPEEDS, emptyConfig } from './config.ts';
 import { Controller } from './controller.ts';
 import { ASeriesDriver } from './drivers/aseries/driver.ts';
 import { MqttDriver } from './drivers/mqtt/driver.ts';
@@ -48,7 +48,10 @@ async function start(pin: string | null = null): Promise<void> {
       id: 's1', name: 'Yard', deviceId: 'b1',
       settings: { output: 'A', power: 60, ms: 50, straightIsForward: true },
     }],
-    trains: [{ id: 't1', name: 'Red', deviceId: 'd1', settings: { port: 'A' } }],
+    trains: [{
+      id: 't1', name: 'Red', deviceId: 'd1', settings: { port: 'A' },
+      classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+    }],
     pin,
   };
   hubs = new FakeHubs();

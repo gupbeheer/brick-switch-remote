@@ -13,6 +13,8 @@ export interface World {
 /** An unknown position matches nothing; a train without a speed stands still. */
 function holds(condition: Condition, world: World): boolean {
   if (condition.kind === 'switch') return world.positions[condition.switchId] === condition.position;
+  // The world has no reservations yet, so nothing is known about a block.
+  if (condition.kind === 'block') return false;
   const moving = (world.speeds[condition.trainId] ?? 0) !== 0;
   return moving === (condition.state === 'moving');
 }

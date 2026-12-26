@@ -2,13 +2,23 @@ import { link, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { convertV1, emptyConfig, loadConfig, parseConfig, saveConfig, type Config } from './config.ts';
+import {
+  convertV1, DEFAULT_CLASS_SPEEDS, DEFAULT_MARGIN_MS, emptyConfig, loadConfig, parseConfig, saveConfig,
+  type Config,
+} from './config.ts';
 import { DRIVER_INFOS } from './drivers/index.ts';
 
 const switchSettings = { output: 'A', power: 60, ms: 50, straightIsForward: true };
 
+/** What a train has before it is calibrated. */
+const uncalibrated = () => ({
+  classSpeeds: { fast: 80, normal: 60, slow: 40, crawl: 25 },
+  timings: [],
+  timingsStale: false,
+});
+
 const sample = (): Config => ({
-  version: 3,
+  version: 4,
   drivers: { mqtt: { boardPassword: 'secret-password' } },
   devices: [
     { id: 'box1', name: 'Yard', driver: 'aseries', settings: {} },
@@ -16,8 +26,8 @@ const sample = (): Config => ({
     { id: 'esp1', name: 'Board', driver: 'mqtt', settings: { board: 'yard-1', answerMs: 2000 } },
   ],
   trains: [
-    { id: 't1', name: 'Cargo', deviceId: 'hub1', settings: { port: 'B' } },
-    { id: 't2', name: 'Shunter', deviceId: 'box1', settings: { output: 'B', reverse: false } },
+    { id: 't1', name: 'Cargo', deviceId: 'hub1', settings: { port: 'B' }, ...uncalibrated() },
+    { id: 't2', name: 'Shunter', deviceId: 'box1', settings: { output: 'B', reverse: false }, ...uncalibrated() },
   ],
   switches: [
     { id: 's1', name: 'Siding', deviceId: 'box1', settings: { ...switchSettings } },
@@ -25,6 +35,8 @@ const sample = (): Config => ({
   ],
   lights: [],
   signals: [],
+  plans: [],
+  engine: { marginMs: 2000 },
   pin: '1234',
 });
 
@@ -54,7 +66,7 @@ const partOne = () => ({
 });
 
 const converted = (): Config => ({
-  version: 3,
+  version: 4,
   drivers: { mqtt: { boardPassword: '' } },
   devices: [
     { id: 'box1', name: 'Yard', driver: 'aseries', settings: {} },
@@ -63,9 +75,9 @@ const converted = (): Config => ({
     { id: 'hub-2', name: 'CC:DD', driver: 'poweredUp', settings: { hubId: 'CC:DD' } },
   ],
   trains: [
-    { id: 't1', name: 'Cargo', deviceId: 'hub-1', settings: { port: 'A' } },
-    { id: 't2', name: 'Mail', deviceId: 'hub-1', settings: { port: 'B' } },
-    { id: 't3', name: 'Express', deviceId: 'hub-2', settings: { port: 'B' } },
+    { id: 't1', name: 'Cargo', deviceId: 'hub-1', settings: { port: 'A' }, ...uncalibrated() },
+    { id: 't2', name: 'Mail', deviceId: 'hub-1', settings: { port: 'B' }, ...uncalibrated() },
+    { id: 't3', name: 'Express', deviceId: 'hub-2', settings: { port: 'B' }, ...uncalibrated() },
   ],
   switches: [
     { id: 's1', name: 'One', deviceId: 'box1', settings: { output: 'A', power: 60, ms: 50, straightIsForward: true } },
@@ -74,6 +86,8 @@ const converted = (): Config => ({
   ],
   lights: [],
   signals: [],
+  plans: [],
+  engine: { marginMs: 2000 },
   pin: '1234',
 });
 
@@ -114,7 +128,7 @@ describe('parseConfig', () => {
 
   it.each([
     [null, 'config'],
-    [{ ...sample(), version: 4 }, 'version'],
+    [{ ...sample(), version: 5 }, 'version'],
     [{ ...sample(), lights: undefined }, 'lights'],
     [{ ...sample(), signals: {} }, 'signals'],
     [{ ...sample(), drivers: [] }, 'drivers'],
@@ -285,8 +299,146 @@ describe('parseConfig signals', () => {
       .toThrow('signals[1].id: duplicate');
   });
 
-  it('refuses version 2, which only loadConfig converts', () => {
-    expect(() => parse({ ...sample(), version: 2 })).toThrow('invalid config: version');
+  it.each([2, 3])('refuses version %i, which only loadConfig converts', (version) => {
+    expect(() => parse({ ...sample(), version })).toThrow('invalid config: version');
+  });
+
+  it.each(['reserved', 'free'])('keeps a condition on a block being %s', (state) => {
+    const when = { kind: 'block', blockId: 'b1', state };
+    expect(parse(withSignals(signal(rule({ ...when, extra: 1 })))).signals[0]!.rules[0]!.when).toStrictEqual([when]);
+  });
+
+  it.each([
+    [{ kind: 'block', blockId: '', state: 'reserved' }, 'signals[0].rules[0].when[0].blockId'],
+    [{ kind: 'block', blockId: 'b1', state: 'busy' }, 'signals[0].rules[0].when[0].state'],
+  ])('rejects the condition %o', (condition, message) => {
+    expect(() => parse(withSignals(signal(rule(condition))))).toThrow(`invalid config: ${message}`);
+  });
+
+  it('refuses a block as something a light follows', () => {
+    const lights = [light('l1', { follow: { kind: 'block', blockId: 'b1', onWhen: 'free' } })];
+    expect(() => parse({ ...sample(), lights })).toThrow('lights[0].follow.kind');
+  });
+});
+
+describe('parseConfig plans, engine and train fields', () => {
+  const timing = { blockId: 'b1', kind: 'block', from: '1,2,6', to: '4,2,2', ms: 4200 };
+  const plan = {
+    trainId: 't1',
+    steps: [{ kind: 'driveTo', blockId: 'b1' }, { kind: 'wait', seconds: 5 }, { kind: 'reverse' }],
+    repeat: true,
+  };
+  const withTrain = (more: Record<string, unknown>): unknown => ({
+    ...sample(),
+    trains: [{ ...sample().trains[0], ...more }],
+  });
+  const withPlans = (...plans: unknown[]): unknown => ({ ...sample(), plans });
+
+  it('parses a version 4 config with plans, engine and train fields', () => {
+    const train = {
+      ...sample().trains[0],
+      classSpeeds: { fast: 100, normal: 50, slow: 30, crawl: 1 },
+      timings: [
+        timing,
+        { blockId: 'b1', kind: 'stop', from: '1,2,6', to: null, ms: 1 },
+        { blockId: 'b1', kind: 'start', from: '3,2,2', to: '4,2,0', ms: 900 },
+      ],
+      timingsStale: true,
+    };
+    const config = { ...sample(), trains: [train], plans: [plan], engine: { marginMs: 3000 } };
+    expect(parse(config)).toStrictEqual({ ...config, drivers: parse(config).drivers });
+  });
+
+  it('drops unknown fields', () => {
+    const json = {
+      ...sample(),
+      trains: [{
+        ...sample().trains[0],
+        classSpeeds: { ...DEFAULT_CLASS_SPEEDS, warp: 100 },
+        timings: [{ ...timing, extra: 1 }],
+      }],
+      plans: [{ ...plan, extra: 1, steps: [{ kind: 'reverse', seconds: 5 }] }],
+      engine: { marginMs: 0, extra: 1 },
+    };
+    const config = parse(json);
+    expect(config.trains[0]!.classSpeeds).toStrictEqual(DEFAULT_CLASS_SPEEDS);
+    expect(config.trains[0]!.timings).toStrictEqual([timing]);
+    expect(config.plans).toStrictEqual([{ trainId: 't1', steps: [{ kind: 'reverse' }], repeat: true }]);
+    expect(config.engine).toStrictEqual({ marginMs: 0 });
+  });
+
+  it('fills train defaults', () => {
+    const { classSpeeds: _speeds, timings: _timings, timingsStale: _stale, ...bare } = sample().trains[0]!;
+    const { plans: _plans, engine: _engine, ...rest } = sample();
+    const config = parse({ ...rest, trains: [bare] });
+    expect(config.trains[0]).toStrictEqual({ ...bare, ...uncalibrated() });
+    expect(config.trains[0]!.classSpeeds).toEqual(DEFAULT_CLASS_SPEEDS);
+    expect(config.trains[0]!.classSpeeds).not.toBe(DEFAULT_CLASS_SPEEDS);
+    expect(config.engine).toStrictEqual({ marginMs: DEFAULT_MARGIN_MS });
+    expect(config.plans).toStrictEqual([]);
+  });
+
+  it.each([
+    [{ classSpeeds: null }, 'trains[0].classSpeeds'],
+    [{ classSpeeds: { ...DEFAULT_CLASS_SPEEDS, fast: 0 } }, 'trains[0].classSpeeds.fast'],
+    [{ classSpeeds: { ...DEFAULT_CLASS_SPEEDS, normal: 101 } }, 'trains[0].classSpeeds.normal'],
+    [{ classSpeeds: { ...DEFAULT_CLASS_SPEEDS, slow: 50.5 } }, 'trains[0].classSpeeds.slow'],
+    [{ classSpeeds: { fast: 80, normal: 60, slow: 40 } }, 'trains[0].classSpeeds.crawl'],
+    [{ timings: {} }, 'trains[0].timings'],
+    [{ timings: [null] }, 'trains[0].timings[0]'],
+    [{ timings: [{ ...timing, blockId: '' }] }, 'trains[0].timings[0].blockId'],
+    [{ timings: [{ ...timing, kind: 'pass' }] }, 'trains[0].timings[0].kind'],
+    [{ timings: [{ ...timing, kind: 'stop' }] }, 'trains[0].timings[0].to'],
+    [{ timings: [{ ...timing, to: null }] }, 'trains[0].timings[0].to'],
+    [{ timings: [{ ...timing, kind: 'start', to: null }] }, 'trains[0].timings[0].to'],
+    [{ timings: [{ ...timing, from: '1,2' }] }, 'trains[0].timings[0].from'],
+    [{ timings: [{ ...timing, from: '1,2,8' }] }, 'trains[0].timings[0].from'],
+    [{ timings: [{ ...timing, from: '1.5,2,6' }] }, 'trains[0].timings[0].from'],
+    [{ timings: [{ ...timing, from: ['1,2,6'] }] }, 'trains[0].timings[0].from'],
+    [{ timings: [{ ...timing, to: '1,2,6,0' }] }, 'trains[0].timings[0].to'],
+    [{ timings: [{ ...timing, ms: 0 }] }, 'trains[0].timings[0].ms'],
+    [{ timings: [{ ...timing, ms: -5 }] }, 'trains[0].timings[0].ms'],
+    [{ timings: [{ ...timing, ms: 1.5 }] }, 'trains[0].timings[0].ms'],
+    [{ timingsStale: 'yes' }, 'trains[0].timingsStale'],
+  ])('refuses bad values: a train with %o', (change, message) => {
+    expect(() => parse(withTrain(change))).toThrow(`invalid config: ${message}`);
+  });
+
+  it.each([-1, 10001, 1.5, '2000', undefined])('refuses a margin of %s', (marginMs) => {
+    expect(() => parse({ ...sample(), engine: { marginMs } })).toThrow('invalid config: engine.marginMs');
+  });
+
+  it.each([0, 10000])('accepts a margin of %i', (marginMs) => {
+    expect(parse({ ...sample(), engine: { marginMs } }).engine.marginMs).toBe(marginMs);
+  });
+
+  it.each([1, 3600])('accepts a wait of %i s', (seconds) => {
+    const steps = [{ kind: 'wait', seconds }];
+    expect(parse(withPlans({ ...plan, steps })).plans[0]!.steps).toStrictEqual(steps);
+  });
+
+  const step = (value: unknown) => ({ steps: [value] });
+
+  it.each([
+    [step({ kind: 'wait', seconds: 0 }), 'plans[0].steps[0].seconds'],
+    [step({ kind: 'wait', seconds: 3601 }), 'plans[0].steps[0].seconds'],
+    [step({ kind: 'wait', seconds: 1.5 }), 'plans[0].steps[0].seconds'],
+    [step({ kind: 'jump' }), 'plans[0].steps[0].kind'],
+    [step({ kind: 'driveTo', blockId: '' }), 'plans[0].steps[0].blockId'],
+    [step(null), 'plans[0].steps[0]'],
+    [{ steps: {} }, 'plans[0].steps'],
+    [{ trainId: 'nope' }, 'plans[0].trainId: no such train'],
+    [{ repeat: 1 }, 'plans[0].repeat'],
+  ])('refuses bad values: a plan with %o', (change, message) => {
+    expect(() => parse(withPlans({ ...plan, ...change }))).toThrow(`invalid config: ${message}`);
+  });
+
+  it('refuses two plans for one train', () => {
+    expect(() => parse(withPlans(plan, plan))).toThrow('invalid config: plans[1].trainId: duplicate');
+  });
+
+  it('refuses plans that are no list', () => {
+    expect(() => parse({ ...sample(), plans: {} })).toThrow('invalid config: plans');
   });
 });
 
@@ -346,7 +498,7 @@ describe('loadConfig and saveConfig', () => {
     expect(await readdir(dir)).toEqual(['config.json']);
   });
 
-  it.each(['{ not json', '{"boxes": 1}', '{"version": 4}', 'null'])(
+  it.each(['{ not json', '{"boxes": 1}', '{"version": 4}', '{"version": 5}', 'null'])(
     'backs up an unusable file containing %s',
     async (content) => {
       await writeFile(path, content);
@@ -378,10 +530,41 @@ describe('loadConfig and saveConfig', () => {
     await expect(loadConfig(dir, DRIVER_INFOS)).rejects.toThrow('EISDIR');
   });
 
-  const versionTwo = () => {
-    const { lights: _lights, signals: _signals, ...rest } = sample();
-    return { ...rest, version: 2, switches: [sample().switches[0]] };
+  const versionThree = () => {
+    const { plans: _plans, engine: _engine, ...rest } = sample();
+    const trains = rest.trains.map(({ classSpeeds: _s, timings: _t, timingsStale: _st, ...train }) => train);
+    return { ...rest, version: 3, trains, switches: [sample().switches[0]] };
   };
+
+  const versionTwo = () => {
+    const { lights: _lights, signals: _signals, ...rest } = versionThree();
+    return { ...rest, version: 2 };
+  };
+
+  it('converts version 3 on load', async () => {
+    const original = JSON.stringify(versionThree());
+    await writeFile(path, original);
+    const expected = { ...sample(), switches: [sample().switches[0]] };
+    expect(await load()).toEqual({ config: expected, warning: null });
+    expect((await readdir(dir)).sort()).toEqual(['config.json', 'config.v3.json.bak']);
+    expect(await readFile(join(dir, 'config.v3.json.bak'), 'utf8')).toBe(original);
+    expect((await stat(join(dir, 'config.v3.json.bak'))).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(expected);
+  });
+
+  it('keeps an earlier version 3 copy', async () => {
+    await writeFile(join(dir, 'config.v3.json.bak'), 'earlier');
+    await writeFile(path, JSON.stringify(versionThree()));
+    await load();
+    expect(await readFile(join(dir, 'config.v3.json.bak'), 'utf8')).toBe('earlier');
+    expect(await readFile(join(dir, 'config.v3.json.bak.1'), 'utf8')).toBe(JSON.stringify(versionThree()));
+  });
+
+  it('moves an unusable version 3 file aside without converting it', async () => {
+    await writeFile(path, JSON.stringify({ ...versionThree(), devices: {} }));
+    expect((await load()).warning).toContain('config.json.bak');
+    expect(await readdir(dir)).toEqual(['config.json.bak']);
+  });
 
   it('converts a version 2 file and keeps a copy of it', async () => {
     const original = JSON.stringify(versionTwo());

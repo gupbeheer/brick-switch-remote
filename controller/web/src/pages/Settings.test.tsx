@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CLASS_SPEEDS } from '../../../server/src/layout/geometry.ts';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
-import type { LightConfig, SignalConfig } from '../../../server/src/drivers/types.ts';
+import type { LightConfig, SignalConfig, TrainConfig } from '../../../server/src/drivers/types.ts';
 import { Settings } from './Settings.tsx';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -17,7 +18,9 @@ const points = {
 function state(changes: Partial<State> = {}): State {
   return {
     config: {
-      version: 3,
+      version: 4,
+      plans: [],
+      engine: { marginMs: 2000 },
       lights: [],
       signals: [],
       drivers: { mqtt: { boardPassword: '' } },
@@ -151,9 +154,24 @@ describe('Settings hardware', () => {
     submit('New train');
     expect(send).toHaveBeenCalledWith({
       type: 'saveTrain',
-      train: { id: expect.any(String), name: 'Cargo', deviceId: 'd2', settings: { output: 'A', reverse: true } },
+      train: {
+        id: expect.any(String), name: 'Cargo', deviceId: 'd2', settings: { output: 'A', reverse: true },
+        classSpeeds: { fast: 80, normal: 60, slow: 40, crawl: 25 }, timings: [], timingsStale: false,
+      },
     });
     expect(field('New train', 'Name').value).toBe('');
+  });
+
+  it('keeps the class speeds and calibration of a train that is saved again', () => {
+    const train: TrainConfig = {
+      id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
+      classSpeeds: { fast: 100, normal: 50, slow: 30, crawl: 10 },
+      timings: [{ blockId: 'b1', kind: 'stop', from: '1,2,6', to: null, ms: 4200 }],
+      timingsStale: true,
+    };
+    const send = settings({ config: { ...state().config, trains: [train] } });
+    submit('Cargo');
+    expect(send.mock.calls).toEqual([[{ type: 'saveTrain', train }]]);
   });
 
   it('resets the settings of a switch that moves to another driver', () => {
@@ -373,7 +391,10 @@ describe('Settings lights and signals', () => {
   const shed = lamp('l3', 'Shed', { kind: 'switch', switchId: 's1', onWhen: 'turn' });
   const yellow = lamp('l4', 'Yellow');
   const entry: SignalConfig = { id: 'g1', name: 'Entry', lights: { stop: 'l4' }, mode: 'manual', rules: [] };
-  const train = { id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' } };
+  const train = {
+    id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
+    classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+  };
   const configured = (): Partial<State> => ({
     config: { ...state().config, trains: [train], lights: [red, green, shed, yellow], signals: [entry] },
   });

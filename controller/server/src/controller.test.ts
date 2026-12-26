@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyConfig } from './config.ts';
+import { DEFAULT_CLASS_SPEEDS, emptyConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { Controller } from './controller.ts';
 import type { Position, State } from './controller.ts';
@@ -139,7 +139,7 @@ const BOX = { id: 'b1', name: 'Box', driver: 'aseries', settings: {} };
 const BOARD = { id: 'm1', name: 'Board', driver: 'mqtt', settings: { board: 'yard', answerMs: 2000 } };
 
 const train = (id: string, deviceId: string, settings: TrainConfig['settings']): TrainConfig => ({
-  id, name: id, deviceId, settings,
+  id, name: id, deviceId, settings, classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
 });
 const pulse = (output: 'A' | 'B', more: SwitchConfig['settings'] = {}) => ({
   output, power: 60, ms: 50, straightIsForward: true, ...more,

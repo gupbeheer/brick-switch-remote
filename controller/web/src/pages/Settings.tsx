@@ -3,8 +3,9 @@ import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { defaults } from '../../../server/src/drivers/fields.ts';
 import type {
-  Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, Role, Settings as Values, SignalConfig, TrainConfig,
+  Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, Role, Settings as Values, SignalConfig, SwitchConfig, TrainConfig,
 } from '../../../server/src/drivers/types.ts';
+import { DEFAULT_CLASS_SPEEDS } from '../../../server/src/layout/geometry.ts';
 import { ASPECTS } from '../../../server/src/lights.ts';
 import { DeviceActions, DeviceStatusLine, fittingActions } from '../components/Device.tsx';
 import { FieldsForm } from '../components/FieldsForm.tsx';
@@ -267,10 +268,13 @@ const firstTarget = (state: State, kind: Target['kind']): Target => ({
   state: STATES[kind][0],
 });
 
-const toCondition = ({ kind, id, state }: Target) =>
-  (kind === 'switch' ? { kind, switchId: id, position: state } : { kind, trainId: id, state }) as Condition;
+/** A condition on a switch or train; one on a block has no fields here yet. */
+type TargetCondition = Exclude<Condition, { kind: 'block' }>;
 
-const fromCondition = (condition: Condition): Target =>
+const toCondition = ({ kind, id, state }: Target) =>
+  (kind === 'switch' ? { kind, switchId: id, position: state } : { kind, trainId: id, state }) as TargetCondition;
+
+const fromCondition = (condition: TargetCondition): Target =>
   condition.kind === 'switch'
     ? { kind: 'switch', id: condition.switchId, state: condition.position }
     : { kind: 'train', id: condition.trainId, state: condition.state };
@@ -350,7 +354,7 @@ const ITEMS = {
 interface ItemProps {
   role: Role;
   /** Absent for the form that adds one. */
-  item?: TrainConfig | LightConfig;
+  item?: TrainConfig | SwitchConfig | LightConfig;
   state: State;
   send: Send;
 }
@@ -380,8 +384,12 @@ function ItemForm({ role, item, state, send }: ItemProps) {
 
   const save = () => {
     const next = { id: item?.id ?? newId(), name, deviceId: device.id, settings };
-    if (role === 'train') send({ type: 'saveTrain', train: next });
-    else if (role === 'switch') send({ type: 'saveSwitch', switch: next });
+    if (role === 'train') {
+      // The form has no fields for these yet, and the server would reset what it does not get.
+      const { classSpeeds, timings, timingsStale } =
+        item && 'timings' in item ? item : { classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false };
+      send({ type: 'saveTrain', train: { ...next, classSpeeds, timings, timingsStale } });
+    } else if (role === 'switch') send({ type: 'saveSwitch', switch: next });
     else send({ type: 'saveLight', light: { ...next, follow } });
     sentSave();
     if (item) return;
@@ -474,21 +482,25 @@ function RuleFields({ number, rule, state, onChange, onRemove }: RuleProps) {
         </select>
       </label>
       {rule.when.map((condition, index) => {
-        const target = fromCondition(condition);
+        const target = condition.kind === 'block' ? null : fromCondition(condition);
         return (
           <fieldset key={index}>
             <legend>{t('conditionNumber', { number: index + 1 })}</legend>
             <div className="row">
-              <label>
-                {t('condition')}
-                <select
-                  value={target.kind}
-                  onChange={(event) => set(index, firstTarget(state, event.target.value as Target['kind']))}
-                >
-                  <KindOptions state={state} />
-                </select>
-              </label>
-              <TargetFields target={target} state={state} onChange={(next) => set(index, next)} />
+              {target && (
+                <>
+                  <label>
+                    {t('condition')}
+                    <select
+                      value={target.kind}
+                      onChange={(event) => set(index, firstTarget(state, event.target.value as Target['kind']))}
+                    >
+                      <KindOptions state={state} />
+                    </select>
+                  </label>
+                  <TargetFields target={target} state={state} onChange={(next) => set(index, next)} />
+                </>
+              )}
               <button type="button" onClick={() => onChange({ ...rule, when: rule.when.filter((_, i) => i !== index) })}>
                 {t('remove')}
               </button>
