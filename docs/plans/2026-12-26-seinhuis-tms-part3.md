@@ -310,6 +310,7 @@ Behaviour:
 - A layout save calls `engine.layoutChanged()`.
 - Lights `World.reserved` = `engine.state().reserved`; lights are synced on every engine change.
 - The engine's own `host.throwSwitch`/`host.setManualSwitch` calls bypass the route check (only browser commands are checked). Manual switches have no id: the check for `setManualSwitch` looks up the cell in the engine's reserved routes (add `Engine.routeOfCell(x: number, y: number): string | null` in engine.ts, tested there).
+- `host.drive` delivers speeds per train in call order (a later speed is never overtaken by an earlier one still in flight); `host.changed` never throws (it catches broadcast errors). Test the order with a slow fake driver.
 - `deleteTrain` calls `engine.trainDeleted` before removing the train from the config.
 - Unknown train ids in all new commands → refused (Review Focus); errors from the engine become `error` replies like existing refusals.
 
