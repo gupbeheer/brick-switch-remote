@@ -171,8 +171,32 @@ describe('TrackEditor', () => {
   it('offers the saved layout when the server refuses the save', () => {
     const { update } = editor();
     tap(0, 0);
+    click('Save');
     update(layout(), 'the layout was changed elsewhere');
     expect(button('Load the saved layout')).toBeTruthy();
+  });
+
+  it('forgets a refused save once the saved layout is loaded', () => {
+    const { update } = editor();
+    tap(0, 0);
+    click('Save');
+    update(layout([straight], 4), 'the layout was changed elsewhere');
+    click('Load the saved layout');
+    // Loading sends nothing, so the refusal is still the last error.
+    tap(0, 0);
+    expect(screen.queryByText('The layout was changed elsewhere')).toBeNull();
+  });
+
+  it('shows no banner after a second tap on Save is refused', () => {
+    const { send, update } = editor();
+    tap(0, 0);
+    click('Save');
+    click('Save');
+    const next = { ...sentLayout(send), version: 4 };
+    update(next);
+    update(next, 'the layout was changed elsewhere');
+    tap(1, 0);
+    expect(screen.queryByText('The layout was changed elsewhere')).toBeNull();
   });
 
   it('asks before discarding the draft', () => {

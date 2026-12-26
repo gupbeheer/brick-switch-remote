@@ -3,6 +3,7 @@ import { EmergencyStop } from './components/EmergencyStop.tsx';
 import { t } from './i18n/i18n.ts';
 import { Drive } from './pages/Drive.tsx';
 import { Settings } from './pages/Settings.tsx';
+import { mayLeaveEditor } from './pages/TrackEditor.tsx';
 import { useServer } from './useServer.ts';
 import type { Send, Status } from './useServer.ts';
 
@@ -61,7 +62,16 @@ export function App() {
           {status !== 'authRequired' && (
             <nav>
               {(['drive', 'settings'] as const).map((name) => (
-                <button key={name} type="button" aria-pressed={page === name} onClick={() => setPage(name)}>
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={page === name}
+                  onClick={() => {
+                    // Leaving the settings can drop a track draft.
+                    if (name !== page && page === 'settings' && !mayLeaveEditor()) return;
+                    setPage(name);
+                  }}
+                >
                   {t(name)}
                 </button>
               ))}

@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { t } from '../i18n/i18n.ts';
 import type { Send } from '../useServer.ts';
-import { TrackEditor, forgetDraft, hasUnsavedDraft, newId } from './TrackEditor.tsx';
+import { TrackEditor, mayLeaveEditor, newId } from './TrackEditor.tsx';
 
 type Box = State['config']['boxes'][number];
 type Switch = State['config']['switches'][number];
@@ -228,11 +228,7 @@ function Hardware({ state, send }: { state: State; send: Send }) {
 export function Settings({ state, send, serverError }: { state: State; send: Send; serverError: string | null }) {
   const [tab, setTab] = useState<'general' | 'track'>('general');
   const show = (next: 'general' | 'track') => {
-    if (next === tab) return;
-    if (tab === 'track' && hasUnsavedDraft()) {
-      if (!window.confirm(t('leaveConfirm'))) return;
-      forgetDraft();
-    }
+    if (next === tab || (tab === 'track' && !mayLeaveEditor())) return;
     setTab(next);
   };
 

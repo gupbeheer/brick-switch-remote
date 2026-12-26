@@ -82,8 +82,8 @@ const withoutPositions = (layout: Layout): Layout => ({
 
 const differs = (a: Layout, b: Layout): boolean => isDirty(newDraft(withoutPositions(a)), withoutPositions(b));
 
-// A draft with changes is kept while the editor is not shown, so that a visit to another
-// page loses nothing. The browser asks before it is closed or reloaded.
+// A draft with changes is kept while the editor is not shown, as when the PIN is asked
+// again. The browser asks before it is closed or reloaded.
 let kept: Session | null = null;
 const warn = (event: BeforeUnloadEvent) => event.preventDefault();
 
@@ -93,8 +93,14 @@ function keep(session: Session | null): void {
   else window.removeEventListener('beforeunload', warn);
 }
 
-export const hasUnsavedDraft = (): boolean => kept !== null;
 export const forgetDraft = (): void => keep(null);
+
+/** Asks before unsaved changes are dropped; false when the user wants to stay. */
+export function mayLeaveEditor(): boolean {
+  if (kept && !window.confirm(t('leaveConfirm'))) return false;
+  forgetDraft();
+  return true;
+}
 
 /** A small drawing of what a palette button places. */
 function ToolIcon({ tool }: { tool: Tool }) {
@@ -137,7 +143,9 @@ export function TrackEditor({ state, send, serverError }: { state: State; send: 
     // Our own save arrived, with more edits made since.
     else if (sent && !differs(sent, saved)) setSession({ base: saved, draft, sent: null });
   }
-  const changedElsewhere = dirty && (saved.version !== base.version || serverError === CHANGED_ELSEWHERE);
+  // The refusal stays the last error until the next send; without a save of this draft it is an old one.
+  const refused = sent !== null && serverError === CHANGED_ELSEWHERE;
+  const changedElsewhere = dirty && (saved.version !== base.version || refused);
 
   useEffect(() => keep(dirty ? session : null), [dirty, session]);
 
