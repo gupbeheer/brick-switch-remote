@@ -17,6 +17,12 @@ export function channelOf(item: { settings: Settings }): string {
   return String(item.settings.output);
 }
 
+/** Adds `id` to `ids` or takes it out. */
+function set(ids: Set<string>, id: string, on: boolean): void {
+  if (on) ids.add(id);
+  else ids.delete(id);
+}
+
 // Every packet carries both outputs and every paired box obeys it, so one driver holds
 // the train speeds and lights for all boxes and sends them with each packet. A packet is built when it
 // goes on the air, not when it is queued, so a stopped train stays stopped in waiting pulses.
@@ -28,11 +34,13 @@ export class ASeriesDriver implements Driver {
   #paired = new Set<string>();
   #speeds: Record<Output, number> = { A: 0, B: 0 };
   #lights: LightConfig[] = [];
-  /**
-   * Ids of the lights that are on, as far as packets have gone on the air: a light change counts
-   * once its own packet is built, so one that stopAll cancels in the queue never counts.
-   */
+  /** Ids of the lights that are on, with the changes still queued. Packets are built with these. */
   #lit = new Set<string>();
+  /**
+   * The same once each change's own packet was built. stopAll goes back to these: a light change
+   * it cancels in the queue must not stay on the box, as its caller is told it did not happen.
+   */
+  #aired = new Set<string>();
   /** The latest send of the speeds. */
   #sent: Promise<void> = Promise.resolve();
   /** What is on the air is not known, so the speeds have to be sent even when unchanged. */
@@ -67,7 +75,9 @@ export class ASeriesDriver implements Driver {
   configure({ devices, lights }: DriverConfig): void {
     const before = this.#idle().join();
     this.#lights = lights;
-    for (const id of this.#lit) if (!lights.some((light) => light.id === id)) this.#lit.delete(id);
+    for (const lit of [this.#lit, this.#aired]) {
+      for (const id of lit) if (!lights.some((light) => light.id === id)) lit.delete(id);
+    }
     this.#devices = devices.map((device) => device.id);
     for (const id of this.#paired) if (!this.#devices.includes(id)) this.#paired.delete(id);
     if (this.#idle().join() === before) return;
@@ -150,28 +160,32 @@ export class ASeriesDriver implements Driver {
     const { id } = light;
     const output = channelOf(light) as Output;
     const power = Number(light.settings.power);
+    const was = this.#lit.has(id);
+    const aired = this.#aired.has(id);
+    set(this.#lit, id, on);
     let built = false;
     let undone = false;
-    let was = false;
     // Built when it goes on the air, after the commands queued before it.
     const idle = () => {
       if (undone) return this.#idle();
       built = true;
-      was = this.#lit.has(id);
-      if (on) this.#lit.add(id);
-      else this.#lit.delete(id);
+      set(this.#aired, id, on);
       const levels = this.#levels(id);
       if (on) levels[output] = power;
       return this.#idle(levels);
     };
     const failed = () => {
       undone = true;
-      if (!built) return;
-      if (was && this.#lights.some((item) => item.id === id)) this.#lit.add(id);
-      else this.#lit.delete(id);
+      // Unless a later call has changed it, or the light is gone.
+      const kept = this.#lights.some((item) => item.id === id);
+      if (this.#lit.has(id) === on) set(this.#lit, id, was && kept);
+      if (built) set(this.#aired, id, aired && kept);
     };
+    const sent = this.#queue.run([], idle, failed);
+    // A pulse on the air is sent again with the new level for the rest of its time.
+    this.#queue.refresh();
     try {
-      await this.#queue.run([], idle, failed);
+      await sent;
     } catch (error) {
       // Cancelled once its packet was on the air: stopAll keeps that packet, so it took effect.
       if (built && !undone && error instanceof Error && error.message === 'cancelled') return;
@@ -181,6 +195,8 @@ export class ASeriesDriver implements Driver {
 
   stopAll(): Promise<void> {
     this.#speeds = { A: 0, B: 0 };
+    // The light changes this cancels did not happen.
+    this.#lit = new Set(this.#aired);
     this.#unsent = false;
     this.#sent = this.#queue.cancel(this.#idle()).catch((error: unknown) => {
       this.#unsent = true;

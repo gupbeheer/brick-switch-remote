@@ -358,10 +358,12 @@ describe('ASeriesDriver', () => {
     const throwing = expect(driver.throwSwitch(point('s1', 'A', 'b1', { ms: 1000 }), 'straight')).rejects.toThrow('cancelled');
     await vi.advanceTimersByTimeAsync(10);
     const off = expect(driver.setLight(light, false)).rejects.toThrow('cancelled');
+    // The pulse on the air shows the change at once; stopAll takes it back.
+    await vi.advanceTimersByTimeAsync(10);
     await driver.stopAll();
     await throwing;
     await off;
-    expect(sent()).toEqual([packet(60, 100), packet(0, 100)]);
+    expect(sent()).toEqual([packet(60, 100), packet(60, 0), packet(0, 100)]);
     // Off again is a real change.
     await driver.setLight(light, false);
     expect(sent().at(-1)).toEqual(packet(0, 0));
@@ -419,8 +421,9 @@ describe('ASeriesDriver', () => {
     await pairBox();
     const done = driver.setLight(light, true);
     withLights([lamp('l', 'A')]);
-    await done;
-    expect(sent()).toEqual([packet(0, 100)]);
+    await finish(done);
+    // Its own packet as called; then configure moves the level to the new output.
+    expect(sent()).toEqual([packet(0, 100), packet(100, 0)]);
   });
 
   it('does not let a light that failed come on later', async () => {
