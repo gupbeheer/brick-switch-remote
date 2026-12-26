@@ -96,12 +96,10 @@ describe('TrackEditor', () => {
     click('Straight');
     expect(button('Mirror').disabled).toBe(true);
     tap(0, 0);
-    click('Save');
-    const before = sentLayout(send);
     click('Mirror');
     expect(screen.getByRole('alert').textContent).toContain('Only a switch can be mirrored.');
     click('Save');
-    expect(sentLayout(send)).toEqual(before);
+    expect(sentLayout(send).cells).toEqual([straight, { x: 0, y: 0, kind: 'straight', rotation: 0 }]);
   });
 
   it('shows a refusal in Dutch', () => {
@@ -187,10 +185,46 @@ describe('TrackEditor', () => {
     expect(screen.queryByText('The layout was changed elsewhere')).toBeNull();
   });
 
-  it('shows no banner after a second tap on Save is refused', () => {
+  it('sends one save for two quick taps', () => {
     const { send, update } = editor();
     tap(0, 0);
     click('Save');
+    click('Save');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(button('Save').disabled).toBe(true);
+    // More edits do not unblock it.
+    tap(1, 0);
+    expect(button('Save').disabled).toBe(true);
+    update({ ...send.mock.calls[0]![0].layout, version: 4 });
+    expect(button('Save').disabled).toBe(false);
+  });
+
+  it('can save again after a refusal, also once the alert is dismissed', () => {
+    const { update } = editor();
+    tap(0, 0);
+    click('Save');
+    update(layout(), 'no such switch');
+    expect(button('Save').disabled).toBe(false);
+    update(layout());
+    expect(button('Save').disabled).toBe(false);
+  });
+
+  it('can save again after the connection was lost', () => {
+    const send = vi.fn();
+    const view = (connected: boolean) => (
+      <TrackEditor state={state()} send={send} serverError={null} connected={connected} />
+    );
+    const { rerender } = render(view(true));
+    tap(0, 0);
+    click('Save');
+    rerender(view(false));
+    rerender(view(true));
+    expect(button('Save').disabled).toBe(false);
+  });
+
+  it('shows no banner after its own save', () => {
+    const { send, update } = editor();
+    tap(0, 0);
     click('Save');
     const next = { ...sentLayout(send), version: 4 };
     update(next);

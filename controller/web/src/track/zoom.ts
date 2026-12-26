@@ -6,14 +6,15 @@ export const BASE_CELL_PX = 48;
 
 const KEY = 'seinhuis-tms.zoom';
 
+// Fit can lie past the steps; there is then no step further that way, so the scale stays.
 export function zoomIn(z: Zoom, fitScale: number): number {
   const scale = z === 'fit' ? fitScale : z;
-  return ZOOM_STEPS.find((step) => step > scale) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+  return ZOOM_STEPS.find((step) => step > scale) ?? Math.max(scale, ZOOM_STEPS[ZOOM_STEPS.length - 1]!);
 }
 
 export function zoomOut(z: Zoom, fitScale: number): number {
   const scale = z === 'fit' ? fitScale : z;
-  return ZOOM_STEPS.findLast((step) => step < scale) ?? ZOOM_STEPS[0];
+  return ZOOM_STEPS.findLast((step) => step < scale) ?? Math.min(scale, ZOOM_STEPS[0]);
 }
 
 export function fitScale(columns: number, availablePx: number): number {

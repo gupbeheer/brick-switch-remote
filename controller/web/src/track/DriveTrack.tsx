@@ -40,7 +40,8 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
   const area = useWidth();
   /** The switch whose position is being asked. */
   const [asked, setAsked] = useState<{ x: number; y: number; switchId?: string } | null>(null);
-  const [notPaired, setNotPaired] = useState(false);
+  /** The tapped switch whose box was not paired. */
+  const [refused, setRefused] = useState<{ x: number; y: number } | null>(null);
 
   const used = usedBounds(layout);
   if (!used) return null;
@@ -71,14 +72,14 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
   /** The switch in the cell, if a command for it can be sent now; says why when it cannot. */
   function target(x: number, y: number): Cell | null {
     setAsked(null);
-    setNotPaired(false);
+    setRefused(null);
     const cell = cellAt(layout, x, y);
     if (!cell || !connected()) return null;
     if (cell.kind === 'manualSwitch') return cell;
     const item = switchOf(cell);
     if (!item || busy.includes(item.id)) return null;
     if (unpaired(cell)) {
-      setNotPaired(true);
+      setRefused({ x, y });
       return null;
     }
     return cell;
@@ -103,12 +104,15 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
     if (cell && cell.switchId === asked!.switchId) set(cell, position);
   }
 
+  const refusedCell = refused && cellAt(layout, refused.x, refused.y);
   const askedCell = asked && cellAt(layout, asked.x, asked.y);
 
   // As many columns as the cropped drawing has: the cells in use and one of margin.
   const columns = Math.min(used.maxX + 1, layout.width - 1) - Math.max(used.minX - 1, 0) + 1;
   const fit = fitScale(columns, area.width);
   const change = (next: Zoom) => {
+    // Past the steps a button leaves Fit as it is; only the steps are remembered.
+    if (zoom === 'fit' && next === fit) return;
     area.measure();
     setZoom(next);
     saveZoom(next);
@@ -140,7 +144,7 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
       </div>
       {/* Below the drawing, so that no cell moves under the finger, and kept on the screen. */}
       <div style={{ position: 'sticky', bottom: 0 }}>
-        {notPaired && (
+        {refusedCell && unpaired(refusedCell) && (
           <p className="alert" role="alert">
             {t('pairFirst')}
           </p>

@@ -225,7 +225,14 @@ function Hardware({ state, send }: { state: State; send: Send }) {
   );
 }
 
-export function Settings({ state, send, serverError }: { state: State; send: Send; serverError: string | null }) {
+interface Props {
+  state: State;
+  send: Send;
+  serverError: string | null;
+  connected?: boolean;
+}
+
+export function Settings({ state, send, serverError, connected }: Props) {
   const [tab, setTab] = useState<'general' | 'track'>('general');
   const show = (next: 'general' | 'track') => {
     if (next === tab || (tab === 'track' && !mayLeaveEditor())) return;
@@ -244,7 +251,7 @@ export function Settings({ state, send, serverError }: { state: State; send: Sen
       {tab === 'general' ? (
         <Hardware state={state} send={send} />
       ) : (
-        <TrackEditor state={state} send={send} serverError={serverError} />
+        <TrackEditor state={state} send={send} serverError={serverError} connected={connected} />
       )}
     </>
   );

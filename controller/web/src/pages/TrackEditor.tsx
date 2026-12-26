@@ -70,9 +70,11 @@ interface Session {
   draft: Draft;
   /** What the last Save sent. */
   sent: Layout | null;
+  /** Whether the answer to that is still to come. */
+  pending: boolean;
 }
 
-const fresh = (saved: Layout): Session => ({ base: saved, draft: newDraft(saved), sent: null });
+const fresh = (saved: Layout): Session => ({ base: saved, draft: newDraft(saved), sent: null, pending: false });
 
 /** Manual positions are the server's: throwing a switch by hand is not an edit. */
 const withoutPositions = (layout: Layout): Layout => ({
@@ -123,7 +125,14 @@ function Row({ children }: { children: ReactNode }) {
   return <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '8px 0' }}>{children}</div>;
 }
 
-export function TrackEditor({ state, send, serverError }: { state: State; send: Send; serverError: string | null }) {
+interface Props {
+  state: State;
+  send: Send;
+  serverError: string | null;
+  connected?: boolean;
+}
+
+export function TrackEditor({ state, send, serverError, connected = true }: Props) {
   const saved = state.layout;
   const [session, setSession] = useState<Session>(() => kept ?? fresh(saved));
   const [mode, setMode] = useState<Mode>('track');
@@ -141,11 +150,15 @@ export function TrackEditor({ state, send, serverError }: { state: State; send: 
   if (saved.version !== base.version) {
     if (!dirty || !differs(layout, saved)) setSession(fresh(saved));
     // Our own save arrived, with more edits made since.
-    else if (sent && !differs(sent, saved)) setSession({ base: saved, draft, sent: null });
+    else if (sent && !differs(sent, saved)) setSession({ base: saved, draft, sent: null, pending: false });
   }
   // The refusal stays the last error until the next send; without a save of this draft it is an old one.
   const refused = sent !== null && serverError === CHANGED_ELSEWHERE;
   const changedElsewhere = dirty && (saved.version !== base.version || refused);
+  // One save at a time: a second one has the same base and is refused. A refusal, or a lost
+  // connection (which loses the answer), allows the next.
+  const saving = session.pending && saved.version === base.version;
+  if (saving && (serverError !== null || !connected)) setSession({ ...session, pending: false });
 
   useEffect(() => keep(dirty ? session : null), [dirty, session]);
 
@@ -189,7 +202,7 @@ export function TrackEditor({ state, send, serverError }: { state: State; send: 
   }
 
   function save(): void {
-    setSession({ ...session, sent: layout });
+    setSession({ ...session, sent: layout, pending: true });
     send({ type: 'saveLayout', layout, baseVersion: base.version });
   }
 
@@ -253,7 +266,7 @@ export function TrackEditor({ state, send, serverError }: { state: State; send: 
         <button type="button" disabled={!canRedo(draft)} onClick={() => setSession({ ...session, draft: redo(draft) })}>
           {t('redo')}
         </button>
-        <button type="button" disabled={!dirty} onClick={save}>
+        <button type="button" disabled={!dirty || saving} onClick={save}>
           {t('save')}
         </button>
         <button

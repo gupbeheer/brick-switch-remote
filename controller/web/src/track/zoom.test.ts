@@ -22,6 +22,13 @@ describe('zoom steps', () => {
     expect(zoomOut('fit', 0.6)).toBe(0.5);
   });
 
+  it('never zooms against the button past the ends', () => {
+    expect(zoomIn('fit', 2.2)).toBe(2.2);
+    expect(zoomOut('fit', 2.2)).toBe(2);
+    expect(zoomOut('fit', 0.3)).toBe(0.3);
+    expect(zoomIn('fit', 0.3)).toBe(0.5);
+  });
+
   it('fits the columns in the available width', () => {
     expect(fitScale(20, 480)).toBe(0.5);
   });

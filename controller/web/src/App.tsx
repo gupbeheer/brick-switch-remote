@@ -108,7 +108,7 @@ export function App() {
                 {page === 'drive' ? (
                   <Drive state={state} send={send} stops={stops} />
                 ) : (
-                  <Settings state={state} send={send} serverError={error} />
+                  <Settings state={state} send={send} serverError={error} connected={status === 'open'} />
                 )}
               </fieldset>
             </>

@@ -103,6 +103,24 @@ describe('DriveTrack', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('drops "Pair the box first" once the box is paired', () => {
+    const { send, rerender } = drawing(undefined, { pairedBoxes: [] });
+    tap(1, 1);
+    rerender(<DriveTrack state={state()} send={send} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('stays on Fit when + cannot make it larger', () => {
+    // 4 columns of 48 px in 480 px: Fit is 2.5.
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(480);
+    stored.set('seinhuis-tms.zoom', 'fit');
+    drawing();
+    click('Zoom in');
+    expect(width()).toBe(480);
+    expect(button('Fit').getAttribute('aria-pressed')).toBe('true');
+    expect(stored.get('seinhuis-tms.zoom')).toBe('fit');
+  });
+
   it('sends nothing for a switch that is being thrown', () => {
     const { send } = drawing(undefined, { busy: ['s1'] });
     tap(1, 1);
