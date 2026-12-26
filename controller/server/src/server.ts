@@ -48,12 +48,10 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.stopAll();
     case 'throwSwitch':
       return controller.throwSwitch(message.switchId, message.position);
-    case 'pairBox':
-      return controller.pairBox(message.boxId);
-    case 'scanHubs':
-      return controller.scanHubs();
-    case 'connectHub':
-      return controller.connectHub(message.hubId);
+    case 'deviceAction':
+      return controller.deviceAction(message.deviceId, message.action);
+    case 'driverAction':
+      return controller.driverAction(message.driver, message.action);
     case 'saveTrain':
       return controller.saveTrain(message.train);
     case 'deleteTrain':
@@ -62,10 +60,12 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.saveSwitch(message.switch);
     case 'deleteSwitch':
       return controller.deleteSwitch(message.id);
-    case 'saveBox':
-      return controller.saveBox(message.box);
-    case 'deleteBox':
-      return controller.deleteBox(message.id);
+    case 'saveDevice':
+      return controller.saveDevice(message.device);
+    case 'deleteDevice':
+      return controller.deleteDevice(message.id);
+    case 'saveDriverSettings':
+      return controller.saveDriverSettings(message.driver, message.settings);
     case 'setPin':
       return controller.setPin(message.pin);
     case 'dismissError':

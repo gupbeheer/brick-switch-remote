@@ -5,8 +5,11 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { Config } from './config.ts';
-import { emptyConfig, newSwitch } from './config.ts';
+import { emptyConfig } from './config.ts';
 import { Controller } from './controller.ts';
+import { ASeriesDriver } from './drivers/aseries/driver.ts';
+import { MqttDriver } from './drivers/mqtt/driver.ts';
+import { PoweredUpDriver } from './drivers/poweredUp/driver.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { FakeHubs } from './hardware/hubs.ts';
 import { PacketQueue } from './hardware/packetQueue.ts';
@@ -37,16 +40,26 @@ afterEach(async () => {
 async function start(pin: string | null = null): Promise<void> {
   const config: Config = {
     ...emptyConfig(),
-    boxes: [{ id: 'b1', name: 'Box', kind: 'aseries' }],
-    switches: [newSwitch('s1', 'b1', 'A')],
-    trains: [{ id: 't1', name: 'Red', hubId: 'h1', port: 'A' }],
+    devices: [
+      { id: 'b1', name: 'Box', driver: 'aseries', settings: {} },
+      { id: 'd1', name: 'Hub', driver: 'poweredUp', settings: { hubId: 'h1' } },
+    ],
+    switches: [{
+      id: 's1', name: 'Yard', deviceId: 'b1',
+      settings: { output: 'A', power: 60, ms: 50, straightIsForward: true },
+    }],
+    trains: [{ id: 't1', name: 'Red', deviceId: 'd1', settings: { port: 'A' } }],
     pin,
   };
   hubs = new FakeHubs();
   hubs.add({ id: 'h1', name: 'Hub', connected: true, battery: 90 });
   controller = new Controller({
-    hubs,
-    queue: new PacketQueue(new FakeAdvertiser()),
+    // The MQTT driver is never started, so there is no broker and no connection.
+    drivers: [
+      new PoweredUpDriver(hubs),
+      new ASeriesDriver(new PacketQueue(new FakeAdvertiser())),
+      new MqttDriver({ url: '', username: '', password: '' }),
+    ],
     config,
     save: async () => {},
     layout: emptyLayout(),
@@ -109,10 +122,10 @@ describe('without a PIN', () => {
     await start();
     const client = await connect();
     await client.next();
-    client.send({ type: 'deleteBox', id: 'b1' });
-    expect(await client.next()).toEqual(error('box still has switches'));
+    client.send({ type: 'deleteDevice', id: 'b1' });
+    expect(await client.next()).toEqual(error('device still has trains or switches'));
     client.send({ type: 'saveTrain', train: { id: 't2' } });
-    expect(await client.next()).toEqual(error('invalid config: trains[1].name'));
+    expect(await client.next()).toEqual(error('invalid config: trains[1].deviceId'));
   });
 
   it('closes a client that sends more than 1 MiB and keeps serving', async () => {
@@ -165,6 +178,29 @@ describe('without a PIN', () => {
   });
 });
 
+describe('the board password', () => {
+  const password = 'correct-horse-battery';
+
+  it('is in no message the server sends', async () => {
+    await start();
+    const client = await connect();
+    const received: string[] = [];
+    client.socket.on('message', (data) => received.push(String(data)));
+    await client.next();
+    client.send({ type: 'saveDriverSettings', driver: 'mqtt', settings: { boardPassword: password } });
+    const state = await client.state((s) => s.secretsSet.mqtt!.includes('boardPassword'));
+    expect(state.config.drivers.mqtt).toEqual({ boardPassword: '' });
+    client.send({ type: 'saveDevice', device: { id: 'm1', name: 'Yard', driver: 'mqtt', settings: { board: 'yard' } } });
+    await client.state((s) => s.config.devices.length === 3);
+    client.send({ type: 'saveDriverSettings', driver: 'mqtt', settings: { boardPassword: `${password}${'x'.repeat(64)}` } });
+    expect((await client.next()).type).toBe('error');
+    const other = await connect();
+    received.push(JSON.stringify(await other.next()));
+    expect(received.length).toBeGreaterThan(3);
+    expect(received.join()).not.toContain(password);
+  });
+});
+
 describe('with a PIN', () => {
   it('asks for the PIN and refuses every command but the emergency stop', async () => {
     await start('1234');
@@ -176,12 +212,20 @@ describe('with a PIN', () => {
       { type: 'setPin', pin: null },
       { type: 'saveLayout', layout: emptyLayout(), baseVersion: 0 },
       { type: 'setManualSwitch', x: 0, y: 0, position: 'turn' },
+      { type: 'saveDevice', device: { id: 'b2', name: 'Two', driver: 'aseries', settings: {} } },
+      { type: 'deleteDevice', id: 'b1' },
+      { type: 'deviceAction', deviceId: 'b1', action: 'pair' },
+      { type: 'driverAction', driver: 'poweredUp', action: 'scan' },
+      { type: 'saveDriverSettings', driver: 'mqtt', settings: { boardPassword: 'abcdefgh' } },
     ]) {
       client.send(message);
       expect(await client.next()).toEqual(error('PIN required'));
     }
     expect(hubs.power.size).toBe(0);
     expect(controller.state().layout).toEqual(emptyLayout());
+    expect(controller.state().config.devices).toHaveLength(2);
+    expect(controller.state().busy).toEqual([]);
+    expect(controller.state().secretsSet.mqtt).toEqual([]);
   });
 
   it('stops the trains for a client without the PIN, which gets no state', async () => {
@@ -191,7 +235,7 @@ describe('with a PIN', () => {
     await controller.setSpeed('t1', 60);
     client.send({ type: 'stopAll' });
     // The reply to the next message comes after anything the stop would have sent.
-    client.send({ type: 'scanHubs' });
+    client.send({ type: 'driverAction', driver: 'poweredUp', action: 'scan' });
     expect(await client.next()).toEqual(error('PIN required'));
     expect(hubs.power.get('h1/A')).toBe(0);
     expect(controller.state().speeds).toEqual({ t1: 0 });
@@ -202,7 +246,7 @@ describe('with a PIN', () => {
     const client = await connect();
     await client.next();
     await controller.stopAll('test');
-    client.send({ type: 'scanHubs' });
+    client.send({ type: 'driverAction', driver: 'poweredUp', action: 'scan' });
     expect(await client.next()).toEqual(error('PIN required'));
   });
 

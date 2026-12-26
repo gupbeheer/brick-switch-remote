@@ -2,19 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeAdvertiser } from './advertiser.ts';
 import type { Advertiser } from './advertiser.ts';
 import { PAIRING, STOP, packet } from './aSeries.ts';
-import { ASeriesBox } from './aSeriesBox.ts';
 import { PacketQueue } from './packetQueue.ts';
 
 let advertiser: FakeAdvertiser;
 let queue: PacketQueue;
-let box: ASeriesBox;
 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(0);
   advertiser = new FakeAdvertiser();
   queue = new PacketQueue(advertiser);
-  box = new ASeriesBox(queue);
 });
 
 afterEach(() => {
@@ -23,38 +20,11 @@ afterEach(() => {
 
 const sent = () => advertiser.sent.map((s) => s.uuids);
 
-// Pairs and forgets what that sent, so a test starts from an empty log.
-async function pairBox(): Promise<void> {
-  const done = box.pair();
-  await vi.advanceTimersByTimeAsync(3500);
-  await done;
-  advertiser.sent = [];
-  vi.setSystemTime(0);
-}
+const pulse = (uuids: string[], ms = 50) => queue.run([{ uuids, ms }], STOP);
 
-describe('ASeriesBox', () => {
-  it('pairs with the pairing packet for 3500 ms, then stop', async () => {
-    const done = box.pair();
-    await vi.advanceTimersByTimeAsync(3499);
-    expect(sent()).toEqual([PAIRING]);
-    expect(box.paired).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    await done;
-    expect(advertiser.sent).toEqual([
-      { at: 0, uuids: PAIRING },
-      { at: 3500, uuids: STOP },
-    ]);
-    expect(box.paired).toBe(true);
-  });
-
-  it('rejects a pulse before pairing and sends nothing', async () => {
-    await expect(box.pulse('A', 60, 50)).rejects.toThrow('box not paired');
-    expect(sent()).toEqual([]);
-  });
-
-  it('sends the pulse packet, then stop after the run time', async () => {
-    await pairBox();
-    const done = box.pulse('A', 60, 50);
+describe('PacketQueue', () => {
+  it('sends a packet, then the idle packet after its time', async () => {
+    const done = pulse(packet(60, 0));
     await vi.advanceTimersByTimeAsync(50);
     await done;
     expect(advertiser.sent).toEqual([
@@ -63,18 +33,16 @@ describe('ASeriesBox', () => {
     ]);
   });
 
-  it('sends two pulses one after the other', async () => {
-    await pairBox();
-    const both = Promise.all([box.pulse('A', 60, 50), box.pulse('B', -60, 50)]);
+  it('runs two jobs one after the other', async () => {
+    const both = Promise.all([pulse(packet(60, 0)), pulse(packet(0, -60))]);
     await vi.advanceTimersByTimeAsync(100);
     await both;
     expect(sent()).toEqual([packet(60, 0), STOP, packet(0, -60), STOP]);
   });
 
-  it('cancel rejects a waiting pulse and ends on stop', async () => {
-    await pairBox();
-    const first = expect(box.pulse('A', 60, 50)).rejects.toThrow('cancelled');
-    const second = expect(box.pulse('B', -60, 50)).rejects.toThrow('cancelled');
+  it('cancel rejects a running and a waiting job and ends on stop', async () => {
+    const first = expect(pulse(packet(60, 0))).rejects.toThrow('cancelled');
+    const second = expect(pulse(packet(0, -60))).rejects.toThrow('cancelled');
     await vi.advanceTimersByTimeAsync(10);
     await queue.cancel(STOP);
     await first;
@@ -87,30 +55,27 @@ describe('ASeriesBox', () => {
     expect(advertiser.sent).toHaveLength(2);
   });
 
-  it('runs pulses started after a cancel', async () => {
-    await pairBox();
+  it('runs jobs started after a cancel', async () => {
     const cancelled = queue.cancel(STOP);
-    const done = box.pulse('A', 60, 50);
+    const done = pulse(packet(60, 0));
     await vi.advanceTimersByTimeAsync(50);
     await cancelled;
     await done;
     expect(sent()).toEqual([STOP, packet(60, 0), STOP]);
   });
 
-  it('rejects the pulse on an advertiser failure and still runs the next', async () => {
-    await pairBox();
+  it('rejects the job on an advertiser failure and still runs the next', async () => {
     advertiser.failNext = true;
-    const first = expect(box.pulse('A', 60, 50)).rejects.toThrow('advertise failed');
-    const second = box.pulse('B', -60, 50);
+    const first = expect(pulse(packet(60, 0))).rejects.toThrow('advertise failed');
+    const second = pulse(packet(0, -60));
     await vi.advanceTimersByTimeAsync(100);
     await first;
     await second;
     expect(sent()).toEqual([STOP, packet(0, -60), STOP]);
   });
 
-  it('puts stop back on the air when the stop after a pulse fails', async () => {
-    await pairBox();
-    const done = expect(box.pulse('A', 60, 50)).rejects.toThrow('advertise failed');
+  it('puts stop back on the air when the stop after a packet fails', async () => {
+    const done = expect(pulse(packet(60, 0))).rejects.toThrow('advertise failed');
     await vi.advanceTimersByTimeAsync(10);
     advertiser.failNext = true;
     await vi.advanceTimersByTimeAsync(40);
@@ -118,24 +83,6 @@ describe('ASeriesBox', () => {
     expect(sent()).toEqual([packet(60, 0), STOP]);
   });
 
-  it('holds a too long pulse for 2000 ms', async () => {
-    await pairBox();
-    const done = box.pulse('A', 60, 5000);
-    await vi.advanceTimersByTimeAsync(2000);
-    await done;
-    expect(advertiser.sent.map((s) => s.at)).toEqual([0, 2000]);
-  });
-
-  it('holds a too short pulse for 10 ms', async () => {
-    await pairBox();
-    const done = box.pulse('A', 60, 1);
-    await vi.advanceTimersByTimeAsync(10);
-    await done;
-    expect(advertiser.sent.map((s) => s.at)).toEqual([0, 10]);
-  });
-});
-
-describe('PacketQueue', () => {
   it('waits for a pending advertise on cancel and reports it as cancelled', async () => {
     const calls: Array<readonly string[]> = [];
     let fail: (error: Error) => void = () => {};
