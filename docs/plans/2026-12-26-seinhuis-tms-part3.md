@@ -260,11 +260,11 @@ Behaviour:
 - `stop`: brakes to 0, saves all recorded timings in one `host.saveTimings` call (only if any), unplaces the train, `run` `'idle'`.
 - Calibration does not reserve blocks beyond the train's own current block; `stopAll` ends it as `stop` without saving.
 
-- [ ] **Step 1: Write failing tests**: start, passing, atStop, passing, stop on the oval saves exactly `[start, stop, block]` entries with the fake clock's ms; speeds ramp to each block's class; refusals (not placed, plan running, `atStop` in the starting block); a buffer ahead ends the run with the error; `stopAll` saves nothing.
-- [ ] **Step 2:** `npx vitest run server/src/engine/calibration.test.ts` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** → PASS.
-- [ ] **Step 5: Commit** `Engine: calibrate block times by hand`.
+- [x] **Step 1: Write failing tests**: start, passing, atStop, passing, stop on the oval saves exactly `[start, stop, block]` entries with the fake clock's ms; speeds ramp to each block's class; refusals (not placed, plan running, `atStop` in the starting block); a buffer ahead ends the run with the error; `stopAll` saves nothing.
+- [x] **Step 2:** `npx vitest run server/src/engine/calibration.test.ts` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** → PASS.
+- [x] **Step 5: Commit** `Engine: calibrate block times by hand`.
 
 ### Task 8: Block condition in signal rules
 
