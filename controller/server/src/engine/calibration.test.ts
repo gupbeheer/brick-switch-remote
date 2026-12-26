@@ -147,6 +147,9 @@ function setup(layout: Layout, trains: TrainConfig[], plans: PlanConfig[] = [], 
     saved,
     failDrive: false,
     failSave: false,
+    /** Switch throws asked for, as `<id> <position>`; each waits for `gate`. */
+    thrown: [] as string[],
+    gate: Promise.resolve(),
     engine: undefined as unknown as Engine,
     /** Moves time on 1 ms at a time, letting promises settle in between. */
     async advance(ms: number): Promise<void> {
@@ -171,6 +174,8 @@ function setup(layout: Layout, trains: TrainConfig[], plans: PlanConfig[] = [], 
       if (ctx.failDrive && percent !== 0) throw new Error('hub gone');
     },
     throwSwitch: async (switchId, position) => {
+      ctx.thrown.push(`${switchId} ${position}`);
+      await ctx.gate;
       ctx.positions[switchId] = position;
     },
     setManualSwitch: async () => {},
@@ -501,5 +506,72 @@ describe('switches during calibration', () => {
     await ctx.engine.calibrate('t1', 'stop');
     // Over the turn: Siding was timed.
     expect(ctx.saved[0].timings[0].to).toBe('2,1,3');
+  });
+});
+
+describe('other trains during calibration', () => {
+  it('a planned train waits for the block a calibrating train is heading into', async () => {
+    const base = oval();
+    // East can also be reached the other way round.
+    const layout = {
+      ...base,
+      blocks: base.blocks.map((b) => (b.id === 'east' ? { ...b, stopPoints: [...b.stopPoints, { x: 4, y: 2, toward: 0 as Point }] } : b)),
+    };
+    // Train 2 turns round in South and drives to East, away from North.
+    const turned = place('south', 2, 4, 2);
+    const ctx = setup(layout, [train('t1', 'Train 1'), train('t2', 'Train 2', timingsFor(layout, turned, 'east'))],
+      [{ trainId: 't2', steps: [reverse, driveTo('east')], repeat: false }]);
+    ctx.engine.place('t1', 'north', 2, 0, 2);
+    ctx.engine.place('t2', 'south', 2, 4, 6);
+    await ctx.engine.calibrate('t1', 'start');
+    ctx.engine.startPlan('t2');
+    await ctx.advance(10);
+    const state = ctx.engine.state();
+    expect(state.trains.t2.waiting).toBe('waiting for East (Train 1)');
+    expect(state.reserved).toEqual({ north: 't1', south: 't2' });
+    expect(ctx.sent(0, 10, 't2')).toEqual([]);
+
+    // Still held once Train 1 is in East; free once it stopped there.
+    await ctx.engine.calibrate('t1', 'passing');
+    await ctx.advance(10);
+    expect(ctx.engine.state().reserved.east).toBe('t1');
+    expect(ctx.engine.state().trains.t2.waiting).toBe('waiting for East (Train 1)');
+    await ctx.engine.calibrate('t1', 'stop');
+    await ctx.advance(10);
+    expect(ctx.engine.state().reserved.east).toBe('t2');
+    expect(ctx.engine.state().trains.t2.waiting).toBeNull();
+    expect(ctx.sent(0, 30, 't2').length).toBeGreaterThan(0);
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('a leg does not throw a switch on the path of a calibrating train', async () => {
+    const layout = siding();
+    const home = place('home', 4, 4, 6);
+    const ctx = setup(layout, [train('t1', 'Train 1'), train('t2', 'Train 2', timingsFor(layout, home, 'east'))],
+      [], { w1: 'turn', w2: 'turn' });
+    let open = (): void => {};
+    ctx.gate = new Promise<void>((resolve) => (open = resolve));
+    ctx.engine.place('t2', 'home', 4, 4, 6);
+    // Train 2 reserves Home, Main and East, then throws w1 (held up by the gate).
+    const leg = ctx.engine.drive('t2', 'east');
+    await ctx.advance(1);
+    expect(ctx.thrown).toEqual(['w1 straight']);
+    // Train 1 calibrates out of the siding, over w2 into East.
+    ctx.engine.place('t1', 'siding', 4, 2, 2);
+    await ctx.engine.calibrate('t1', 'start');
+    open();
+    await ctx.advance(10);
+    expect(ctx.thrown).toEqual(['w1 straight']);
+    expect(ctx.positions.w2).toBe('turn');
+    expect(ctx.engine.state().trains.t2.waiting).toBe('waiting for w2 (Train 1)');
+    expect(ctx.sent(0, 20, 't2')).toEqual([]);
+
+    await ctx.engine.calibrate('t1', 'stop');
+    await ctx.advance(10);
+    expect(ctx.thrown).toEqual(['w1 straight', 'w2 straight']);
+    expect(ctx.engine.state().trains.t2.waiting).toBeNull();
+    expect(ctx.sent(0, 40, 't2').length).toBeGreaterThan(0);
+    void ctx.engine.stopPlan('t2');
+    await leg;
   });
 });

@@ -205,21 +205,30 @@ export class Engine {
 
   /** As `routeOf`, for the switch (motorised or manual) in the cell at x,y. */
   routeOfCell(x: number, y: number): string | null {
+    return this.routesOfCell(x, y)[0] ?? null;
+  }
+
+  /** Every train whose route or calibration path holds the switch in the cell at x,y. */
+  private routesOfCell(x: number, y: number): string[] {
     const layout = this.host.layout();
+    const holders: string[] = [];
     for (const [trainId, { leg, calibration }] of this.trains) {
       if (calibration) {
         const cell = cellAt(layout, x, y);
         const isSwitch = cell?.kind === 'switch' || cell?.kind === 'manualSwitch';
         const on = (path: Array<{ x: number; y: number }>): boolean => path.some((c) => c.x === x && c.y === y);
         const held = calibration.left.some((l) => this.reserved.get(l.blockId) === trainId && on(l.path));
-        if (isSwitch && (on(calibration.path) || held)) return trainId;
+        if (isSwitch && (on(calibration.path) || held)) {
+          holders.push(trainId);
+          continue;
+        }
       }
       if (!leg || leg.phase === 'waiting') continue;
       const needs = leg.route.switches.some((s) =>
         s.x === x && s.y === y && this.reserved.get(blockOf(layout, s.x, s.y) ?? '') === trainId);
-      if (needs) return trainId;
+      if (needs) holders.push(trainId);
     }
-    return null;
+    return holders;
   }
 
   /**
@@ -659,6 +668,15 @@ export class Engine {
     this.notify();
 
     for (const needed of leg.route.switches) {
+      // A calibrating train may be driving over it: wait, as for a reserved block.
+      for (;;) {
+        const holder = this.routesOfCell(needed.x, needed.y).find((id) => id !== trainId);
+        if (holder === undefined) break;
+        this.setWaiting(record, `waiting for ${this.switchName(needed)} (${this.trainName(holder)})`);
+        await new Promise<void>((wake) => (leg.wake = wake));
+        if (leg.done) return;
+      }
+      this.setWaiting(record, null);
       if (needed.switchId !== null) {
         if (this.host.positions()[needed.switchId] === needed.position) continue;
         await this.host.throwSwitch(needed.switchId, needed.position);
@@ -677,13 +695,10 @@ export class Engine {
   /** Reserves every block of the route at once, or says what the train waits for. */
   private tryReserve(trainId: string, record: TrainRecord, leg: Leg): boolean {
     for (const blockId of leg.blocks) {
-      const holder = this.reserved.get(blockId);
+      // A calibrating train also holds the block it is heading into.
+      const holder = this.reserved.get(blockId) ?? this.headingInto(blockId);
       if (holder === undefined || holder === trainId) continue;
-      const waiting = `waiting for ${this.blockName(blockId)} (${this.trainName(holder)})`;
-      if (record.waiting !== waiting) {
-        record.waiting = waiting;
-        this.notify();
-      }
+      this.setWaiting(record, `waiting for ${this.blockName(blockId)} (${this.trainName(holder)})`);
       return false;
     }
     for (const blockId of leg.blocks) {
@@ -698,6 +713,28 @@ export class Engine {
     }
     record.waiting = null;
     return true;
+  }
+
+  /** The calibrating train predicted to enter the block next, if any. */
+  private headingInto(blockId: string): string | undefined {
+    for (const [trainId, { calibration }] of this.trains) {
+      if (calibration?.next.blockId === blockId) return trainId;
+    }
+    return undefined;
+  }
+
+  private setWaiting(record: TrainRecord, waiting: string | null): void {
+    if (record.waiting === waiting) return;
+    record.waiting = waiting;
+    this.notify();
+  }
+
+  /** The switch's name from the config, or its cell for a manual one. */
+  private switchName(needed: { x: number; y: number; switchId: string | null }): string {
+    const named = needed.switchId === null
+      ? undefined
+      : this.host.config().switches.find((s) => s.id === needed.switchId)?.name;
+    return named ?? (needed.switchId ?? `switch at ${needed.x},${needed.y}`);
   }
 
   private depart(trainId: string, record: TrainRecord, leg: Leg): void {
