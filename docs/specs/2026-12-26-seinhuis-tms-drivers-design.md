@@ -201,7 +201,7 @@ Roles: train, switch. Device fields: none. Device action: `pair`. Status `paired
 or `notPaired`.
 
 - Switch fields: `output` (A, B), `power` (number 1..100, step 1, unit %, default 60),
-  `ms` (number 10..2000, unit ms, default 50), `straightIsForward` (boolean, default true).
+  `ms` (number 10..2000, step 1, unit ms, default 50), `straightIsForward` (boolean, default true).
 - Train fields: `output` (A, B), `reverse` (boolean, default false).
 
 **One radio for all boxes.** Every A Series packet carries a speed for output A and for
