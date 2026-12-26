@@ -152,9 +152,29 @@ describe('ASeriesDriver', () => {
     await finish(Promise.all([throwing, speeding]));
     expect(advertiser.sent).toEqual([
       { at: 0, uuids: packet(60, 0) },
-      // The pulse's own idle packet already has the new speed.
+      // The running pulse again, with the new speed.
+      { at: 10, uuids: packet(60, 50) },
       { at: 50, uuids: packet(0, 50) },
       { at: 50, uuids: packet(0, 50) },
+    ]);
+  });
+
+  it('sends a train stop at once with the running pulse, which keeps its length', async () => {
+    await pairBox();
+    await driver.setSpeed(train('t', 'B'), 50);
+    advertiser.sent = [];
+    const throwing = driver.throwSwitch(point('s1', 'A', 'b1', { ms: 2000 }), 'straight');
+    await vi.advanceTimersByTimeAsync(100);
+    const stopping = driver.setSpeed(train('t', 'B'), 0);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(advertiser.sent).toEqual([
+      { at: 0, uuids: packet(60, 50) },
+      { at: 100, uuids: packet(60, 0) },
+    ]);
+    await finish(Promise.all([throwing, stopping]));
+    expect(advertiser.sent.slice(2)).toEqual([
+      { at: 2000, uuids: STOP },
+      { at: 2000, uuids: STOP },
     ]);
   });
 
@@ -181,7 +201,7 @@ describe('ASeriesDriver', () => {
     advertiser.sent = [];
     const stopping = driver.setSpeed(train('t', 'B'), 0);
     await finish(Promise.all([first, second, stopping]));
-    expect(sent()).toEqual([STOP, packet(-60, 0), STOP, STOP]);
+    expect(sent()).toEqual([packet(60, 0), STOP, packet(-60, 0), STOP, STOP]);
   });
 
   it('sends a failed speed neither again nor with a pulse queued behind it', async () => {
@@ -233,5 +253,12 @@ describe('ASeriesDriver', () => {
     [[train('t', 'B')], [point('s', 'A')], null],
   ])('checks which outputs are used', (trains, switches, message) => {
     expect(driver.check(config({ trains, switches }))).toBe(message);
+  });
+
+  it('names every output problem, one per line', () => {
+    const trains = [train('t', 'A'), train('u', 'A', false, 'b2'), train('v', 'B')];
+    expect(driver.check(config({ trains, switches: [point('s', 'B')] }))).toBe(
+      'A Series output A is used by two trains\nA Series output B is used by a train and a switch',
+    );
   });
 });

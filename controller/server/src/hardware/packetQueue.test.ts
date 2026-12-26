@@ -118,4 +118,41 @@ describe('PacketQueue', () => {
     };
     await expect(new PacketQueue(broken).cancel(STOP)).rejects.toThrow('no radio');
   });
+
+  it('sends a built packet again on refresh, without changing how long it lasts', async () => {
+    let speed = 50;
+    const done = queue.run([{ uuids: () => packet(60, speed), ms: 50 }], STOP);
+    await vi.advanceTimersByTimeAsync(20);
+    speed = 0;
+    queue.refresh();
+    await vi.advanceTimersByTimeAsync(30);
+    await done;
+    expect(advertiser.sent).toEqual([
+      { at: 0, uuids: packet(60, 50) },
+      { at: 20, uuids: packet(60, 0) },
+      { at: 50, uuids: STOP },
+    ]);
+  });
+
+  it('leaves a fixed packet alone on refresh', async () => {
+    const done = queue.run([{ uuids: PAIRING, ms: 50 }], STOP);
+    await vi.advanceTimersByTimeAsync(20);
+    queue.refresh();
+    await vi.advanceTimersByTimeAsync(30);
+    await done;
+    expect(sent()).toEqual([PAIRING, STOP]);
+  });
+
+  it('can still cancel the next job at once after a refresh that failed', async () => {
+    const first = expect(queue.run([{ uuids: () => packet(60, 0), ms: 50 }], STOP)).rejects.toThrow('advertise failed');
+    const second = expect(pulse(packet(0, -60), 2000)).rejects.toThrow('cancelled');
+    await vi.advanceTimersByTimeAsync(20);
+    advertiser.failNext = true;
+    queue.refresh();
+    await vi.advanceTimersByTimeAsync(100);
+    await first;
+    await queue.cancel(STOP);
+    await second;
+    expect(advertiser.sent.at(-1)).toEqual({ at: 120, uuids: STOP });
+  });
 });

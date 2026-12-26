@@ -14,6 +14,7 @@ type Output = (typeof OUTPUTS)[number];
 // Every packet carries both outputs and every paired box obeys it, so one driver holds
 // the train speeds for all boxes and sends them with each packet. A packet is built when it
 // goes on the air, not when it is queued, so a stopped train stays stopped in waiting pulses.
+// A pulse that is already on the air is sent again, so the train does not wait for it to end.
 export class ASeriesDriver implements Driver {
   readonly info = ASERIES_INFO;
   #queue: PacketQueue;
@@ -35,14 +36,15 @@ export class ASeriesDriver implements Driver {
   async close(): Promise<void> {}
 
   check({ trains, switches }: DriverConfig): string | null {
+    const problems: string[] = [];
     for (const output of OUTPUTS) {
       const driven = trains.filter((t) => t.settings.output === output).length;
-      if (driven > 1) return `A Series output ${output} is used by two trains`;
+      if (driven > 1) problems.push(`A Series output ${output} is used by two trains`);
       if (driven && switches.some((s) => s.settings.output === output)) {
-        return `A Series output ${output} is used by a train and a switch`;
+        problems.push(`A Series output ${output} is used by a train and a switch`);
       }
     }
-    return null;
+    return problems.join('\n') || null;
   }
 
   configure({ devices }: DriverConfig): void {
@@ -87,6 +89,7 @@ export class ASeriesDriver implements Driver {
       if (this.#speeds[output] === speed) this.#speeds[output] = 0;
     };
     this.#sent = this.#queue.run([], () => this.#idle(), failed);
+    this.#queue.refresh();
     return this.#sent;
   }
 

@@ -21,6 +21,9 @@ export class PacketQueue {
   #advertiser: Advertiser;
   #tail: Promise<unknown> = Promise.resolve();
   #token: Token = { cancelled: false };
+  /** The packet on the air may no longer be what it would be built as now. */
+  #stale = false;
+  #onStale?: () => void;
 
   constructor(advertiser: Advertiser) {
     this.#advertiser = advertiser;
@@ -37,9 +40,10 @@ export class PacketQueue {
       check();
       try {
         for (const { uuids, ms } of steps) {
+          this.#stale = false;
           await this.#advertiser.advertise(build(uuids));
           check();
-          await this.#sleep(ms, token);
+          await this.#hold(uuids, ms, token, check);
           check();
         }
         await this.#advertiser.advertise(build(idle));
@@ -52,6 +56,38 @@ export class PacketQueue {
         throw error;
       }
     });
+  }
+
+  // Has the packet that is being held built and sent again, if it is a built one. How long it
+  // is held does not change.
+  refresh(): void {
+    this.#stale = true;
+    this.#onStale?.();
+  }
+
+  async #hold(packet: Packet, ms: number, token: Token, check: () => void): Promise<void> {
+    const over = this.#sleep(ms, token).then(() => true);
+    try {
+      if (typeof packet !== 'function') {
+        await over;
+        return;
+      }
+      const stale = () =>
+        new Promise<boolean>((resolve) => {
+          if (this.#stale) resolve(false);
+          else this.#onStale = () => resolve(false);
+        });
+      while (!(await Promise.race([over, stale()]))) {
+        check();
+        this.#stale = false;
+        await this.#advertiser.advertise(packet());
+        check();
+      }
+    } finally {
+      this.#onStale = undefined;
+      // Ends a timer left by a failure, which would else disturb the sleep of a later job.
+      token.wake?.();
+    }
   }
 
   // Drops all jobs added so far and puts the idle packet on the air.
