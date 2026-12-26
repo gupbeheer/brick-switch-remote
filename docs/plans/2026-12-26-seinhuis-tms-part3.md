@@ -310,7 +310,7 @@ Behaviour:
 - `savePlan`/`saveSignal`: a step's or condition's block id not in the layout → refused `"no such block"`.
 - A layout save calls `engine.layoutChanged()`.
 - Lights `World.reserved` = `engine.state().reserved`; lights are synced on every engine change.
-- The engine's own `host.throwSwitch`/`host.setManualSwitch` calls bypass the route check (only browser commands are checked). Manual switches have no id: the check for `setManualSwitch` looks up the cell in the engine's reserved routes (add `Engine.routeOfCell(x: number, y: number): string | null` in engine.ts, tested there).
+- The engine's own `host.throwSwitch`/`host.setManualSwitch` calls bypass the route check (only browser commands are checked). Manual switches have no id: the check for `setManualSwitch` uses `Engine.routeOfCell(x, y)` (already in engine.ts; it covers legs and calibration). Do not change engine.ts in this task.
 - `host.drive` delivers speeds per train in call order (a later speed is never overtaken by an earlier one still in flight); `host.changed` never throws (it catches broadcast errors). Test the order with a slow fake driver.
 - `host.drive(trainId, percent)` gets a signed percent from the engine; the controller multiplies by -1 when the train's own `reverse` setting is on, exactly as the slider path does.
 - `savePlan`/`deletePlan` for a train whose plan is running or paused → refused `"stop the plan first"`.
