@@ -1,0 +1,29 @@
+controller/CLAUDE.md
+  s_904cad706d0095::t_45d00507c881ee 13
+controller/package.json
+  s_904cad706d0095::t_21bb38a872ca76 14-15
+controller/server/scripts/hardware-check.test.ts
+  s_904cad706d0095::t_65626d58dc6cc9 1-176
+controller/server/scripts/hardware-check.ts
+  s_904cad706d0095::t_ddea0ad46de50b 1-195
+controller/server/tsconfig.json
+  s_904cad706d0095::t_51404ca5f1ede5 6
+controller/vitest.config.ts
+  s_904cad706d0095::t_bfe1b5a10a4fff 10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ba8d67e54eb9d27b853daae7446b3ece9227e3b5",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
