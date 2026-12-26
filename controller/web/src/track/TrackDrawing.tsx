@@ -161,7 +161,10 @@ function LampSymbol({ lamp, on, action }: { lamp: Lamp; on: boolean | undefined;
   );
 }
 
-/** A mast to the right of the track, drawn for travel upwards and turned to `toward`. */
+/**
+ * A mast beside the track, drawn for travel upwards and turned to `toward`. It stands to the right,
+ * or to the left where that would cover the lamp in the top-left corner of the square.
+ */
 function SignalSymbol(props: {
   signal: LayoutSignal;
   shown: { aspect: Aspect; has: Aspect[] } | undefined;
@@ -169,6 +172,7 @@ function SignalSymbol(props: {
 }) {
   const { signal, shown, action } = props;
   const [cx, cy] = [(signal.x + 0.5) * SIZE, (signal.y + 0.5) * SIZE];
+  const x = signal.toward >= 4 && signal.toward <= 6 ? -15 : 15;
   return (
     <g
       data-signal={signal.signalId}
@@ -178,16 +182,16 @@ function SignalSymbol(props: {
       {...symbolProps(action)}
     >
       {action && <title>{action.title}</title>}
-      <rect x={9} y={-18} width={12} height={38} fill="transparent" />
-      <path d="M 15 7 L 15 18 M 11 18 L 19 18" stroke="#111" strokeWidth={2} fill="none" />
+      <rect x={x - 6} y={-17} width={12} height={34} fill="transparent" />
+      <path d={`M ${x} 8 L ${x} 16 M ${x - 4} 16 L ${x + 4} 16`} stroke="#111" strokeWidth={2} fill="none" />
       {shown ? (
         shown.has.map((aspect, index) => (
           <circle
             key={aspect}
             data-dot={aspect}
             data-lit={aspect === shown.aspect}
-            cx={15}
-            cy={-13 + index * 9}
+            cx={x}
+            cy={-12 + index * 9}
             r={4}
             fill={aspect === shown.aspect ? ASPECT_COLORS[aspect] : '#fff'}
             stroke={ASPECT_COLORS[aspect]}
@@ -195,7 +199,7 @@ function SignalSymbol(props: {
           />
         ))
       ) : (
-        <circle cx={15} cy={-4} r={5} {...BROKEN} />
+        <circle cx={x} cy={-3} r={5} {...BROKEN} />
       )}
     </g>
   );

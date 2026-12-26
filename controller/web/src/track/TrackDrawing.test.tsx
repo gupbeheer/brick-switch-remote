@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BLOCK_COLORS, openEnds } from '../../../server/src/layout/geometry.ts';
+import type { Aspect } from '../../../server/src/drivers/types.ts';
 import type { Cell, Layout } from '../../../server/src/layout/geometry.ts';
 import { EmergencyStop } from '../components/EmergencyStop.tsx';
 import { TrackDrawing } from './TrackDrawing.tsx';
@@ -21,6 +22,26 @@ const roles = (cell: Element) =>
     path.getAttribute('data-path'),
     path.getAttribute('data-active'),
   ]);
+
+type Xy = [number, number];
+
+/** The corners of a rect element, clockwise from the top left. */
+function box(rect: Element): Xy[] {
+  const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((name) => Number(rect.getAttribute(name)));
+  return [[x, y], [x + width, y], [x + width, y + height], [x, y + height]];
+}
+
+/** Whether two rectangles, turned or not, cover any common area. */
+function overlap(a: Xy[], b: Xy[]): boolean {
+  return [a, b].every((shape) =>
+    [0, 1].every((edge) => {
+      const axis = [shape[edge + 1][0] - shape[edge][0], shape[edge + 1][1] - shape[edge][1]];
+      const span = (points: Xy[]) => points.map(([x, y]) => x * axis[0] + y * axis[1]);
+      const [one, other] = [span(a), span(b)];
+      return Math.max(...one) > Math.min(...other) && Math.max(...other) > Math.min(...one);
+    }),
+  );
+}
 
 describe('TrackDrawing', () => {
   afterEach(cleanup);
@@ -224,6 +245,39 @@ describe('TrackDrawing', () => {
     const broken = symbol(container, 'data-signal', 'gone');
     expect(broken.getAttribute('class')).toBe('broken');
     expect(broken.querySelectorAll('[data-dot]')).toHaveLength(0);
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7] as const)('keeps a signal facing %s clear of the lamp on its square', (toward) => {
+    const drawn = { ...layout([straight]), lamps: [lamp('a')], signals: [{ x: 2, y: 1, signalId: 'a', toward }] };
+    for (const aspects of [{ a: { aspect: 'stop' as const, has: ['stop', 'go', 'caution'] as Aspect[] } }, {}]) {
+      const { container } = render(<TrackDrawing layout={drawn} cellPx={48} crop aspects={aspects} />);
+      const corner = box(symbol(container, 'data-lamp', 'a').querySelector('rect')!);
+      const mast = symbol(container, 'data-signal', 'a');
+      const [, cx, cy, degrees] = mast.getAttribute('transform')!.match(/translate\((\S+) (\S+)\) rotate\((\S+)\)/)!;
+      const angle = (Number(degrees) * Math.PI) / 180;
+      const place = ([x, y]: Xy): Xy => [
+        Number(cx) + x * Math.cos(angle) - y * Math.sin(angle),
+        Number(cy) + x * Math.sin(angle) + y * Math.cos(angle),
+      ];
+      const hit = box(mast.querySelector('rect')!);
+      expect(overlap(hit.map(place), corner)).toBe(false);
+      for (const circle of mast.querySelectorAll('circle')) {
+        const [x, y] = place([Number(circle.getAttribute('cx')), Number(circle.getAttribute('cy'))]);
+        const radius = Number(circle.getAttribute('r')) + Number(circle.getAttribute('stroke-width')) / 2;
+        const [left, top] = corner[0];
+        const [right, bottom] = corner[2];
+        const away = Math.hypot(x - Math.min(Math.max(x, left), right), y - Math.min(Math.max(y, top), bottom));
+        expect(away).toBeGreaterThan(radius);
+      }
+      // The mast stays inside the hit area, so checking that covers it too.
+      const numbers = mast.querySelector('path')!.getAttribute('d')!.match(/-?\d+/g)!.map(Number);
+      for (let i = 0; i < numbers.length; i += 2) {
+        expect(numbers[i]).toBeGreaterThan(hit[0][0]);
+        expect(numbers[i]).toBeLessThan(hit[2][0]);
+        expect(numbers[i + 1]).toBeLessThan(hit[2][1]);
+      }
+      cleanup();
+    }
   });
 
   it('lets a tap through lamps and signals that have nothing to do', () => {
