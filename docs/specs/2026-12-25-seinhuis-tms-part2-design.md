@@ -86,7 +86,7 @@ from part 1, and throws switches by tapping them in the drawing on the Drive pag
   - `saveLayout { layout, baseVersion }`: refused with an error when `baseVersion` is
     not the current version ("the layout was changed elsewhere"), or when
     `parseLayout` fails. Links to switch ids that no longer exist are refused too.
-  - `setManualSwitch { cell: {x, y}, position }`: records the position of a manual switch.
+  - `setManualSwitch { x, y, position }`: records the position of a manual switch.
 - `State` gains `layout` (the saved layout, including `version` and manual positions).
 - Switch cells use the existing `throwSwitch`, so the pulse, pairing and error rules of
   part 1 stay as they are.
