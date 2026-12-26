@@ -168,17 +168,17 @@ controller/web/src/
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Failing tests** (with `FakeHubs`):
+- [x] **Step 1: Failing tests** (with `FakeHubs`):
   - `driverContract('poweredUp', …)`.
   - `driverAction('scan')` calls `hubs.scan()`; `status().found` lists the scanned hubs by id and name.
   - Device `hub-1` with `hubId: "AA"`: status `disconnected` until `deviceAction('hub-1', 'connect')`, then `connected` with the hub's battery.
   - `setSpeed` calls `hubs.setPower("AA", "B", 40)` for a train with `port: "B"`.
   - `stopAll` sets power 0 on every connected hub's train ports at once; a hub that never answers does not delay the others past 1 s.
   - A hub disconnect emits `onChange`.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/drivers/poweredUp` — Expected: FAIL.
-- [ ] **Step 3: Implement** around the existing `Hubs`; keep `hubs.ts` unchanged.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Add the Powered Up train driver"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/drivers/poweredUp` — Expected: FAIL.
+- [x] **Step 3: Implement** around the existing `Hubs`; keep `hubs.ts` unchanged.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Add the Powered Up train driver"`
 
 ### Task 5: MQTT broker and driver
 

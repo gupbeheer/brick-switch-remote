@@ -195,6 +195,7 @@ Messages (all need the PIN, as before):
   runs `stopAll` with that message as the reason.
 - Before a change to a train's device or settings, or its deletion, is applied, the
   controller stops that train with its old config (`setSpeed(old, 0)`), as part 1 did.
+  The same for every train on a device whose settings change or that is deleted.
 
 ## Driver: poweredUp
 
