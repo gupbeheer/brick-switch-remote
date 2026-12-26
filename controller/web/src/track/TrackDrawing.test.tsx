@@ -261,20 +261,32 @@ describe('TrackDrawing', () => {
       ];
       const hit = box(mast.querySelector('rect')!);
       expect(overlap(hit.map(place), corner)).toBe(false);
+      // The square of the signal, which the drawn parts may not leave.
+      const inside = ([x, y]: Xy, margin: number) => {
+        expect(Math.abs(x - Number(cx)) + margin).toBeLessThanOrEqual(24);
+        expect(Math.abs(y - Number(cy)) + margin).toBeLessThanOrEqual(24);
+      };
       for (const circle of mast.querySelectorAll('circle')) {
         const [x, y] = place([Number(circle.getAttribute('cx')), Number(circle.getAttribute('cy'))]);
         const radius = Number(circle.getAttribute('r')) + Number(circle.getAttribute('stroke-width')) / 2;
+        expect(Number(circle.getAttribute('r'))).toBeGreaterThanOrEqual(5.5);
+        inside([x, y], radius);
         const [left, top] = corner[0];
         const [right, bottom] = corner[2];
         const away = Math.hypot(x - Math.min(Math.max(x, left), right), y - Math.min(Math.max(y, top), bottom));
         expect(away).toBeGreaterThan(radius);
       }
-      // The mast stays inside the hit area, so checking that covers it too.
-      const numbers = mast.querySelector('path')!.getAttribute('d')!.match(/-?\d+/g)!.map(Number);
+      // The mast may pass through the padding around the lamp, but not touch the lamp itself.
+      const lamp = symbol(container, 'data-lamp', 'a').querySelector('circle')!;
+      const [lampX, lampY, lampRadius] = ['cx', 'cy', 'r'].map((name) => Number(lamp.getAttribute(name)));
+      const post = mast.querySelector('path')!;
+      const width = Number(post.getAttribute('stroke-width'));
+      expect(width).toBeGreaterThanOrEqual(3);
+      const numbers = post.getAttribute('d')!.match(/-?[\d.]+/g)!.map(Number);
       for (let i = 0; i < numbers.length; i += 2) {
-        expect(numbers[i]).toBeGreaterThan(hit[0][0]);
-        expect(numbers[i]).toBeLessThan(hit[2][0]);
-        expect(numbers[i + 1]).toBeLessThan(hit[2][1]);
+        const [x, y] = place([numbers[i], numbers[i + 1]]);
+        inside([x, y], 0);
+        expect(Math.hypot(x - lampX, y - lampY)).toBeGreaterThan(lampRadius + 1 + width / 2);
       }
       cleanup();
     }
