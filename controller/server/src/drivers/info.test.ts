@@ -36,7 +36,7 @@ describe('driver infos', () => {
     expect(summary).toEqual([
       { roles: ['train'], driver: [], device: ['hubId'], train: ['port'], switch: [], deviceActions: ['connect'], driverActions: ['scan'] },
       {
-        roles: ['train', 'switch'],
+        roles: ['train', 'switch', 'light'],
         driver: [],
         device: [],
         train: ['output', 'reverse'],
