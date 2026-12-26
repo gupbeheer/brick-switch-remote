@@ -36,10 +36,18 @@ export function driverContract(name: string, make: () => Promise<Subject>): void
   }
 
   describe(`${name} driver contract`, () => {
-    it('has train and switch fields only for its roles', () =>
+    it('has train, switch and light fields only for its roles', () =>
       withDriver(({ info }) => {
         if (!info.roles.includes('train')) expect(info.trainFields).toEqual([]);
         if (!info.roles.includes('switch')) expect(info.switchFields).toEqual([]);
+        if (!info.roles.includes('light')) expect(info.lightFields).toEqual([]);
+      }));
+
+    it('rejects setLight without the light role', () =>
+      withDriver(async (driver, config) => {
+        if (driver.info.roles.includes('light')) return;
+        const light = { id: 'l', name: 'l', deviceId: config.devices[0]!.id, settings: {}, follow: { kind: 'manual' as const } };
+        await expect(driver.setLight(light, true)).rejects.toThrow('unknown role: light');
       }));
 
     it('refuses an unknown device action', () =>

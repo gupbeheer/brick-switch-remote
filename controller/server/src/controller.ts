@@ -80,6 +80,7 @@ function partFor(config: Config, driver: string): DriverConfig {
     devices,
     trains: config.trains.filter((train) => own.has(train.deviceId)),
     switches: config.switches.filter((item) => own.has(item.deviceId)),
+    lights: [],
   };
 }
 

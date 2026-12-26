@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { connect, type MqttClient } from 'mqtt';
 import type { Position } from '../../controller.ts';
-import type { DeviceStatus, Driver, DriverConfig, SwitchConfig } from '../types.ts';
+import type { DeviceStatus, Driver, DriverConfig, LightConfig, SwitchConfig } from '../types.ts';
 import { SERVER_USER, startBroker } from './broker.ts';
 import { MQTT_INFO } from './info.ts';
 
@@ -29,7 +29,7 @@ export class MqttDriver implements Driver {
   readonly info = MQTT_INFO;
   private readonly options: Options;
   private client: MqttClient | undefined;
-  private config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [] };
+  private config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [] };
   private closing = false;
   /** What the boards said, by board name and by `board/index`; forgotten when the link drops. */
   private readonly online = new Set<string>();
@@ -169,6 +169,10 @@ export class MqttDriver implements Driver {
       id = client.getLastMessageId();
       this.unsent.add(id);
     });
+  }
+
+  async setLight(_light: LightConfig, _on: boolean): Promise<void> {
+    throw new Error('unknown role: light');
   }
 
   async stopAll(): Promise<void> {

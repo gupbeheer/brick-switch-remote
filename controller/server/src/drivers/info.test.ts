@@ -17,6 +17,12 @@ describe('driver infos', () => {
     expect(info.switchFields.length > 0).toBe(info.roles.includes('switch'));
   });
 
+  it('has light fields only for the light role', () => {
+    for (const info of DRIVER_INFOS) expect(info.lightFields.length > 0).toBe(info.roles.includes('light'));
+    expect(POWERED_UP_INFO.lightFields).toEqual([]);
+    expect(MQTT_INFO.lightFields).toEqual([]);
+  });
+
   it('has the roles, fields and actions of each driver', () => {
     const summary = DRIVER_INFOS.map((info) => ({
       roles: info.roles,

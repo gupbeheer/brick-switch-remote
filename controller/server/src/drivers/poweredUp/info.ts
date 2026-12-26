@@ -8,6 +8,7 @@ export const POWERED_UP_INFO: DriverInfo = {
   deviceFields: [{ key: 'hubId', type: 'found', default: '' }],
   trainFields: [{ key: 'port', type: 'choice', options: ['A', 'B'], default: 'A' }],
   switchFields: [],
+  lightFields: [],
   deviceActions: ['connect'],
   actionWhen: { connect: ['disconnected'] },
   driverActions: ['scan'],

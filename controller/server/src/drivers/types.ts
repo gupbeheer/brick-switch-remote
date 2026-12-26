@@ -1,6 +1,6 @@
 import type { Position } from '../controller.ts';
 
-export type Role = 'train' | 'switch';
+export type Role = 'train' | 'switch' | 'light';
 
 /** `tuning` marks a field that does not change wiring: a switch keeps its known position. */
 export type Field = { tuning?: boolean } & (
@@ -20,6 +20,7 @@ export interface DriverInfo {
   deviceFields: Field[];
   trainFields: Field[]; // empty when 'train' is not in roles
   switchFields: Field[];
+  lightFields: Field[]; // empty when 'light' is not in roles
   deviceActions: string[]; // e.g. ['pair'], ['connect']
   /** The statuses a device action is offered in; an action that is not listed is offered in all. */
   actionWhen?: Record<string, string[]>;
@@ -55,12 +56,41 @@ export interface SwitchConfig {
   settings: Settings;
 }
 
+/** What switches a light: the user, or the state of a switch or train. */
+export type Follow =
+  | { kind: 'manual' }
+  | { kind: 'switch'; switchId: string; onWhen: Position }
+  | { kind: 'train'; trainId: string; onWhen: 'moving' | 'stopped' };
+
+export interface LightConfig {
+  id: string;
+  name: string;
+  deviceId: string;
+  settings: Settings;
+  follow: Follow;
+}
+
+export type Aspect = 'stop' | 'go' | 'caution';
+
+export type Condition =
+  | { kind: 'switch'; switchId: string; position: Position }
+  | { kind: 'train'; trainId: string; state: 'moving' | 'stopped' };
+
+export interface SignalConfig {
+  id: string;
+  name: string;
+  lights: Partial<Record<Aspect, string>>; // light id per aspect
+  mode: 'manual' | 'auto';
+  rules: Array<{ aspect: Aspect; when: Condition[] }>;
+}
+
 /** The part of the config that belongs to one driver. */
 export interface DriverConfig {
   settings: Settings;
   devices: DeviceConfig[];
   trains: TrainConfig[];
   switches: SwitchConfig[];
+  lights: LightConfig[];
 }
 
 /**
@@ -84,6 +114,8 @@ export interface Driver {
    */
   setSpeed(train: TrainConfig, percent: number): Promise<void>;
   throwSwitch(item: SwitchConfig, position: Position): Promise<void>; // resolves once the switch is there
+  /** Reads everything it needs from `light` before its first await, like `setSpeed`. */
+  setLight(light: LightConfig, on: boolean): Promise<void>;
   /** Stops everything this driver moves. Must settle within 1 s; never throws for one failed item. */
   stopAll(): Promise<void>;
   onChange(cb: () => void): void;

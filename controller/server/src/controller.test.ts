@@ -11,7 +11,7 @@ import { MQTT_INFO } from './drivers/mqtt/info.ts';
 import { POWERED_UP_INFO } from './drivers/poweredUp/info.ts';
 import { PoweredUpDriver } from './drivers/poweredUp/driver.ts';
 import type {
-  DeviceStatus, Driver, DriverConfig, DriverInfo, SwitchConfig, TrainConfig,
+  DeviceStatus, Driver, DriverConfig, DriverInfo, LightConfig, SwitchConfig, TrainConfig,
 } from './drivers/types.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { PAIRING, STOP, packet } from './hardware/aSeries.ts';
@@ -100,6 +100,11 @@ class FakeDriver implements Driver {
   throwSwitch(item: SwitchConfig, position: Position): Promise<void> {
     this.calls.push(['throwSwitch', item.id, position]);
     return this.onThrow();
+  }
+
+  setLight(light: LightConfig, on: boolean): Promise<void> {
+    this.calls.push(['setLight', light.id, on]);
+    return Promise.resolve();
   }
 
   stopAll(): Promise<void> {
@@ -194,7 +199,7 @@ const fail = (message: string) => async () => {
 
 describe('drivers', () => {
   it('are configured with their own part of the config', () => {
-    expect(hubs.config).toEqual({ settings: {}, devices: [HUB], trains: [testConfig().trains[0]], switches: [] });
+    expect(hubs.config).toEqual({ settings: {}, devices: [HUB], trains: [testConfig().trains[0]], switches: [], lights: [] });
     expect(boxes.config.trains.map(({ id }) => id)).toEqual(['t2']);
     expect(boxes.config.switches.map(({ id }) => id)).toEqual(['s1']);
     expect(boards.config).toMatchObject({ settings: { boardPassword: '' }, devices: [BOARD] });

@@ -16,6 +16,7 @@ export const ASERIES_INFO: DriverInfo = {
     { key: 'ms', type: 'number', min: 10, max: 2000, step: 1, unit: 'ms', default: 50, tuning: true },
     { key: 'straightIsForward', type: 'boolean', default: true },
   ],
+  lightFields: [],
   deviceActions: ['pair'],
   driverActions: [],
   statuses: ['paired', 'notPaired'],

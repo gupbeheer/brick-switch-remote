@@ -12,6 +12,7 @@ function config(): DriverConfig {
     devices: [{ id: 'hub-1', name: 'Hub one', driver: 'poweredUp', settings: { hubId: 'AA' } }],
     trains: [train],
     switches: [],
+    lights: [],
   };
 }
 

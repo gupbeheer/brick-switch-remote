@@ -1,7 +1,7 @@
 import type { Position } from '../../controller.ts';
 import { PAIRING, STOP, packet } from '../../hardware/aSeries.ts';
 import type { PacketQueue } from '../../hardware/packetQueue.ts';
-import type { DeviceStatus, Driver, DriverConfig, SwitchConfig, TrainConfig } from '../types.ts';
+import type { DeviceStatus, Driver, DriverConfig, LightConfig, SwitchConfig, TrainConfig } from '../types.ts';
 import { ASERIES_INFO } from './info.ts';
 
 const PAIRING_MS = 3500;
@@ -101,6 +101,10 @@ export class ASeriesDriver implements Driver {
     const uuids = () => (output === 'A' ? packet(pulse, this.#speeds.B) : packet(this.#speeds.A, pulse));
     const held = Math.max(MIN_PULSE_MS, Math.min(MAX_PULSE_MS, Number(ms)));
     await this.#queue.run([{ uuids, ms: held }], () => this.#idle());
+  }
+
+  async setLight(_light: LightConfig, _on: boolean): Promise<void> {
+    throw new Error('unknown role: light');
   }
 
   stopAll(): Promise<void> {
