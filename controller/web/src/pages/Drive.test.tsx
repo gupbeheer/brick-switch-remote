@@ -38,6 +38,7 @@ function state(
     })),
     signals: signals.map(({ id, name, mode }) => ({ id, name, mode, aspect })),
     busy: [],
+    engine: { trains: {}, reserved: {} },
     errors: [],
   };
 }

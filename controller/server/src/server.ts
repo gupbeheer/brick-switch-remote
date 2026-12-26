@@ -89,6 +89,28 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.saveSignal(message.signal);
     case 'deleteSignal':
       return controller.deleteSignal(message.id);
+    case 'placeTrain':
+      return controller.placeTrain(message.trainId, message.blockId, message.x, message.y, message.toward);
+    case 'unplaceTrain':
+      return controller.unplaceTrain(message.trainId);
+    case 'startPlan':
+      return controller.startPlan(message.trainId);
+    case 'pausePlan':
+      return controller.pausePlan(message.trainId);
+    case 'resumePlan':
+      return controller.resumePlan(message.trainId);
+    case 'stopPlan':
+      return controller.stopPlan(message.trainId);
+    case 'savePlan':
+      return controller.savePlan(message.plan);
+    case 'deletePlan':
+      return controller.deletePlan(message.trainId);
+    case 'calibrate':
+      return controller.calibrate(message.trainId, message.mark);
+    case 'confirmManualSwitch':
+      return controller.confirmManualSwitch(message.trainId);
+    case 'saveEngineSettings':
+      return controller.saveEngineSettings(message.marginMs);
   }
 }
 

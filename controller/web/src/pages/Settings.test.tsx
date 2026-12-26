@@ -43,6 +43,7 @@ function state(changes: Partial<State> = {}): State {
     lights: [],
     signals: [],
     busy: [],
+    engine: { trains: {}, reserved: {} },
     errors: [],
     ...changes,
   };

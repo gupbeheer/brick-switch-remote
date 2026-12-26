@@ -44,6 +44,7 @@ function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): 
     lights: [],
     signals: [],
     busy: [],
+    engine: { trains: {}, reserved: {} },
     errors: [],
     ...changes,
   };

@@ -48,6 +48,7 @@ function state(saved: Layout = layout()): State {
     ],
     signals: [{ id: 'g1', name: 'Entry', aspect: 'go', mode: 'manual' }, { id: 'g2', name: '', aspect: 'stop', mode: 'manual' }],
     busy: [],
+    engine: { trains: {}, reserved: {} },
     errors: [],
   };
 }

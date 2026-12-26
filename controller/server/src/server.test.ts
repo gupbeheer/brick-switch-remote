@@ -117,6 +117,25 @@ const lightMessages = [
   { method: 'deleteSignal', message: { type: 'deleteSignal', id: 'g1' }, args: ['g1'] },
 ] as const;
 
+const plan = { trainId: 't1', steps: [{ kind: 'wait', seconds: 5 }], repeat: false };
+const engineMessages = [
+  {
+    method: 'placeTrain',
+    message: { type: 'placeTrain', trainId: 't1', blockId: 'k1', x: 2, y: 3, toward: 6 },
+    args: ['t1', 'k1', 2, 3, 6],
+  },
+  { method: 'unplaceTrain', message: { type: 'unplaceTrain', trainId: 't1' }, args: ['t1'] },
+  { method: 'startPlan', message: { type: 'startPlan', trainId: 't1' }, args: ['t1'] },
+  { method: 'pausePlan', message: { type: 'pausePlan', trainId: 't1' }, args: ['t1'] },
+  { method: 'resumePlan', message: { type: 'resumePlan', trainId: 't1' }, args: ['t1'] },
+  { method: 'stopPlan', message: { type: 'stopPlan', trainId: 't1' }, args: ['t1'] },
+  { method: 'savePlan', message: { type: 'savePlan', plan }, args: [plan] },
+  { method: 'deletePlan', message: { type: 'deletePlan', trainId: 't1' }, args: ['t1'] },
+  { method: 'calibrate', message: { type: 'calibrate', trainId: 't1', mark: 'passing' }, args: ['t1', 'passing'] },
+  { method: 'confirmManualSwitch', message: { type: 'confirmManualSwitch', trainId: 't1' }, args: ['t1'] },
+  { method: 'saveEngineSettings', message: { type: 'saveEngineSettings', marginMs: 3000 }, args: [3000] },
+] as const;
+
 describe('without a PIN', () => {
   it('sends the state first', async () => {
     await start();
@@ -254,6 +273,30 @@ describe('with a PIN', () => {
     expect(controller.state().config.devices).toHaveLength(2);
     expect(controller.state().busy).toEqual([]);
     expect(controller.state().secretsSet.mqtt).toEqual([]);
+  });
+
+  it.each(engineMessages)('runs $method only after the PIN', async ({ method, message, args }) => {
+    await start('1234');
+    const called = vi.spyOn(controller, method).mockImplementation((async () => {}) as never);
+    const client = await connect();
+    await client.next();
+    client.send(message);
+    expect(await client.next()).toEqual({ type: 'error', message: 'PIN required' });
+    expect(called).not.toHaveBeenCalled();
+    client.send({ type: 'auth', pin: '1234' });
+    await client.state();
+    client.send(message);
+    await vi.waitFor(() => expect(called).toHaveBeenCalledExactlyOnceWith(...args));
+  });
+
+  it('answers an engine refusal with an error', async () => {
+    await start('1234');
+    const client = await connect();
+    await client.next();
+    client.send({ type: 'auth', pin: '1234' });
+    await client.state();
+    client.send({ type: 'startPlan', trainId: 'nope' });
+    expect(await client.next()).toEqual(error('no such train'));
   });
 
   it.each(lightMessages)('runs $method only after the PIN', async ({ method, message, args }) => {
