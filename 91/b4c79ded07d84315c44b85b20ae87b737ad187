@@ -1,0 +1,25 @@
+controller/server/src/drivers/aseries/driver.test.ts
+  s_904cad706d0095::t_bda7ae5df631cf 155-156,162-180,204,257-263
+controller/server/src/drivers/aseries/driver.ts
+  s_904cad706d0095::t_cbaddc3ea0cdde 17,39,42,44,47,92
+controller/server/src/hardware/packetQueue.test.ts
+  s_904cad706d0095::t_ca22a89680890a 121-157
+controller/server/src/hardware/packetQueue.ts
+  s_904cad706d0095::t_c50121d3f9cdc4 24-26,43,46,61-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "91b4c79ded07d84315c44b85b20ae87b737ad187",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
