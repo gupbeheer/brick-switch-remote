@@ -305,7 +305,7 @@ controller/
 
 **Does NOT cover:** the Drive page (Task 6).
 
-- [ ] **Step 1: Failing tests** (fake `send`):
+- [x] **Step 1: Failing tests** (fake `send`):
   - Four mode buttons: Track, Blocks, Stop points, Links (Dutch: Spoor, Blokken, Stoppunten, Wissels toewijzen); the current mode is `aria-pressed`.
   - Track mode: picking "Straight" in the palette and tapping an empty cell shows a straight there; Undo removes it; Redo restores it.
   - A refused edit (e.g. Mirror on a straight) shows its message and changes nothing.
@@ -320,8 +320,8 @@ controller/
   - Links mode lists only switches that exist in `state.config.switches`.
   - A manual switch thrown on the Drive page while the draft is not dirty does not make the draft dirty.
   - `TrackDrawing` with `stopPoints={[{x, y, toward}]}` draws one arrow per stop point (`data-stop-point="x,y,toward"`) on that cell pointing toward the point; the editor passes every block's stop points.
-- [ ] **Step 2: Run** `cd controller && npx vitest run web/src/pages/TrackEditor.test.tsx web/src/track/TrackDrawing.test.tsx` — Expected: FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run** `cd controller && npx vitest run web/src/pages/TrackEditor.test.tsx web/src/track/TrackDrawing.test.tsx` — Expected: FAIL.
+- [x] **Step 3: Implement.**
   - Grid drawn with `TrackDrawing` (`crop: false`, `markOpenEnds: true`, cells at least 32 px, the grid scrolls), the selected cell highlighted.
   - Palette: straight, curve, switch left/right, manual switch left/right, crossing, crossing diagonal, buffer, eraser; each a button ≥ 44 px with a small drawing and a label.
   - Blocks mode: list with name field, colour choice from `BLOCK_COLORS`, speed class select, delete; selecting a block then tapping cells sends `toggleBlockCell` edits.
@@ -330,9 +330,9 @@ controller/
   - Unsaved changes: a `beforeunload` handler while dirty, and the tab switch inside Settings asks first.
   - All text through `t()`, in both language files; `apply`'s errors are mapped to translated keys. Pass `labelOf` (translated) and `positionOf` to `TrackDrawing`.
   - `TrackDrawing` already draws the "by hand" ring on manual switches; do not add a second mark. Its SVG cells are not disabled by `<fieldset disabled>`: ignore taps yourself when not connected.
-- [ ] **Step 4: Run** `cd controller && npx vitest run web/src` — Expected: PASS. Then `npx tsc -p web` and `npm run build:web`.
+- [x] **Step 4: Run** `cd controller && npx vitest run web/src` — Expected: PASS. Then `npx tsc -p web` and `npm run build:web`.
 - [ ] **Step 5: By hand on the Mac** (the user runs `cd controller && npm run build:web && npm start` in Terminal, opens `http://localhost:8080`, and later the iPad): draw a small loop with two switches, make two blocks, place a stop point, link the switches, save; reload the page and see it kept; throw both switches from the Drive page; check Fit and zoom on a phone.
-- [ ] **Step 6: Commit** `git commit -m "Add the TMS track editor"`
+- [x] **Step 6: Commit** `git commit -m "Add the TMS track editor"`
 
 ### Task 9: Final check
 
@@ -344,8 +344,8 @@ controller/
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Run the whole suite:** `cd controller && npm test` — Expected: all pass.
-- [ ] **Step 2: Typecheck and build:** `cd controller && npx tsc -p server && npx tsc -p web && npm run build:web` — Expected: no errors; `web/dist/index.html` exists.
-- [ ] **Step 3: Check names:** `git ls-files controller | grep -i lego` — Expected: no output.
-- [ ] **Step 4: Check the shared module stays pure:** `grep -n "^import" controller/server/src/layout/geometry.ts` — Expected: only `import type` lines.
-- [ ] **Step 5: Update `controller/CLAUDE.md`:** add `layout.json` next to `config.json` and the layout files to its file list (keep it short).
+- [x] **Step 1: Run the whole suite:** `cd controller && npm test` — Expected: all pass.
+- [x] **Step 2: Typecheck and build:** `cd controller && npx tsc -p server && npx tsc -p web && npm run build:web` — Expected: no errors; `web/dist/index.html` exists.
+- [x] **Step 3: Check names:** `git ls-files controller | grep -i lego` — Expected: no output.
+- [x] **Step 4: Check the shared module stays pure:** `grep -n "^import" controller/server/src/layout/geometry.ts` — Expected: only `import type` lines.
+- [x] **Step 5: Update `controller/CLAUDE.md`:** add `layout.json` next to `config.json` and the layout files to its file list (keep it short).
