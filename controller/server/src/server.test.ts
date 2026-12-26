@@ -128,10 +128,22 @@ describe('without a PIN', () => {
     expect(await client.next()).toEqual(error('invalid config: trains[1].deviceId'));
   });
 
-  it('closes a client that sends more than 1 MiB and keeps serving', async () => {
+  it('answers a message over 1 MiB with an error and keeps the connection', async () => {
     await start();
     const client = await connect();
+    await client.next();
     client.send('x'.repeat(1024 * 1024 + 1));
+    expect(await client.next()).toEqual(error('message too large'));
+    client.send('x'.repeat(2 * 1024 * 1024));
+    expect(await client.next()).toEqual(error('message too large'));
+    client.send({ type: 'stopAll' });
+    expect((await client.state()).speeds).toEqual({ t1: 0 });
+  });
+
+  it('closes a client that sends more than 2 MiB and keeps serving', async () => {
+    await start();
+    const client = await connect();
+    client.send('x'.repeat(2 * 1024 * 1024 + 1));
     expect(await client.closed).toBe(1009);
     expect((await (await connect()).next()).type).toBe('state');
   });
@@ -270,8 +282,66 @@ describe('with a PIN', () => {
     await client.next();
     for (let i = 0; i < 5; i++) client.send({ type: 'auth', pin: '0000' });
     client.send({ type: 'auth', pin: '1234' });
+    await controller.setSpeed('t1', 60);
+    // The emergency stop still counts.
+    client.send({ type: 'stopAll' });
+    await vi.waitFor(() => expect(hubs.power.get('h1/A')).toBe(0), { timeout: 500 });
+    expect(controller.state().speeds).toEqual({ t1: 0 });
     for (let i = 0; i < 5; i++) expect(await client.next()).toEqual(error('wrong PIN'));
     expect(await client.closed).toBe(1008);
+  });
+
+  it('signs out every other browser when the PIN changes', async () => {
+    await start('1234');
+    const changer = await connect();
+    const other = await connect();
+    for (const client of [changer, other]) {
+      await client.next();
+      client.send({ type: 'auth', pin: '1234' });
+      await client.state();
+    }
+    changer.send({ type: 'setPin', pin: '5678' });
+    await changer.state();
+    while ((await other.next()).type !== 'authRequired');
+    other.send({ type: 'setSpeed', trainId: 't1', percent: 30 });
+    expect(await other.next()).toEqual(error('PIN required'));
+    changer.send({ type: 'setSpeed', trainId: 't1', percent: 40 });
+    await changer.state((s) => s.speeds.t1 === 40);
+    // No state went to the other one in between.
+    other.send('nope{');
+    expect(await other.next()).toEqual(error('not JSON'));
+    other.send({ type: 'auth', pin: '5678' });
+    expect((await other.next()).type).toBe('state');
+  });
+
+  it('signs out the browsers that were open before a PIN was set', async () => {
+    await start();
+    const changer = await connect();
+    const other = await connect();
+    await changer.next();
+    await other.next();
+    changer.send({ type: 'setPin', pin: '5678' });
+    await changer.state((s) => s.config.hasPin);
+    while ((await other.next()).type !== 'authRequired');
+    changer.send({ type: 'stopAll' });
+    await changer.state();
+    other.send('nope{');
+    expect(await other.next()).toEqual(error('not JSON'));
+  });
+
+  it('keeps every browser signed in when the PIN is refused', async () => {
+    await start('1234');
+    const changer = await connect();
+    const other = await connect();
+    for (const client of [changer, other]) {
+      await client.next();
+      client.send({ type: 'auth', pin: '1234' });
+      await client.state();
+    }
+    changer.send({ type: 'setPin', pin: 'ab' });
+    expect(await changer.next()).toEqual(error('invalid config: pin'));
+    other.send({ type: 'stopAll' });
+    expect((await other.state()).speeds).toEqual({ t1: 0 });
   });
 
   it('refuses every PIN for a minute after 10 wrong ones from all clients', async () => {
