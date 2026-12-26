@@ -1,0 +1,21 @@
+controller/web/src/track/TrackDrawing.test.tsx
+  s_904cad706d0095::t_3cc9a257ccace8 264-268,272-273,279-285,287-289
+controller/web/src/track/TrackDrawing.tsx
+  s_904cad706d0095::t_ceb1010cf06fba 175-178,188-189,197-198,201,205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "80790044ca4ecee3ca04abbc57d37284f571d362",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
