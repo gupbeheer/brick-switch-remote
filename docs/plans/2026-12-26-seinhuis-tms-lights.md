@@ -537,24 +537,24 @@ git commit -m "Draw lamps and signals and click them while driving"
 
 **Security flag:** none
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 - draft: placing a lamp adds it; placing the same light elsewhere moves it (one lamp per light); placing on a square with a lamp replaces it; `null` removes; a signal needs track (refused with `refusedNoTrack` otherwise); the eraser on a square removes the cell, its lamp and its signal; shrinking the grid is refused when a lamp or signal would fall outside (`refusedShrink`); undo and redo work for both.
 - TrackEditor: a fifth mode "Lights" with a lamp tool and a signal tool; the lamp tool asks for a light (list of `config.lights`), the signal tool for a signal and a direction (8 arrows); lights and signals already placed are marked "placed elsewhere".
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run web/src/track/draft.test.ts web/src/pages/TrackEditor.test.tsx`
 Expected: FAIL
 
-- [ ] **Step 3: Implement.** TrackEditor passes `lights` and `aspects` to `TrackDrawing` (from `State.lights` / `State.signals`), so placed lamps and signals are not drawn as broken. New keys: `modeLights` (Lampen en seinen), `toolLamp`, `toolSignal`, `chooseLight`, `chooseSignal`, `direction`, `placedElsewhere`, `refusedNoTrack`.
+- [x] **Step 3: Implement.** TrackEditor passes `lights` and `aspects` to `TrackDrawing` (from `State.lights` / `State.signals`), so placed lamps and signals are not drawn as broken. New keys: `modeLights` (Lampen en seinen), `toolLamp`, `toolSignal`, `chooseLight`, `chooseSignal`, `direction`, `placedElsewhere`, `refusedNoTrack`.
 
-- [ ] **Step 4: Run**
+- [x] **Step 4: Run**
 
 Run: `npx vitest run web/src && npx tsc -p web`
 Expected: PASS, no type errors
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/web/src
