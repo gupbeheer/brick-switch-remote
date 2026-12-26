@@ -97,6 +97,9 @@ interface Driver {
   onChange(cb: () => void): void;
   /** A device reports a switch position on its own (MQTT boards do). */
   onPosition(cb: (switchId: string, position: Position | null) => void): void;
+  /** Something the user must see: a failed or late stop, a lost device. With stopAll, the
+   *  controller stops every driver (a lost Powered Up hub does this, as in part 1). */
+  onFault?(cb: (fault: { message: string; stopAll?: boolean }) => void): void;
 }
 ```
 
@@ -188,12 +191,20 @@ Messages (all need the PIN, as before):
   wait longer than 1 s for any of them; a driver that is late or fails is reported in
   `errors` and the others are not held up. Speeds go to 0 at once.
 - `onChange` from any driver sends a new state.
+- `onFault` from a driver adds its message to `errors`; with `stopAll: true` the controller
+  runs `stopAll` with that message as the reason.
+- Before a change to a train's device or settings, or its deletion, is applied, the
+  controller stops that train with its old config (`setSpeed(old, 0)`), as part 1 did.
 
 ## Driver: poweredUp
 
 Roles: train. Device fields: `hubId` (`found`). Train fields: `port` (`choice` A, B;
 default A). Device action: `connect`. Driver action: `scan`. Found: the scanned hubs.
 Status: `connected` (ready) or `disconnected`, with battery. Behaviour as in part 1.
+A hub that disconnects: the driver stops its own trains and reports
+`{ message: "hub disconnected: <name>", stopAll: true }`. `stopAll` skips a train whose
+device is missing and still stops the others; a failed or late hub is reported through
+`onFault`.
 
 ## Driver: aseries
 
