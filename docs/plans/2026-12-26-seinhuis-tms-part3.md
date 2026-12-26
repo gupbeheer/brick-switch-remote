@@ -317,11 +317,11 @@ Behaviour:
 - `deleteTrain` calls `engine.trainDeleted` before removing the train from the config.
 - Unknown train ids in all new commands → refused (Review Focus); errors from the engine become `error` replies like existing refusals.
 
-- [ ] **Step 1: Write failing tests**: protocol accepts each new message and rejects a bad `mark`/`toward`; server needs the PIN for each; controller: slider locked during a plan, switch on a route refused, stopAll stops plans, class speed change marks stale, delete train drops plan, `savePlan` with unknown block refused, an auto signal with a block rule turns `go` when a placed train reserves the block, `State.engine` present; an unknown train id in `startPlan` refused.
-- [ ] **Step 2:** `npx vitest run server/src/controller.test.ts server/src/protocol.test.ts server/src/server.test.ts` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** same → PASS; `npm test && npx tsc -p server && npx tsc -p web` → PASS.
-- [ ] **Step 5: Commit** `Controller: run the engine and accept its commands`.
+- [x] **Step 1: Write failing tests**: protocol accepts each new message and rejects a bad `mark`/`toward`; server needs the PIN for each; controller: slider locked during a plan, switch on a route refused, stopAll stops plans, class speed change marks stale, delete train drops plan, `savePlan` with unknown block refused, an auto signal with a block rule turns `go` when a placed train reserves the block, `State.engine` present; an unknown train id in `startPlan` refused.
+- [x] **Step 2:** `npx vitest run server/src/controller.test.ts server/src/protocol.test.ts server/src/server.test.ts` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** same → PASS; `npm test && npx tsc -p server && npx tsc -p web` → PASS.
+- [x] **Step 5: Commit** `Controller: run the engine and accept its commands`.
 
 ### Task 10: Drive drawing: reservations, trains, placing
 
