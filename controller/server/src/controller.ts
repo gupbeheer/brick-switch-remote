@@ -558,6 +558,8 @@ export class Controller {
       if (this.#positions.has(item.id) && !sameWiring(old, next, item, now, switchFields)) this.#positions.set(item.id, null);
     }
     // A light that is gone or wired differently is switched off with its old config, like a train.
+    // A manual light that was on comes on again with its new config; the others follow the sync.
+    const relight: LightConfig[] = [];
     for (const light of old.lights) {
       const now = next.lights.find((l) => l.id === light.id);
       const { device, driver } = this.#deviceOf(old, light.deviceId)!;
@@ -567,6 +569,7 @@ export class Controller {
       this.#lightOn.delete(light.id);
       this.#sent.delete(light.id);
       this.#queues.delete(light.id);
+      if (on && now && now.follow.kind === 'manual' && !signalOf(next, now.id)) relight.push(now);
       if (!on || !this.#ready(driver, device.id)) continue;
       const off = async () => driver.setLight(light, false);
       stops.push(off().catch((error: unknown) => this.#fail(error)));
@@ -580,6 +583,8 @@ export class Controller {
     }
     this.#config = next;
     for (const driver of this.#drivers) driver.configure(partFor(next, driver.info.id));
+    // Queued behind the off; #send reports its own failure.
+    for (const light of relight) stops.push(this.#send(light, true));
     return stops;
   }
 
