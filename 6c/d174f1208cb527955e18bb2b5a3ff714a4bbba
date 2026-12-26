@@ -1,0 +1,21 @@
+controller/server/src/engine/graph.test.ts
+  s_8bcd9003272373::t_2f4543859aba80 1-291
+controller/server/src/engine/graph.ts
+  s_8bcd9003272373::t_b1f8aa0f6d0c6b 1-210
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6cd174f1208cb527955e18bb2b5a3ff714a4bbba",
+  "prompts": {},
+  "sessions": {
+    "s_8bcd9003272373": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-af65d523b53a85712",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
