@@ -314,15 +314,77 @@ describe('ASeriesDriver', () => {
   it('moves a light to its new output', async () => {
     await lightUp(lamp('l', 'B'));
     withLights([lamp('l', 'A')]);
-    await driver.setSpeed(train('t', 'B'), 0);
+    await finish(Promise.resolve());
     expect(sent()).toEqual([packet(100, 0)]);
   });
 
   it('changes the power of a light and keeps it on', async () => {
     await lightUp(lamp('l', 'B'));
     withLights([lamp('l', 'B', 50)]);
-    await driver.setSpeed(train('t', 'A'), 0);
+    await finish(Promise.resolve());
     expect(sent()).toEqual([packet(0, 50)]);
+  });
+
+  it('changes the power of a light during a pulse on the other output', async () => {
+    await lightUp(lamp('l', 'B'));
+    const throwing = driver.throwSwitch(point('s1', 'A', 'b1', { ms: 1000 }), 'straight');
+    await vi.advanceTimersByTimeAsync(10);
+    withLights([lamp('l', 'B', 50)]);
+    await finish(throwing);
+    expect(sent()).toEqual([packet(60, 100), packet(60, 50), packet(0, 50), packet(0, 50)]);
+  });
+
+  it('sends nothing for a light change while no box is paired', async () => {
+    withLights([lamp('l', 'B')]);
+    withLights([lamp('l', 'B', 50)]);
+    withLights([]);
+    await finish(Promise.resolve());
+    expect(sent()).toEqual([]);
+  });
+
+  it('reports a light change that could not be sent as a fault, and does not throw', async () => {
+    const faults: unknown[] = [];
+    driver.onFault((fault) => faults.push(fault));
+    await lightUp(lamp('l', 'B'));
+    advertiser.failNext = true;
+    expect(() => withLights([lamp('l', 'B', 50)])).not.toThrow();
+    await finish(Promise.resolve());
+    expect(faults).toEqual([{ message: 'could not update the lights: advertise failed' }]);
+  });
+
+  it('does not let a light change that stopAll cancelled reach the box', async () => {
+    const light = lamp('l', 'B');
+    await lightUp(light);
+    const throwing = expect(driver.throwSwitch(point('s1', 'A', 'b1', { ms: 1000 }), 'straight')).rejects.toThrow('cancelled');
+    await vi.advanceTimersByTimeAsync(10);
+    const off = expect(driver.setLight(light, false)).rejects.toThrow('cancelled');
+    await driver.stopAll();
+    await throwing;
+    await off;
+    expect(sent()).toEqual([packet(60, 100), packet(0, 100)]);
+    // Off again is a real change.
+    await driver.setLight(light, false);
+    expect(sent().at(-1)).toEqual(packet(0, 0));
+  });
+
+  it('keeps a light change that was on the air when stopAll came, and resolves it', async () => {
+    const light = lamp('l', 'B');
+    withLights([light]);
+    await pairBox();
+    let release: (() => void) | undefined;
+    const advertise = advertiser.advertise.bind(advertiser);
+    // The first packet stays in flight until released.
+    advertiser.advertise = async (uuids) => {
+      await advertise(uuids);
+      if (!release) await new Promise<void>((resolve) => (release = resolve));
+    };
+    const on = driver.setLight(light, true);
+    await vi.advanceTimersByTimeAsync(0);
+    const stopping = driver.stopAll();
+    release!();
+    await on;
+    await stopping;
+    expect(sent().at(-1)).toEqual(packet(0, 100));
   });
 
   it('forgets a deleted light', async () => {

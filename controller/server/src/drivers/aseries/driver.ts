@@ -28,13 +28,17 @@ export class ASeriesDriver implements Driver {
   #paired = new Set<string>();
   #speeds: Record<Output, number> = { A: 0, B: 0 };
   #lights: LightConfig[] = [];
-  /** Ids of the lights that are on. */
+  /**
+   * Ids of the lights that are on, as far as packets have gone on the air: a light change counts
+   * once its own packet is built, so one that stopAll cancels in the queue never counts.
+   */
   #lit = new Set<string>();
   /** The latest send of the speeds. */
   #sent: Promise<void> = Promise.resolve();
   /** What is on the air is not known, so the speeds have to be sent even when unchanged. */
   #unsent = true;
   #listeners: (() => void)[] = [];
+  #faults: ((fault: { message: string }) => void)[] = [];
 
   constructor(queue: PacketQueue) {
     this.#queue = queue;
@@ -64,10 +68,24 @@ export class ASeriesDriver implements Driver {
     const before = this.#idle().join();
     this.#lights = lights;
     for (const id of this.#lit) if (!lights.some((light) => light.id === id)) this.#lit.delete(id);
-    // What is on the air is out of date, so the next speed has to be sent even when unchanged.
-    if (this.#idle().join() !== before) this.#unsent = true;
     this.#devices = devices.map((device) => device.id);
     for (const id of this.#paired) if (!this.#devices.includes(id)) this.#paired.delete(id);
+    if (this.#idle().join() === before) return;
+    // What is on the air is out of date: with no box paired, the next speed has to be sent even
+    // when unchanged; else it goes out now (a new power, a light moved or deleted).
+    if (!this.#paired.size) {
+      this.#unsent = true;
+      return;
+    }
+    this.#unsent = false;
+    this.#sent = this.#queue.run([], () => this.#idle(), () => {
+      this.#unsent = true;
+    });
+    this.#sent.catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message !== 'cancelled') for (const cb of this.#faults) cb({ message: `could not update the lights: ${message}` });
+    });
+    this.#queue.refresh();
   }
 
   status(): { devices: Record<string, DeviceStatus>; found: { id: string; name: string }[] } {
@@ -128,23 +146,37 @@ export class ASeriesDriver implements Driver {
 
   async setLight(light: LightConfig, on: boolean): Promise<void> {
     if (!this.#paired.has(light.deviceId)) throw new Error('box not paired');
+    // Read now: a `configure` that follows must not move this send.
     const { id } = light;
-    const was = this.#lit.has(id);
-    if (on) this.#lit.add(id);
-    else this.#lit.delete(id);
-    // The levels of this call: a `configure` that follows must not move this send.
-    let levels: Levels | undefined = this.#levels();
-    if (on) levels[channelOf(light) as Output] = Number(light.settings.power);
+    const output = channelOf(light) as Output;
+    const power = Number(light.settings.power);
+    let built = false;
+    let undone = false;
+    let was = false;
+    // Built when it goes on the air, after the commands queued before it.
+    const idle = () => {
+      if (undone) return this.#idle();
+      built = true;
+      was = this.#lit.has(id);
+      if (on) this.#lit.add(id);
+      else this.#lit.delete(id);
+      const levels = this.#levels(id);
+      if (on) levels[output] = power;
+      return this.#idle(levels);
+    };
     const failed = () => {
-      levels = undefined;
-      // Unless a later call has changed it.
-      if (this.#lit.has(id) !== on) return;
-      if (was) this.#lit.add(id);
+      undone = true;
+      if (!built) return;
+      if (was && this.#lights.some((item) => item.id === id)) this.#lit.add(id);
       else this.#lit.delete(id);
     };
-    const sent = this.#queue.run([], () => this.#idle(levels), failed);
-    this.#queue.refresh();
-    return sent;
+    try {
+      await this.#queue.run([], idle, failed);
+    } catch (error) {
+      // Cancelled once its packet was on the air: stopAll keeps that packet, so it took effect.
+      if (built && !undone && error instanceof Error && error.message === 'cancelled') return;
+      throw error;
+    }
   }
 
   stopAll(): Promise<void> {
@@ -161,14 +193,18 @@ export class ASeriesDriver implements Driver {
     this.#listeners.push(cb);
   }
 
+  onFault(cb: (fault: { message: string }) => void): void {
+    this.#faults.push(cb);
+  }
+
   // A box does not report switch positions.
   onPosition(): void {}
 
-  // Per output, the power of its lit light, else 0.
-  #levels(): Levels {
+  // Per output, the power of its lit light, else 0. `except` is left out.
+  #levels(except?: string): Levels {
     const levels: Levels = { A: 0, B: 0 };
     for (const light of this.#lights) {
-      if (this.#lit.has(light.id)) levels[channelOf(light) as Output] = Number(light.settings.power);
+      if (light.id !== except && this.#lit.has(light.id)) levels[channelOf(light) as Output] = Number(light.settings.power);
     }
     return levels;
   }
