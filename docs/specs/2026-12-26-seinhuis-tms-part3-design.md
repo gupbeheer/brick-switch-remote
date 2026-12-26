@@ -142,7 +142,7 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   reservations are released. A standing train keeps its place.
 - Emergency stop: every plan and calibration stops as with Stop.
 - A train deleted, or a block on a reserved route changed by a layout save, stops its
-  plan. A layout save that removes a placed train's block or stop point unplaces it.
+  plan. A layout save that removes a placed train's block, or its cell from that block, unplaces it (with a message).
 
 ## Signals
 

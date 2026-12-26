@@ -232,11 +232,11 @@ Behaviour:
 - A step error (route, timing, switch throw) ends the plan: `host.report("<train>: <message>")`, train stands, reservations other than its own block released, `run` `'idle'`.
 - `stopAll` also ends every plan.
 
-- [ ] **Step 1: Write failing tests**: a repeating plan driveTo B, wait 5, driveTo A runs twice round with the expected timeline; `reverse` on a line with a buffer then `driveTo` back uses the stop time (fallback); pause during a drive holds after arrival, resume continues; pause during a wait holds after the wait; stop during a drive unplaces; a later step with a missing timing ends the plan with `"calibrate <block>"` reported and reservations released (Review Focus); refusals listed above.
-- [ ] **Step 2:** `npx vitest run server/src/engine/plans.test.ts` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** → PASS, and `npx vitest run server/src/engine/` → PASS.
-- [ ] **Step 5: Commit** `Engine: run plans with drive, wait and reverse steps`.
+- [x] **Step 1: Write failing tests**: a repeating plan driveTo B, wait 5, driveTo A runs twice round with the expected timeline; `reverse` on a line with a buffer then `driveTo` back uses the stop time (fallback); pause during a drive holds after arrival, resume continues; pause during a wait holds after the wait; stop during a drive unplaces; a later step with a missing timing ends the plan with `"calibrate <block>"` reported and reservations released (Review Focus); refusals listed above.
+- [x] **Step 2:** `npx vitest run server/src/engine/plans.test.ts` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** → PASS, and `npx vitest run server/src/engine/` → PASS.
+- [x] **Step 5: Commit** `Engine: run plans with drive, wait and reverse steps`.
 
 ### Task 7: Calibration
 
