@@ -1,0 +1,23 @@
+controller/CLAUDE.md
+  s_904cad706d0095::t_774f237d542547 3,15,19-20
+controller/server/deploy/seinhuis-tms.service
+  s_904cad706d0095::t_5235d8fff8c973 11
+docs/plans/2026-12-26-seinhuis-tms-drivers.md
+  s_904cad706d0095::t_6bf312c7393514 303-307,309
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4899815275e8e549c5590cd942c6aaf4b022f451",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
