@@ -2,7 +2,10 @@ import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { defaults } from '../../../server/src/drivers/fields.ts';
-import type { DeviceConfig, DriverInfo, Role, Settings as Values, TrainConfig } from '../../../server/src/drivers/types.ts';
+import type {
+  Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, Role, Settings as Values, SignalConfig, TrainConfig,
+} from '../../../server/src/drivers/types.ts';
+import { ASPECTS } from '../../../server/src/lights.ts';
 import { DeviceActions, DeviceStatusLine, fittingActions } from '../components/Device.tsx';
 import { FieldsForm } from '../components/FieldsForm.tsx';
 import { t } from '../i18n/i18n.ts';
@@ -219,20 +222,119 @@ function DriverSettingsForm({ driver, state, send, commands, serverError, connec
   );
 }
 
-const fieldsOf = (driver: DriverInfo, role: Role) => (role === 'train' ? driver.trainFields : driver.switchFields);
+/** A switch in a position, or a train that moves or stands still: what a light or a rule looks at. */
+interface Target {
+  kind: 'switch' | 'train';
+  id: string;
+  state: string;
+}
+
+const STATES = { switch: ['straight', 'turn'], train: ['moving', 'stopped'] } as const;
+const kindLabel = { switch: 'followSwitch', train: 'followTrain' } as const;
+
+const targetsOf = (state: State, kind: Target['kind']) =>
+  kind === 'switch' ? state.config.switches : state.config.trains;
+
+/** The first switch or train of the kind, in its first state. */
+const firstTarget = (state: State, kind: Target['kind']): Target => ({
+  kind,
+  id: targetsOf(state, kind)[0].id,
+  state: STATES[kind][0],
+});
+
+const toCondition = ({ kind, id, state }: Target) =>
+  (kind === 'switch' ? { kind, switchId: id, position: state } : { kind, trainId: id, state }) as Condition;
+
+const fromCondition = (condition: Condition): Target =>
+  condition.kind === 'switch'
+    ? { kind: 'switch', id: condition.switchId, state: condition.position }
+    : { kind: 'train', id: condition.trainId, state: condition.state };
+
+/** The choice of a switch or train, and of its state. */
+function TargetFields({ target, state, onChange }: { target: Target; state: State; onChange: (next: Target) => void }) {
+  return (
+    <>
+      <label>
+        {t(kindLabel[target.kind])}
+        <select value={target.id} onChange={(event) => onChange({ ...target, id: event.target.value })}>
+          {targetsOf(state, target.kind).map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.name || t(target.kind === 'switch' ? 'switch' : 'unnamed')}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t('state')}
+        <select value={target.state} onChange={(event) => onChange({ ...target, state: event.target.value })}>
+          {STATES[target.kind].map((value) => (
+            <option key={value} value={value}>
+              {t(value)}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
+  );
+}
+
+/** The options for a kind of target; a kind without any cannot be chosen. */
+function KindOptions({ state }: { state: State }) {
+  return (['switch', 'train'] as const).map((kind) => (
+    <option key={kind} value={kind} disabled={targetsOf(state, kind).length === 0}>
+      {t(kindLabel[kind])}
+    </option>
+  ));
+}
+
+function FollowField({ follow, state, onChange }: { follow: Follow; state: State; onChange: (next: Follow) => void }) {
+  const toFollow = ({ kind, id, state: onWhen }: Target) =>
+    (kind === 'switch' ? { kind, switchId: id, onWhen } : { kind, trainId: id, onWhen }) as Follow;
+  const target: Target | null =
+    follow.kind === 'switch'
+      ? { kind: 'switch', id: follow.switchId, state: follow.onWhen }
+      : follow.kind === 'train'
+        ? { kind: 'train', id: follow.trainId, state: follow.onWhen }
+        : null;
+  return (
+    <>
+      <label>
+        {t('follow')}
+        <select
+          value={follow.kind}
+          onChange={(event) => {
+            const kind = event.target.value as Follow['kind'];
+            onChange(kind === 'manual' ? { kind } : toFollow(firstTarget(state, kind)));
+          }}
+        >
+          <option value="manual">{t('followManual')}</option>
+          <KindOptions state={state} />
+        </select>
+      </label>
+      {target && <TargetFields target={target} state={state} onChange={(next) => onChange(toFollow(next))} />}
+    </>
+  );
+}
+
+const ITEMS = {
+  train: { fields: 'trainFields', list: 'trains', title: 'newTrain', unnamed: 'unnamed' },
+  switch: { fields: 'switchFields', list: 'switches', title: 'newSwitch', unnamed: 'switch' },
+  light: { fields: 'lightFields', list: 'lights', title: 'newLight', unnamed: 'light' },
+} as const;
 
 interface ItemProps {
   role: Role;
   /** Absent for the form that adds one. */
-  item?: TrainConfig;
+  item?: TrainConfig | LightConfig;
   state: State;
   send: Send;
 }
 
-/** A train or a switch: a device whose driver has the role, and that driver's fields. */
+/** A train, switch or light: a device whose driver has the role, and that driver's fields. */
 function ItemForm({ role, item, state, send }: ItemProps) {
   const [name, setName] = useState(item?.name ?? '');
   const [deviceId, setDeviceId] = useState(item?.deviceId);
+  const [follow, setFollow] = useState<Follow>(item && 'follow' in item ? item.follow : { kind: 'manual' });
   /** The settings as edited, and the driver they are for. */
   const [edited, setEdited] = useState<{ driver: string; settings: Values } | null>(() => {
     const driver = state.config.devices.find((device) => device.id === item?.deviceId)?.driver;
@@ -245,21 +347,27 @@ function ItemForm({ role, item, state, send }: ItemProps) {
   const device = devices.find((other) => other.id === deviceId) ?? devices[0];
   if (!device) return item ? null : <p>{t('needDevice')}</p>;
   const driver = state.drivers.find((other) => other.id === device.driver)!;
-  const fields = fieldsOf(driver, role);
+  const fields = driver[ITEMS[role].fields];
   // Another driver has other settings, so they start at its defaults.
   const settings = edited?.driver === driver.id ? edited.settings : defaults(fields);
 
   const save = () => {
     const next = { id: item?.id ?? newId(), name, deviceId: device.id, settings };
-    send(role === 'train' ? { type: 'saveTrain', train: next } : { type: 'saveSwitch', switch: next });
+    if (role === 'train') send({ type: 'saveTrain', train: next });
+    else if (role === 'switch') send({ type: 'saveSwitch', switch: next });
+    else send({ type: 'saveLight', light: { ...next, follow } });
     if (item) return;
     setName('');
     setDeviceId(undefined);
     setEdited(null);
+    setFollow({ kind: 'manual' });
   };
-  const remove = () => send({ type: role === 'train' ? 'deleteTrain' : 'deleteSwitch', id: item!.id });
-  const title = role === 'train' ? 'newTrain' : 'newSwitch';
-  const fallback = item ? (role === 'train' ? 'unnamed' : 'switch') : title;
+  const remove = () => {
+    const type = ({ train: 'deleteTrain', switch: 'deleteSwitch', light: 'deleteLight' } as const)[role];
+    send({ type, id: item!.id });
+  };
+  const { title, unnamed } = ITEMS[role];
+  const fallback = item ? unnamed : title;
 
   return (
     <form className="card" aria-label={item?.name || t(fallback)} onSubmit={submit(save)}>
@@ -282,13 +390,14 @@ function ItemForm({ role, item, state, send }: ItemProps) {
         found={state.found[driver.id]}
         onChange={(next) => setEdited({ driver: driver.id, settings: next })}
       />
+      {role === 'light' && <FollowField follow={follow} state={state} onChange={setFollow} />}
       <Buttons onDelete={item && remove} />
     </form>
   );
 }
 
 function Items({ role, title, state, send }: { role: Role; title: ReactNode; state: State; send: Send }) {
-  const items = role === 'train' ? state.config.trains : state.config.switches;
+  const items = state.config[ITEMS[role].list];
   return (
     <>
       <h2>{title}</h2>
@@ -296,6 +405,169 @@ function Items({ role, title, state, send }: { role: Role; title: ReactNode; sta
         <ItemForm key={JSON.stringify(item)} role={role} item={item} state={state} send={send} />
       ))}
       <ItemForm role={role} state={state} send={send} />
+    </>
+  );
+}
+
+type Rule = SignalConfig['rules'][number];
+
+interface RuleProps {
+  number: number;
+  rule: Rule;
+  state: State;
+  onChange: (next: Rule) => void;
+  onRemove: () => void;
+}
+
+/** One rule of an auto signal: the aspect it shows when all of its conditions hold. */
+function RuleFields({ number, rule, state, onChange, onRemove }: RuleProps) {
+  const kind = (['switch', 'train'] as const).find((name) => targetsOf(state, name).length > 0);
+  const set = (index: number, target: Target) =>
+    onChange({ ...rule, when: rule.when.map((old, i) => (i === index ? toCondition(target) : old)) });
+  return (
+    <fieldset className="card">
+      <legend>{t('rule', { number })}</legend>
+      <label>
+        {t('aspect')}
+        <select value={rule.aspect} onChange={({ target }) => onChange({ ...rule, aspect: target.value as Aspect })}>
+          {ASPECTS.map((aspect) => (
+            <option key={aspect} value={aspect}>
+              {t(`aspect.${aspect}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {rule.when.map((condition, index) => {
+        const target = fromCondition(condition);
+        return (
+          <fieldset key={index}>
+            <legend>{t('conditionNumber', { number: index + 1 })}</legend>
+            <div className="row">
+              <label>
+                {t('condition')}
+                <select
+                  value={target.kind}
+                  onChange={(event) => set(index, firstTarget(state, event.target.value as Target['kind']))}
+                >
+                  <KindOptions state={state} />
+                </select>
+              </label>
+              <TargetFields target={target} state={state} onChange={(next) => set(index, next)} />
+              <button type="button" onClick={() => onChange({ ...rule, when: rule.when.filter((_, i) => i !== index) })}>
+                {t('remove')}
+              </button>
+            </div>
+          </fieldset>
+        );
+      })}
+      <div className="row">
+        <button
+          type="button"
+          disabled={!kind}
+          onClick={() => onChange({ ...rule, when: [...rule.when, toCondition(firstTarget(state, kind!))] })}
+        >
+          {t('addCondition')}
+        </button>
+        <button type="button" onClick={onRemove}>
+          {t('removeRule')}
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
+const newSignal = (): Omit<SignalConfig, 'id'> => ({ name: '', lights: {}, mode: 'manual', rules: [] });
+
+/** A signal: a light per aspect, and in auto mode the rules that choose the aspect. */
+function SignalForm({ item, state, send }: { item?: SignalConfig; state: State; send: Send }) {
+  const [draft, setDraft] = useState(() => item ?? { id: '', ...newSignal() });
+  const set = (changes: Partial<SignalConfig>) => setDraft((old) => ({ ...old, ...changes }));
+
+  // A light that follows something, or shows an aspect of another signal, is not free.
+  const taken = new Set(
+    state.config.signals.filter((other) => other.id !== item?.id).flatMap((other) => Object.values(other.lights)),
+  );
+  const free = state.config.lights.filter((light) => light.follow.kind === 'manual' && !taken.has(light.id));
+
+  const setLight = (aspect: Aspect, lightId: string) => {
+    const lights = { ...draft.lights, [aspect]: lightId };
+    if (!lightId) delete lights[aspect];
+    set({ lights });
+  };
+  const setRule = (index: number, rule: Rule) =>
+    set({ rules: draft.rules.map((old, i) => (i === index ? rule : old)) });
+
+  const save = () => {
+    send({ type: 'saveSignal', signal: { ...draft, id: item?.id ?? newId() } });
+    // The server refuses a signal without a light; keep what was typed then.
+    if (!item && Object.keys(draft.lights).length > 0) setDraft({ id: '', ...newSignal() });
+  };
+
+  return (
+    <form
+      className="card"
+      aria-label={item ? item.name || t('signal') : t('newSignal')}
+      onSubmit={submit(save)}
+    >
+      {!item && <h3>{t('newSignal')}</h3>}
+      <NameField value={draft.name} onChange={(name) => set({ name })} />
+      {ASPECTS.map((aspect) => (
+        <label key={aspect}>
+          {t(`aspect.${aspect}`)}
+          <select value={draft.lights[aspect] ?? ''} onChange={({ target }) => setLight(aspect, target.value)}>
+            <option value="">{t('none')}</option>
+            {free
+              // One light shows one aspect.
+              .filter((light) => ASPECTS.every((other) => other === aspect || draft.lights[other] !== light.id))
+              .map((light) => (
+                <option key={light.id} value={light.id}>
+                  {light.name || t('light')}
+                </option>
+              ))}
+          </select>
+        </label>
+      ))}
+      <div className="row" role="radiogroup" aria-label={t('signal')}>
+        {(['manual', 'auto'] as const).map((mode) => (
+          <label className="check" key={mode}>
+            <input type="radio" name="mode" checked={draft.mode === mode} onChange={() => set({ mode })} />
+            {t(mode === 'manual' ? 'signalManual' : 'signalAuto')}
+          </label>
+        ))}
+      </div>
+      {draft.mode === 'auto' && (
+        <fieldset>
+          <legend>{t('rules')}</legend>
+          {draft.rules.map((rule, index) => (
+            <RuleFields
+              key={index}
+              number={index + 1}
+              rule={rule}
+              state={state}
+              onChange={(next) => setRule(index, next)}
+              onRemove={() => set({ rules: draft.rules.filter((_, i) => i !== index) })}
+            />
+          ))}
+          <div className="row">
+            <button type="button" onClick={() => set({ rules: [...draft.rules, { aspect: 'stop', when: [] }] })}>
+              {t('addRule')}
+            </button>
+          </div>
+        </fieldset>
+      )}
+      <Buttons onDelete={item && (() => send({ type: 'deleteSignal', id: item.id }))} />
+    </form>
+  );
+}
+
+function Signals({ state, send }: { state: State; send: Send }) {
+  return (
+    <>
+      <h2>{t('signals')}</h2>
+      {state.config.signals.map((item) => (
+        <SignalForm key={JSON.stringify(item)} item={item} state={state} send={send} />
+      ))}
+      <SignalForm state={state} send={send} />
     </>
   );
 }
@@ -329,6 +601,8 @@ function Hardware({ state, send, serverError, connected = true }: Props) {
 
       <Items role="switch" title={t('switches')} state={state} send={counted} />
       <Items role="train" title={t('trains')} state={state} send={counted} />
+      <Items role="light" title={t('lights')} state={state} send={counted} />
+      <Signals state={state} send={counted} />
 
       <h2>{t('pin')}</h2>
       <form

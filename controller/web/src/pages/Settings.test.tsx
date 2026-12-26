@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
+import type { LightConfig, SignalConfig } from '../../../server/src/drivers/types.ts';
 import { Settings } from './Settings.tsx';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -129,7 +130,7 @@ describe('Settings hardware', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scan for hubs' }));
     expect(send.mock.calls).toEqual([[{ type: 'driverAction', driver: 'poweredUp', action: 'scan' }]]);
     expect(screen.getByText('Found: Red hub')).toBeTruthy();
-    expect(screen.getAllByText('Add a device first.')).toHaveLength(2);
+    expect(screen.getAllByText('Add a device first.')).toHaveLength(3);
   });
 
   const devicesOf = (name: string) =>
@@ -290,5 +291,143 @@ describe('Settings hardware', () => {
   it('does not require a secret, which keeps its value when empty', () => {
     settings(set);
     expect(field('MQTT board', 'Board password').required).toBe(false);
+  });
+});
+
+describe('Settings lights and signals', () => {
+  beforeEach(() => void vi.spyOn(navigator, 'language', 'get').mockReturnValue('en'));
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const lamp = (id: string, name: string, follow: LightConfig['follow'] = { kind: 'manual' }): LightConfig => ({
+    id, name, deviceId: 'd2', settings: { output: 'A', power: 100 }, follow,
+  });
+  const red = lamp('l1', 'Red');
+  const green = lamp('l2', 'Green');
+  const shed = lamp('l3', 'Shed', { kind: 'switch', switchId: 's1', onWhen: 'turn' });
+  const yellow = lamp('l4', 'Yellow');
+  const entry: SignalConfig = { id: 'g1', name: 'Entry', lights: { stop: 'l4' }, mode: 'manual', rules: [] };
+  const train = { id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' } };
+  const configured = (): Partial<State> => ({
+    config: { ...state().config, trains: [train], lights: [red, green, shed, yellow], signals: [entry] },
+  });
+  const options = (scope: ReturnType<typeof form>, label: string) =>
+    [...(scope.getByLabelText(label) as HTMLSelectElement).options].map((option) => option.textContent);
+  const group = (scope: ReturnType<typeof form>, name: string) => within(scope.getByRole('group', { name }));
+  const click = (scope: ReturnType<typeof form>, name: string) => fireEvent.click(scope.getByRole('button', { name }));
+
+  it('lists the lights and offers a new one only devices with the light role', () => {
+    settings(configured());
+    for (const name of ['Red', 'Green', 'Shed']) expect(form(name)).toBeTruthy();
+    expect(options(form('New light'), 'Device')).toEqual(['Yard box']);
+    expect(options(form('New light'), 'Output')).toEqual(['A', 'B']);
+    expect(field('New light', 'Power (%)').value).toBe('100');
+    expect(field('Shed', 'Follow').value).toBe('switch');
+    expect(field('Shed', 'State').value).toBe('turn');
+  });
+
+  it('adds a light that follows a switch', () => {
+    const send = settings({ config: { ...state().config, switches: [{ ...points, id: 'w1' }] } });
+    change(form('New light'), 'Name', 'Depot');
+    change(form('New light'), 'Follow', 'switch');
+    expect(options(form('New light'), 'Switch')).toEqual(['Yard entry']);
+    expect(options(form('New light'), 'State')).toEqual(['Straight', 'Turn']);
+    change(form('New light'), 'State', 'turn');
+    submit('New light');
+    expect(send.mock.calls).toEqual([[{
+      type: 'saveLight',
+      light: {
+        id: expect.any(String), name: 'Depot', deviceId: 'd2', settings: { output: 'A', power: 100 },
+        follow: { kind: 'switch', switchId: 'w1', onWhen: 'turn' },
+      },
+    }]]);
+    expect(field('New light', 'Follow').value).toBe('manual');
+  });
+
+  it('saves a light that follows a train, and deletes a light', () => {
+    const send = settings(configured());
+    change(form('Red'), 'Follow', 'train');
+    expect(options(form('Red'), 'Train')).toEqual(['Cargo']);
+    expect(options(form('Red'), 'State')).toEqual(['Moving', 'Stopped']);
+    change(form('Red'), 'State', 'stopped');
+    submit('Red');
+    click(form('Red'), 'Delete');
+    expect(send.mock.calls).toEqual([
+      [{ type: 'saveLight', light: { ...red, follow: { kind: 'train', trainId: 't1', onWhen: 'stopped' } } }],
+      [{ type: 'deleteLight', id: 'l1' }],
+    ]);
+  });
+
+  it('offers a signal only free lights', () => {
+    settings(configured());
+    // Shed follows a switch and Yellow is in another signal.
+    for (const aspect of ['Stop', 'Go', 'Caution']) {
+      expect(options(form('New signal'), aspect)).toEqual(['None', 'Red', 'Green']);
+    }
+    expect(options(form('Entry'), 'Stop')).toEqual(['None', 'Red', 'Green', 'Yellow']);
+    change(form('New signal'), 'Stop', 'l1');
+    expect(options(form('New signal'), 'Go')).toEqual(['None', 'Green']);
+  });
+
+  it('adds an auto signal with the chosen lights and rules', () => {
+    const send = settings(configured());
+    change(form('New signal'), 'Name', 'Exit');
+    change(form('New signal'), 'Stop', 'l1');
+    change(form('New signal'), 'Go', 'l2');
+    expect(form('New signal').queryByRole('button', { name: 'Add rule' })).toBeNull();
+    fireEvent.click(form('New signal').getByRole('radio', { name: 'Auto' }));
+    click(form('New signal'), 'Add rule');
+    const rule = () => group(form('New signal'), 'Rule 1');
+    change(rule(), 'Aspect', 'go');
+    click(rule(), 'Add condition');
+    click(rule(), 'Add condition');
+    click(rule(), 'Add condition');
+    change(group(rule(), 'Condition 1'), 'State', 'turn');
+    change(group(rule(), 'Condition 2'), 'Condition', 'train');
+    change(group(rule(), 'Condition 2'), 'State', 'stopped');
+    click(group(rule(), 'Condition 3'), 'Remove');
+    click(form('New signal'), 'Add rule');
+    click(form('New signal'), 'Add rule');
+    click(group(form('New signal'), 'Rule 3'), 'Remove rule');
+    submit('New signal');
+    expect(send.mock.calls).toEqual([[{
+      type: 'saveSignal',
+      signal: {
+        id: expect.any(String), name: 'Exit', lights: { stop: 'l1', go: 'l2' }, mode: 'auto',
+        rules: [
+          {
+            aspect: 'go',
+            when: [
+              { kind: 'switch', switchId: 's1', position: 'turn' },
+              { kind: 'train', trainId: 't1', state: 'stopped' },
+            ],
+          },
+          { aspect: 'stop', when: [] },
+        ],
+      },
+    }]]);
+  });
+
+  it('saves and deletes a signal, and drops a light set to none', () => {
+    const send = settings(configured());
+    change(form('Entry'), 'Go', 'l2');
+    change(form('Entry'), 'Stop', '');
+    submit('Entry');
+    click(form('Entry'), 'Delete');
+    expect(send.mock.calls).toEqual([
+      [{ type: 'saveSignal', signal: { ...entry, lights: { go: 'l2' } } }],
+      [{ type: 'deleteSignal', id: 'g1' }],
+    ]);
+  });
+
+  it('has Dutch labels', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    settings(configured());
+    expect(screen.getByRole('heading', { name: 'Lampen' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Seinen' })).toBeTruthy();
+    expect(options(form('Nieuwe lamp'), 'Volgt')).toEqual(['Handmatig', 'Wissel', 'Trein']);
+    expect(form('Nieuw sein').getByRole('radio', { name: 'Automatisch' })).toBeTruthy();
   });
 });
