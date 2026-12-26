@@ -1,0 +1,251 @@
+import { describe, expect, test } from 'vitest';
+import { BLOCK_COLORS, cellAt, type Layout } from '../../../server/src/layout/geometry.ts';
+import { apply, canRedo, canUndo, isDirty, newDraft, redo, undo, type Draft, type Edit, type Tool } from './draft.ts';
+
+const empty: Layout = { version: 3, width: 24, height: 16, cells: [], blocks: [] };
+const straight: Tool = { kind: 'straight' };
+const curve: Tool = { kind: 'curve' };
+const left: Tool = { kind: 'switch', hand: 'left' };
+const right: Tool = { kind: 'switch', hand: 'right' };
+
+const tap = (tool: Tool, x = 1, y = 1): Edit => ({ type: 'tap', x, y, tool });
+const run = (...edits: Edit[]): Draft => edits.reduce(apply, newDraft(empty));
+const at = (d: Draft, x = 1, y = 1) => cellAt(d.layout, x, y);
+const add = (id: string, name = id): Edit => ({ type: 'addBlock', id, name });
+const toggle = (blockId: string, x = 1, y = 1): Edit => ({ type: 'toggleBlockCell', blockId, x, y });
+const stop = (x = 1, y = 1): Edit => ({ type: 'tapStopPoint', x, y });
+const block = (d: Draft, i = 0) => d.layout.blocks[i]!;
+
+describe('tap', () => {
+  test('places a symbol, then rotates it through all eight steps', () => {
+    let d = run(tap(straight));
+    expect(at(d)).toEqual({ x: 1, y: 1, kind: 'straight', rotation: 0 });
+    for (const rotation of [1, 2, 3, 4, 5, 6, 7, 0]) {
+      d = apply(d, tap(straight));
+      expect(at(d)?.rotation).toBe(rotation);
+    }
+  });
+
+  test('another hand replaces the switch and keeps rotation and link', () => {
+    const d = run(tap(left), tap(left), { type: 'link', x: 1, y: 1, switchId: 's1' }, tap(right));
+    expect(at(d)).toEqual({ x: 1, y: 1, kind: 'switch', hand: 'right', rotation: 1, switchId: 's1' });
+  });
+
+  test('another symbol drops the link', () => {
+    const d = run(tap(left), { type: 'link', x: 1, y: 1, switchId: 's1' }, tap(curve));
+    expect(at(d)).toEqual({ x: 1, y: 1, kind: 'curve', rotation: 0 });
+  });
+
+  test('a switch on a manual switch drops the manual position', () => {
+    const manual: Layout = {
+      ...empty,
+      cells: [{ x: 1, y: 1, kind: 'manualSwitch', hand: 'left', rotation: 2, manualPosition: 'turn' }],
+    };
+    const d = apply(newDraft(manual), tap(left));
+    expect(at(d)).toEqual({ x: 1, y: 1, kind: 'switch', hand: 'left', rotation: 2 });
+  });
+
+  test('outside the grid is refused', () => {
+    expect(() => run(tap(straight, 24, 0))).toThrow();
+    expect(() => run(tap(straight, -1, 0))).toThrow();
+  });
+
+  test('rotating turns the stop points along', () => {
+    const d = run(tap(straight), add('a'), toggle('a'), stop(), tap(straight));
+    expect(block(d).stopPoints).toEqual([{ x: 1, y: 1, toward: 3 }]);
+  });
+
+  test('replacing drops stop points toward a point the new symbol lacks', () => {
+    const kept = run(tap(straight), add('a'), toggle('a'), stop(), stop(), tap(curve));
+    expect(block(kept).stopPoints).toEqual([{ x: 1, y: 1, toward: 6 }]);
+    const dropped = run(tap(straight), add('a'), toggle('a'), stop(), tap(curve));
+    expect(block(dropped).stopPoints).toEqual([]);
+  });
+});
+
+describe('mirror', () => {
+  test('swaps the hand of a switch', () => {
+    const d = run(tap(left), { type: 'mirror', x: 1, y: 1 });
+    expect(at(d)?.hand).toBe('right');
+    expect(at(apply(d, { type: 'mirror', x: 1, y: 1 }))?.hand).toBe('left');
+  });
+
+  test('is refused on a straight and on an empty cell', () => {
+    expect(() => run(tap(straight), { type: 'mirror', x: 1, y: 1 })).toThrow();
+    expect(() => run({ type: 'mirror', x: 1, y: 1 })).toThrow();
+  });
+});
+
+describe('eraser', () => {
+  test('removes the cell with its membership, stop points and link', () => {
+    const d = run(
+      tap(left), { type: 'link', x: 1, y: 1, switchId: 's1' }, add('a'), toggle('a'), stop(),
+      tap('eraser'),
+    );
+    expect(d.layout.cells).toEqual([]);
+    expect(block(d).cells).toEqual([]);
+    expect(block(d).stopPoints).toEqual([]);
+  });
+
+  test('on an empty cell adds no undo step', () => {
+    const d = newDraft(empty);
+    expect(apply(d, tap('eraser'))).toBe(d);
+    expect(canUndo(d)).toBe(false);
+  });
+});
+
+describe('blocks', () => {
+  test('addBlock picks the next colour and normal speed', () => {
+    const edits = Array.from({ length: 13 }, (_, i) => add(`b${i}`));
+    const d = run(...edits);
+    expect(block(d, 0)).toEqual({
+      id: 'b0', name: 'b0', color: BLOCK_COLORS[0], speedClass: 'normal', cells: [], stopPoints: [],
+    });
+    expect(block(d, 1).color).toBe(BLOCK_COLORS[1]);
+    expect(block(d, 12).color).toBe(BLOCK_COLORS[0]);
+  });
+
+  test('names are trimmed and 1 to 40 characters', () => {
+    expect(block(run(add('a', '  Yard  '))).name).toBe('Yard');
+    expect(() => run(add('a', '   '))).toThrow();
+    expect(() => run(add('a'), { type: 'updateBlock', id: 'a', name: 'x'.repeat(41) })).toThrow();
+  });
+
+  test('updateBlock changes only what is given', () => {
+    const d = run(add('a'), { type: 'updateBlock', id: 'a', speedClass: 'slow', color: BLOCK_COLORS[5]! });
+    expect(block(d)).toMatchObject({ name: 'a', speedClass: 'slow', color: BLOCK_COLORS[5] });
+    expect(() => apply(d, { type: 'updateBlock', id: 'nope', name: 'x' })).toThrow();
+  });
+
+  test('toggleBlockCell adds, moves and removes a cell', () => {
+    let d = run(tap(straight), add('a'), add('b'), toggle('a'), stop());
+    expect(block(d, 0).cells).toEqual([{ x: 1, y: 1 }]);
+    d = apply(d, toggle('b'));
+    expect(block(d, 0).cells).toEqual([]);
+    expect(block(d, 0).stopPoints).toEqual([]);
+    expect(block(d, 1).cells).toEqual([{ x: 1, y: 1 }]);
+    d = apply(d, toggle('b'));
+    expect(block(d, 1).cells).toEqual([]);
+  });
+
+  test('toggleBlockCell is refused on an empty cell or unknown block', () => {
+    expect(() => run(add('a'), toggle('a'))).toThrow();
+    expect(() => run(tap(straight), toggle('a'))).toThrow();
+  });
+
+  test('deleteBlock removes the block and keeps the cells', () => {
+    const d = run(tap(straight), add('a'), toggle('a'), stop(), { type: 'deleteBlock', id: 'a' });
+    expect(d.layout.blocks).toEqual([]);
+    expect(d.layout.cells).toHaveLength(1);
+  });
+});
+
+describe('stop points', () => {
+  const two = [tap(straight, 1, 1), tap(straight, 2, 1), tap(straight, 3, 1), add('a'),
+    toggle('a', 1, 1), toggle('a', 2, 1), toggle('a', 3, 1)];
+
+  test('a tap adds one toward the first point, then turns it and wraps', () => {
+    let d = run(...two, stop());
+    expect(block(d).stopPoints).toEqual([{ x: 1, y: 1, toward: 2 }]);
+    d = apply(d, stop());
+    expect(block(d).stopPoints).toEqual([{ x: 1, y: 1, toward: 6 }]);
+    d = apply(d, stop());
+    expect(block(d).stopPoints).toEqual([{ x: 1, y: 1, toward: 2 }]);
+  });
+
+  test('a third in a block is refused', () => {
+    expect(() => run(...two, stop(1, 1), stop(2, 1), stop(3, 1))).toThrow();
+  });
+
+  test('outside any block it is refused', () => {
+    expect(() => run(tap(straight), stop())).toThrow();
+    expect(() => run(stop())).toThrow();
+  });
+
+  test('deleteStopPoint removes it, and is no step without one', () => {
+    const d = run(...two, stop(), { type: 'deleteStopPoint', x: 1, y: 1 });
+    expect(block(d).stopPoints).toEqual([]);
+    expect(apply(d, { type: 'deleteStopPoint', x: 1, y: 1 })).toBe(d);
+  });
+});
+
+describe('link', () => {
+  const link = (x: number, switchId: string | null): Edit => ({ type: 'link', x, y: 1, switchId });
+
+  test('moves a switch id from any other cell', () => {
+    const d = run(tap(left, 1, 1), tap(right, 2, 1), link(1, 's1'), link(2, 's1'));
+    expect(at(d, 1)).not.toHaveProperty('switchId');
+    expect(at(d, 2)?.switchId).toBe('s1');
+    expect(at(apply(d, link(2, null)), 2)).not.toHaveProperty('switchId');
+  });
+
+  test('is refused on anything but a switch', () => {
+    expect(() => run(tap({ kind: 'manualSwitch', hand: 'left' }), link(1, 's1'))).toThrow();
+    expect(() => run(link(1, 's1'))).toThrow();
+  });
+});
+
+describe('resize', () => {
+  const resize = (width: number, height: number): Edit => ({ type: 'resize', width, height });
+
+  test('changes the grid size', () => {
+    const d = run(resize(30, 20));
+    expect([d.layout.width, d.layout.height]).toEqual([30, 20]);
+  });
+
+  test('is refused while a cell lies outside, or out of limits', () => {
+    expect(() => run(tap(straight, 10, 1), resize(10, 16))).toThrow('cells outside the new size');
+    expect(() => run(tap(straight, 1, 10), resize(24, 10))).toThrow('cells outside the new size');
+    for (const size of [3, 65, 4.5]) {
+      expect(() => run(resize(size, 16))).toThrow();
+      expect(() => run(resize(24, size))).toThrow();
+    }
+  });
+});
+
+describe('history', () => {
+  test('undo and redo restore the exact layouts, and a new edit drops the future', () => {
+    const one = run(tap(straight));
+    const both = apply(one, tap(curve, 2, 2));
+    const back = undo(both);
+    expect(back.layout).toBe(one.layout);
+    expect(canRedo(back)).toBe(true);
+    expect(redo(back).layout).toBe(both.layout);
+    expect(undo(back).layout).toBe(empty);
+    const branched = apply(back, tap(curve, 3, 3));
+    expect(branched.future).toEqual([]);
+    expect(canRedo(branched)).toBe(false);
+  });
+
+  test('undo and redo without history do nothing', () => {
+    const d = newDraft(empty);
+    expect(undo(d)).toBe(d);
+    expect(redo(d)).toBe(d);
+  });
+
+  test('keeps 50 steps', () => {
+    let d = newDraft(empty);
+    for (let i = 0; i < 51; i++) d = apply(d, tap(straight));
+    expect(d.past).toHaveLength(50);
+  });
+
+  test('a refused edit changes nothing, and the version is never touched', () => {
+    const d = run(tap(straight));
+    const before = structuredClone(d);
+    expect(() => apply(d, { type: 'mirror', x: 1, y: 1 })).toThrow();
+    expect(d).toEqual(before);
+    expect(d.layout.version).toBe(3);
+    expect(empty.cells).toEqual([]);
+  });
+
+  test('isDirty compares the content with the saved layout', () => {
+    const d = newDraft(empty);
+    expect(isDirty(d, empty)).toBe(false);
+    const edited = apply(d, tap(straight));
+    expect(isDirty(edited, empty)).toBe(true);
+    expect(isDirty(undo(edited), empty)).toBe(false);
+    // Key order and the version do not count: the server rebuilds the object and raises the version.
+    const saved = { blocks: [], cells: [{ rotation: 0, kind: 'straight', y: 1, x: 1 }], height: 16, width: 24, version: 4 } satisfies Layout;
+    expect(isDirty(edited, saved)).toBe(false);
+  });
+});
