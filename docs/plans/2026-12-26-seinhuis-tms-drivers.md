@@ -198,12 +198,12 @@ controller/web/src/
 
 **Does NOT cover:** TLS; firmware.
 
-- [ ] **Step 1: Check the libraries** before writing code: `npm view aedes@2 version` and read its v2 `authenticate`, `authorizePublish`, `authorizeSubscribe` and `createBroker` docs (Context7 `/moscajs/aedes`, version v2.1.0 or later); note in the report any difference from the spec's assumptions.
-- [ ] **Step 2: Failing tests** (`broker.test.ts`, real Aedes on `127.0.0.1` port 0, mqtt.js clients):
+- [x] **Step 1: Check the libraries** before writing code: `npm view aedes@2 version` and read its v2 `authenticate`, `authorizePublish`, `authorizeSubscribe` and `createBroker` docs (Context7 `/moscajs/aedes`, version v2.1.0 or later); note in the report any difference from the spec's assumptions.
+- [x] **Step 2: Failing tests** (`broker.test.ts`, real Aedes on `127.0.0.1` port 0, mqtt.js clients):
   - The server user with the right password connects; with a wrong one it is refused.
   - A board `b1` (configured) with the board password connects; a wrong password, an unknown name, or no board password configured → refused, and the refusal arrives after about 1 s.
   - Board `b1` may publish `seinhuis/b1/status` and `seinhuis/b1/switch/3/state`; publishing `seinhuis/b2/status` or `seinhuis/b1/switch/3/set` is dropped (the server client never receives it); subscribing to `seinhuis/#` is refused, to `seinhuis/b1/switch/+/set` granted.
-- [ ] **Step 3: Failing tests** (`driver.test.ts`, the driver against a test broker, a fake board client):
+- [x] **Step 3: Failing tests** (`driver.test.ts`, the driver against a test broker, a fake board client):
   - `driverContract('mqtt', …)`.
   - Status `offline` until the board publishes retained `online`; `offline` again when the board's connection drops (last will).
   - `throwSwitch` (index 3, position turn) publishes `turn` on `seinhuis/b1/switch/3/set` with QoS 1 and retain false; resolves when the board publishes `turn` on `…/3/state`.
@@ -211,10 +211,10 @@ controller/web/src/
   - Throw while the board is offline → rejects "<device name> is offline" and publishes nothing.
   - A `state` sent on its own → `onPosition('s1', 'straight')`; `unknown` → `onPosition('s1', null)`; the board going offline → `onPosition` null for its switches.
   - After a server restart (new driver, same broker) the retained `state` gives the position again.
-- [ ] **Step 4: Run** `cd controller && npx vitest run server/src/drivers/mqtt` — Expected: FAIL.
-- [ ] **Step 5: Implement.**
-- [ ] **Step 6: Run** the same command — Expected: PASS. Then `npm audit --omit=dev` and list new findings in the report.
-- [ ] **Step 7: Commit** `git commit -m "Add the MQTT switch driver with a built-in broker"`
+- [x] **Step 4: Run** `cd controller && npx vitest run server/src/drivers/mqtt` — Expected: FAIL.
+- [x] **Step 5: Implement.**
+- [x] **Step 6: Run** the same command — Expected: PASS. Then `npm audit --omit=dev` and list new findings in the report.
+- [x] **Step 7: Commit** `git commit -m "Add the MQTT switch driver with a built-in broker"`
 
 ### Task 6: Controller, protocol, server and main on drivers
 
