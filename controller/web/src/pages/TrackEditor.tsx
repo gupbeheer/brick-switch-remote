@@ -176,6 +176,10 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
 
   const block = layout.blocks.find(({ id }) => id === blockId);
   const selectedCell = selected ? cellAt(layout, selected.x, selected.y) : undefined;
+  const switchOf = (id: string | undefined) => state.config.switches.find((item) => item.id === id);
+  // The server refuses a layout that links to a switch it does not have.
+  const isBroken = (cell: Cell) => cell.switchId !== undefined && !switchOf(cell.switchId);
+  const broken = layout.cells.filter(isBroken).length;
   const hasStopPoint = layout.blocks.some((b) => b.stopPoints.some((s) => s.x === selected?.x && s.y === selected.y));
 
   function tap(x: number, y: number): void {
@@ -217,8 +221,6 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
     edit({ type: 'resize', width: Number(fields.get('width')), height: Number(fields.get('height')) });
   }
 
-  const switchName = (id: string | undefined) => state.config.switches.find((item) => item.id === id);
-
   function positionOf(cell: Cell) {
     if (cell.kind === 'manualSwitch') {
       // The saved position is the newest one; a draft may be older than the last throw.
@@ -229,8 +231,8 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
   }
 
   function labelOf(cell: Cell): string {
-    const item = switchName(cell.switchId);
-    const name = item ? `, ${item.name || t('switch')}` : '';
+    const item = switchOf(cell.switchId);
+    const name = item ? `, ${item.name || t('switch')}` : isBroken(cell) ? `, ${t('missingLink')}` : '';
     return `${pieceName(cell.kind, cell.hand)}, ${cell.x + 1}, ${cell.y + 1}${name}`;
   }
 
@@ -266,7 +268,7 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
         <button type="button" disabled={!canRedo(draft)} onClick={() => setSession({ ...session, draft: redo(draft) })}>
           {t('redo')}
         </button>
-        <button type="button" disabled={!dirty || saving} onClick={save}>
+        <button type="button" disabled={!dirty || saving || broken > 0} onClick={save}>
           {t('save')}
         </button>
         <button
@@ -279,7 +281,9 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
           {t('discard')}
         </button>
         <span>{t('openEnds', { count: openEnds(layout).length })}</span>
+        {broken > 0 && <span>{t('missingSwitches', { count: broken })}</span>}
       </Row>
+      {broken > 0 && <p>{t('fixMissingFirst')}</p>}
 
       {mode === 'track' && (
         <Row>
@@ -432,6 +436,7 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
           cellPx={CELL_PX}
           crop={false}
           markOpenEnds
+          outlined={isBroken}
           selected={selected}
           positionOf={positionOf}
           labelOf={labelOf}

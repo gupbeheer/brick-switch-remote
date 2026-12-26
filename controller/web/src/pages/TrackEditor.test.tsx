@@ -327,9 +327,8 @@ describe('TrackEditor', () => {
   });
 
   it('links a switch cell to one of the configured switches', () => {
-    const gone: Cell = { ...points, x: 4, switchId: 'gone' };
     const taken: Cell = { ...points, x: 5, switchId: 's2' };
-    const { send } = editor(layout([points, gone, taken]));
+    const { send } = editor(layout([points, taken]));
     click('Links');
     tap(2, 1);
     const list = within(screen.getByRole('group', { name: 'Switch for this cell' }));
@@ -340,6 +339,51 @@ describe('TrackEditor', () => {
     expect(list.getByRole('button', { name: 'Yard entry' }).getAttribute('aria-pressed')).toBe('true');
     click('Save');
     expect(sentLayout(send).cells[0]).toEqual({ ...points, switchId: 's1' });
+  });
+
+  const broken: Cell = { ...points, switchId: 'gone' };
+
+  it('shows a switch cell whose linked switch is missing', () => {
+    editor(layout([broken, { ...points, x: 4, switchId: 's1' }, { ...points, x: 5 }]));
+    expect(cell(2, 1).querySelector('[data-outline]')).not.toBeNull();
+    expect(cell(2, 1).getAttribute('aria-label')).toBe('Switch right, 3, 2, Linked switch is missing');
+    expect(cell(4, 1).querySelector('[data-outline]')).toBeNull();
+    expect(cell(5, 1).querySelector('[data-outline]')).toBeNull();
+    expect(screen.getByText('Missing switches: 1')).toBeTruthy();
+  });
+
+  it('sends no save while a linked switch is missing', () => {
+    const { send } = editor(layout([broken]));
+    tap(0, 0);
+    expect(screen.getByText('Unlink or relink the missing switches first')).toBeTruthy();
+    expect(button('Save').disabled).toBe(true);
+    click('Save');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['None', undefined],
+    ['Yard entry', 's1'],
+  ])('saves again after the missing link is set to %s', (choice, switchId) => {
+    const { send } = editor(layout([broken]));
+    click('Links');
+    tap(2, 1);
+    const list = within(screen.getByRole('group', { name: 'Switch for this cell' }));
+    fireEvent.click(list.getByRole('button', { name: choice }));
+    expect(screen.queryByText(/^Missing switches/)).toBeNull();
+    expect(screen.queryByText('Unlink or relink the missing switches first')).toBeNull();
+    expect(cell(2, 1).querySelector('[data-outline]')).toBeNull();
+    click('Save');
+    expect(send.mock.lastCall![0].type).toBe('saveLayout');
+    expect(sentLayout(send).cells[0]!.switchId).toBe(switchId);
+  });
+
+  it('shows missing switches in Dutch', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    editor(layout([broken]));
+    expect(cell(2, 1).getAttribute('aria-label')).toContain('Gekoppelde wissel bestaat niet meer');
+    expect(screen.getByText('Ontbrekende wissels: 1')).toBeTruthy();
+    expect(screen.getByText('Ontkoppel of koppel eerst de ontbrekende wissels')).toBeTruthy();
   });
 
   it('resizes the grid, or says why not', () => {
