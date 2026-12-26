@@ -75,4 +75,7 @@ export interface Driver {
   onChange(cb: () => void): void;
   /** A device reports a switch position on its own (MQTT boards do). */
   onPosition(cb: (switchId: string, position: Position | null) => void): void;
+  /** Something the user must see: a failed or late stop, a lost device. With stopAll, the
+   *  controller stops every driver (a lost Powered Up hub does this, as in part 1). */
+  onFault?(cb: (fault: { message: string; stopAll?: boolean }) => void): void;
 }

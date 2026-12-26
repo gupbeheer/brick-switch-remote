@@ -92,7 +92,6 @@ describe('PoweredUpDriver', () => {
 
     it('is not held up by a hub that never answers or fails', async () => {
       for (const id of ['AA', 'BB', 'CC']) addHub(id, true);
-      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
       const real = hubs.setPower.bind(hubs);
       vi.spyOn(hubs, 'setPower').mockImplementation((id, port, percent) => {
         if (id === 'AA') return new Promise<void>(() => {});
@@ -107,12 +106,64 @@ describe('PoweredUpDriver', () => {
         expect(hubs.power.get('CC/B')).toBe(0);
         await vi.advanceTimersByTimeAsync(1000);
         expect(done).toHaveBeenCalled();
-        expect(log).toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
-        log.mockRestore();
       }
     });
+  });
+
+  describe('faults', () => {
+    const faults = vi.fn();
+
+    beforeEach(() => {
+      faults.mockReset();
+      driver.onFault(faults);
+      driver.configure({
+        ...config(),
+        devices: ['AA', 'BB'].map((hubId) => ({
+          id: `d-${hubId}`,
+          name: hubId,
+          driver: 'poweredUp',
+          settings: { hubId },
+        })),
+        trains: ['AA', 'BB'].map((hubId) => ({ ...train, id: hubId, deviceId: `d-${hubId}` })),
+      });
+      addHub('AA', true);
+      addHub('BB', true);
+    });
+
+    it('stops its trains and asks to stop everything when a hub disconnects', () => {
+      hubs.power.set('BB/B', 60);
+      hubs.drop('AA');
+      expect(hubs.power.get('BB/B')).toBe(0);
+      expect(faults.mock.calls).toEqual([[{ message: 'hub disconnected: Hub AA', stopAll: true }]]);
+    });
+
+    it('reports a hub that fails or does not answer the stop, by name', async () => {
+      vi.spyOn(hubs, 'setPower').mockImplementation((id) =>
+        id === 'AA' ? new Promise<void>(() => {}) : Promise.reject(new Error('radio gone')),
+      );
+      vi.useFakeTimers();
+      try {
+        const done = vi.fn();
+        void driver.stopAll().then(done);
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(done).toHaveBeenCalled();
+        expect(faults.mock.calls).toEqual([
+          [{ message: 'could not stop hub Hub BB: radio gone' }],
+          [{ message: 'could not stop hub Hub AA: no answer' }],
+        ]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  it('skips a train without a device and still stops the others', async () => {
+    addHub('AA', true);
+    driver.configure({ ...config(), trains: [{ ...train, id: 't0', deviceId: 'gone' }, train] });
+    await expect(driver.stopAll()).resolves.toBeUndefined();
+    expect([...hubs.power]).toEqual([['AA/B', 0]]);
   });
 
   it('reports a hub disconnect as a change', () => {
