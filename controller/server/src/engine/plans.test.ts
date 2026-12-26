@@ -390,6 +390,22 @@ describe('layout saves', () => {
     await ctx.advance(30_000);
     expect(ctx.departures()).toEqual([0]);
   });
+
+  it('a waiting planned train that keeps its place is told its plan stopped, not that it was removed', async () => {
+    const layout = oval();
+    const ctx = setup(layout,
+      [train('t1', 'Train 1', timingsFor(layout, NORTH, 'south')), train('t2', 'Train 2', [])],
+      [{ trainId: 't1', steps: [driveTo('south')], repeat: false }]);
+    ctx.engine.place('t1', 'north', 2, 0, 2);
+    ctx.engine.place('t2', 'east', 4, 2, 4);
+    ctx.engine.startPlan('t1');
+    await ctx.advance(10);
+    expect(ctx.engine.state().trains.t1.waiting).toBe('waiting for East (Train 2)');
+    ctx.layout = { ...ctx.layout, blocks: ctx.layout.blocks.filter((b) => b.id !== 'south') };
+    ctx.engine.layoutChanged();
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: NORTH, run: 'idle', waiting: null });
+    expect(ctx.reports).toEqual(['Train 1: plan stopped by a layout change']);
+  });
 });
 
 describe('pausing', () => {

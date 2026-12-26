@@ -156,6 +156,7 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   this way (or with `stopPlan`) saves nothing.
 - A train deleted, or a block on a reserved route changed by a layout save, stops its
   plan. A layout save that removes a placed train's block, or its cell from that block, unplaces it (with a message).
+  A planned train that keeps its place is reported as "plan stopped by a layout change".
 
 ## Signals
 

@@ -442,6 +442,8 @@ export class Engine {
     const layout = this.host.layout();
     const blocks = new Map(layout.blocks.map((b) => [b.id, b]));
     const removed = new Set<string>();
+    // A planned train that stood waiting or switching keeps its place: only its plan ends.
+    const stopped = new Set<string>();
     for (const [trainId, record] of this.trains) {
       const run = record.calibration;
       if (!run || (blocks.has(run.blockId) && blocks.has(run.next.blockId))) continue;
@@ -453,7 +455,8 @@ export class Engine {
       if (!leg || !leg.blocks.some((id) => !blocks.has(id))) continue;
       const planned = record.plan !== null;
       void this.stopTrainAndPlan(trainId);
-      if (planned || !record.place) removed.add(trainId);
+      if (!record.place) removed.add(trainId);
+      else if (planned) stopped.add(trainId);
     }
     let unplaced = false;
     for (const [trainId, record] of this.trains) {
@@ -475,6 +478,10 @@ export class Engine {
     if (unplaced) this.reservationsChanged();
     for (const trainId of removed) {
       this.guard(() => this.host.report(`${this.trainName(trainId)}: removed from the drawing by a layout change`));
+    }
+    for (const trainId of stopped) {
+      if (removed.has(trainId)) continue;
+      this.guard(() => this.host.report(`${this.trainName(trainId)}: plan stopped by a layout change`));
     }
   }
 
