@@ -1,7 +1,7 @@
 # Seinhuis TMS: lights
 
 Date: 2026-12-26
-Status: design, not built
+Status: built on branch tms-lights; hand check pending
 Builds on: the drivers spec (`docs/specs/2026-12-26-seinhuis-tms-drivers-design.md`).
 Branch: `tms-lights`, started from `tms-drivers`.
 

@@ -50,6 +50,8 @@ Trains and switches each use a driver: Powered Up hubs, A Series boxes, or
 boards such as an ESP32 that talk MQTT to a broker built into the server.
 Not yet tried on real hardware. Setup: [`controller/CLAUDE.md`](controller/CLAUDE.md).
 
+- Lights and signals on A Series outputs: by hand, from the drawing, or following a switch or train.
+
 ## Status
 
 Work in progress.
