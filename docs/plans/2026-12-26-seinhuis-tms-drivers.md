@@ -79,7 +79,7 @@ controller/web/src/
 
 **Does NOT cover:** cross-item rules (driver `check`, Task 3), found-list membership (checked when used).
 
-- [ ] **Step 1: Failing tests** in `fields.test.ts`:
+- [x] **Step 1: Failing tests** in `fields.test.ts`:
   - number: below `min`, above `max`, `1.5` with `step: 1`, a string → refused naming `at.key`; missing → default.
   - boolean: `"true"` refused; missing → default.
   - choice: a value not in `options` refused.
@@ -88,10 +88,10 @@ controller/web/src/
   - found: `""` refused ("must be chosen"), 65 characters refused, `"hub-1"` accepted.
   - unknown keys dropped; a non-object refused.
   - `blankSecrets({pw: "x", a: 1}, fields)` → `{ settings: {pw: "", a: 1}, set: ["pw"] }`; with `pw: ""` → `set: []`.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/drivers/fields.test.ts` — Expected: FAIL (module not found).
-- [ ] **Step 3: Implement** `types.ts` (types only), `fields.ts` (hand-written checks, the style of `config.ts`), `contract.ts`.
-- [ ] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p server`.
-- [ ] **Step 5: Commit** `git commit -m "Add the TMS driver interface and field checks"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/drivers/fields.test.ts` — Expected: FAIL (module not found).
+- [x] **Step 3: Implement** `types.ts` (types only), `fields.ts` (hand-written checks, the style of `config.ts`), `contract.ts`.
+- [x] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p server`.
+- [x] **Step 5: Commit** `git commit -m "Add the TMS driver interface and field checks"`
 
 ### Task 2: Config version 2 and conversion from part 1
 
