@@ -249,7 +249,8 @@ describe('TrackDrawing', () => {
 
   it.each([0, 1, 2, 3, 4, 5, 6, 7] as const)('keeps a signal facing %s clear of the lamp on its square', (toward) => {
     const drawn = { ...layout([straight]), lamps: [lamp('a')], signals: [{ x: 2, y: 1, signalId: 'a', toward }] };
-    for (const aspects of [{ a: { aspect: 'stop' as const, has: ['stop', 'go', 'caution'] as Aspect[] } }, {}]) {
+    const shown = (has: Aspect[]) => ({ a: { aspect: 'stop' as const, has } });
+    for (const aspects of [shown(['stop', 'go']), shown(['stop', 'go', 'caution']), {}]) {
       const { container } = render(<TrackDrawing layout={drawn} cellPx={48} crop aspects={aspects} />);
       const corner = box(symbol(container, 'data-lamp', 'a').querySelector('rect')!);
       const mast = symbol(container, 'data-signal', 'a');
@@ -269,7 +270,7 @@ describe('TrackDrawing', () => {
       for (const circle of mast.querySelectorAll('circle')) {
         const [x, y] = place([Number(circle.getAttribute('cx')), Number(circle.getAttribute('cy'))]);
         const radius = Number(circle.getAttribute('r')) + Number(circle.getAttribute('stroke-width')) / 2;
-        expect(Number(circle.getAttribute('r'))).toBeGreaterThanOrEqual(5.5);
+        expect(Number(circle.getAttribute('r'))).toBeGreaterThanOrEqual(4.5);
         inside([x, y], radius);
         const [left, top] = corner[0];
         const [right, bottom] = corner[2];
@@ -290,6 +291,27 @@ describe('TrackDrawing', () => {
       }
       cleanup();
     }
+  });
+
+  // As much mast as showed below the lowest dot when the dots were smaller.
+  it.each([
+    [['stop', 'go'], 5.5, 8],
+    [['stop', 'go', 'caution'], 4.5, 5],
+  ] as Array<[Aspect[], number, number]>)('draws the dots of %s apart, above a mast that shows', (has, size, shows) => {
+    const drawn = { ...layout([straight]), signals: [{ x: 2, y: 1, signalId: 'a', toward: 0 as const }] };
+    const { container } = render(
+      <TrackDrawing layout={drawn} cellPx={48} crop aspects={{ a: { aspect: 'stop', has } }} />,
+    );
+    const mast = symbol(container, 'data-signal', 'a');
+    const dots = [...mast.querySelectorAll('[data-dot]')].map((dot) => {
+      const [y, r, width] = ['cy', 'r', 'stroke-width'].map((name) => Number(dot.getAttribute(name)));
+      expect(r).toBe(size);
+      return { top: y - r - width / 2, bottom: y + r + width / 2 };
+    });
+    expect(dots).toHaveLength(has.length);
+    for (let i = 1; i < dots.length; i++) expect(dots[i].top).toBeGreaterThan(dots[i - 1].bottom);
+    const [, end] = mast.querySelector('path')!.getAttribute('d')!.match(/L \S+ (\S+)/)!;
+    expect(Number(end) - dots.at(-1)!.bottom).toBeGreaterThanOrEqual(shows);
   });
 
   it('lets a tap through lamps and signals that have nothing to do', () => {

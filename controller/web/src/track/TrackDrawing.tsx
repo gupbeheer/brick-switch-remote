@@ -172,10 +172,12 @@ function SignalSymbol(props: {
 }) {
   const { signal, shown, action } = props;
   const [cx, cy] = [(signal.x + 0.5) * SIZE, (signal.y + 0.5) * SIZE];
-  // As large as fits: turned to a diagonal, the square and the lamp leave little room.
-  const x = signal.toward >= 4 && signal.toward <= 6 ? -12.5 : 12.5;
+  const x = signal.toward >= 4 && signal.toward <= 6 ? -12 : 12;
+  // As large as fits without the dots touching: turned to a diagonal, the square and the lamp
+  // leave little room, so three dots are smaller than two.
+  const dots = shown?.has.length === 3 ? { r: 4.5, top: -13, step: 10.75 } : { r: 5.5, top: -11.5, step: 13 };
   // The mast starts at the lowest dot, so that it shows as long as there is room for.
-  const from = shown ? -12 + (shown.has.length - 1) * 10.5 : -3;
+  const from = shown ? dots.top + (shown.has.length - 1) * dots.step : -3;
   return (
     <g
       data-signal={signal.signalId}
@@ -185,8 +187,8 @@ function SignalSymbol(props: {
       {...symbolProps(action)}
     >
       {action && <title>{action.title}</title>}
-      <rect x={x - 6.5} y={-14} width={13} height={28} fill="transparent" />
-      <path d={`M ${x} ${from} L ${x} 18 M ${x - 3} 18 L ${x + 3} 18`} stroke="#111" strokeWidth={3} fill="none" />
+      <rect x={x - 6} y={-14} width={12} height={28} fill="transparent" />
+      <path d={`M ${x} ${from} L ${x} 19.25 M ${x - 2.5} 19.25 L ${x + 2.5} 19.25`} stroke="#111" strokeWidth={3} fill="none" />
       {shown ? (
         shown.has.map((aspect, index) => (
           <circle
@@ -194,8 +196,8 @@ function SignalSymbol(props: {
             data-dot={aspect}
             data-lit={aspect === shown.aspect}
             cx={x}
-            cy={-12 + index * 10.5}
-            r={5.5}
+            cy={dots.top + index * dots.step}
+            r={dots.r}
             fill={aspect === shown.aspect ? ASPECT_COLORS[aspect] : '#fff'}
             stroke={ASPECT_COLORS[aspect]}
             strokeWidth={1.5}
