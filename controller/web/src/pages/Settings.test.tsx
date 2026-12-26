@@ -36,6 +36,8 @@ function state(changes: Partial<State> = {}): State {
     secretsSet: { mqtt: [] },
     speeds: {},
     switchPositions: {},
+    lights: [],
+    signals: [],
     busy: [],
     errors: [],
     ...changes,

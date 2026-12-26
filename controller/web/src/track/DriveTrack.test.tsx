@@ -37,6 +37,8 @@ function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): 
     secretsSet: {},
     speeds: {},
     switchPositions: { s1: 'straight' },
+    lights: [],
+    signals: [],
     busy: [],
     errors: [],
     ...changes,

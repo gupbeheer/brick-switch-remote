@@ -3,10 +3,13 @@ import { parseConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { blankSecrets } from './drivers/fields.ts';
 import type {
-  DeviceConfig, DeviceStatus, Driver, DriverConfig, DriverInfo, Field, Settings, SwitchConfig, TrainConfig,
+  Aspect, Condition, DeviceConfig, DeviceStatus, Driver, DriverConfig, DriverInfo, Field, Follow, LightConfig,
+  Settings, SignalConfig, SwitchConfig, TrainConfig,
 } from './drivers/types.ts';
 import type { Cell, Layout } from './layout/geometry.ts';
 import { parseLayout } from './layout/layout.ts';
+import { ASPECTS, aspectLights, followWanted, signalAspect } from './lights.ts';
+import type { World } from './lights.ts';
 
 export type Position = 'straight' | 'turn';
 
@@ -23,12 +26,15 @@ export interface State {
   secretsSet: Record<string, string[]>;
   speeds: Record<string, number>;
   switchPositions: Record<string, Position | null>;
+  /** `ready` comes from the light's device. */
+  lights: Array<{ id: string; name: string; on: boolean; follow: Follow; ready: boolean }>;
+  signals: Array<{ id: string; name: string; aspect: Aspect; mode: 'manual' | 'auto' }>;
   /** Ids of the switches and devices with a command in progress. */
   busy: string[];
   errors: string[];
 }
 
-/** How long `stopAll` waits for a driver. */
+/** How long `stopAll` waits for a driver, and `lightsOff` for the lights. */
 const STOP_LIMIT_MS = 1000;
 const MAX_ERRORS = 20;
 
@@ -55,14 +61,14 @@ function wiringOf(settings: Settings, fields: readonly Field[]): Settings {
 }
 
 /**
- * Whether a train or switch still drives the same thing in the same way; names do not count, and
- * neither do the tuning fields among `fields`.
+ * Whether a train, switch or light still drives the same thing in the same way; names do not count,
+ * and neither do the tuning fields among `fields`.
  */
 function sameWiring(
   old: Config,
   next: Config,
-  a: TrainConfig | SwitchConfig,
-  b: TrainConfig | SwitchConfig,
+  a: TrainConfig | SwitchConfig | LightConfig,
+  b: TrainConfig | SwitchConfig | LightConfig,
   fields: readonly Field[] = [],
 ): boolean {
   if (a.deviceId !== b.deviceId || !sameSettings(wiringOf(a.settings, fields), wiringOf(b.settings, fields))) return false;
@@ -80,8 +86,27 @@ function partFor(config: Config, driver: string): DriverConfig {
     devices,
     trains: config.trains.filter((train) => own.has(train.deviceId)),
     switches: config.switches.filter((item) => own.has(item.deviceId)),
-    lights: [],
+    lights: config.lights.filter((light) => own.has(light.deviceId)),
   };
+}
+
+/** Whether a follow rule or a signal condition looks at this switch or train. */
+function looksAt(target: Follow | Condition, kind: 'switch' | 'train', id: string): boolean {
+  if (target.kind === 'switch') return kind === 'switch' && target.switchId === id;
+  if (target.kind === 'train') return kind === 'train' && target.trainId === id;
+  return false;
+}
+
+/** Refuses to delete a switch or train that a light follows or a signal rule uses. */
+function refuseInUse(config: Config, kind: 'switch' | 'train', id: string): void {
+  const follower = config.lights.find((light) => looksAt(light.follow, kind, id));
+  if (follower) throw new Error(`light ${follower.name} follows this`);
+  const user = config.signals.find((item) => item.rules.some((rule) => rule.when.some((c) => looksAt(c, kind, id))));
+  if (user) throw new Error(`signal ${user.name} uses this`);
+}
+
+function signalOf(config: Config, lightId: string): SignalConfig | undefined {
+  return config.signals.find((item) => Object.values(item.lights).includes(lightId));
 }
 
 function text(error: unknown): string {
@@ -108,6 +133,24 @@ export class Controller {
   #errors: string[] = [];
   #listeners: ((s: State) => void)[] = [];
   #edits: Promise<unknown> = Promise.resolve();
+  /** Lights that are on, as far as the drivers said. */
+  #lightOn = new Map<string, boolean>();
+  /**
+   * The last value given to the driver for a light that is in flight, or that failed (so it is not
+   * sent again until the wanted value changes). A cancelled one is dropped, so the next sync tries again.
+   */
+  #sent = new Map<string, boolean>();
+  /** The tail of the commands per light, so their results arrive in order. */
+  #queues = new Map<string, Promise<void>>();
+  /** Replaced when a light is rewired or switched off for good; a result for an older one is ignored. */
+  #lightTokens = new Map<string, object>();
+  /** The aspect of each manual signal; a signal without one shows stop. */
+  #aspects = new Map<string, Aspect>();
+  /** Number of the latest sync per signal; an older one does not switch lights on. */
+  #signalRuns = new Map<string, number>();
+  #signalJobs = new Map<string, Promise<void>>();
+  /** Set by `lightsOff`: from then on every light stays off. */
+  #dark = false;
 
   constructor(deps: {
     config: Config;
@@ -136,6 +179,8 @@ export class Controller {
       });
       driver.configure(partFor(this.#config, driver.info.id));
     }
+    // Every light starts off; signals show stop, auto ones then what their rules say.
+    this.#syncLights();
   }
 
   /** Starts the drivers; one that fails is reported and does not keep the others from starting. */
@@ -159,6 +204,7 @@ export class Controller {
 
   state(): State {
     const { pin, ...config } = this.#config;
+    const world = this.#world();
     const statuses = this.#drivers.map((driver) => ({ id: driver.info.id, ...driver.status() }));
     const info = (deviceId: string) => this.#deviceOf(this.#config, deviceId)?.driver.info;
     const blank = <T extends { settings: Settings }>(item: T, fields: readonly Field[] = []): T =>
@@ -178,6 +224,7 @@ export class Controller {
         devices: config.devices.map((device) => blank(device, info(device.id)?.deviceFields)),
         trains: config.trains.map((train) => blank(train, info(train.deviceId)?.trainFields)),
         switches: config.switches.map((item) => blank(item, info(item.deviceId)?.switchFields)),
+        lights: config.lights.map((light) => blank(light, info(light.deviceId)?.lightFields)),
         hasPin: pin !== null,
       },
       layout: this.#layout,
@@ -187,6 +234,19 @@ export class Controller {
       secretsSet,
       speeds: Object.fromEntries(this.#speeds),
       switchPositions: Object.fromEntries(this.#positions),
+      lights: config.lights.map((light) => {
+        const found = this.#deviceOf(this.#config, light.deviceId);
+        return {
+          id: light.id,
+          name: light.name,
+          on: this.#lightOn.get(light.id) ?? false,
+          follow: light.follow,
+          ready: found ? this.#ready(found.driver, found.device.id) : false,
+        };
+      }),
+      signals: config.signals.map((item) => ({
+        id: item.id, name: item.name, aspect: this.#aspectOf(item, world), mode: item.mode,
+      })),
       busy: [...new Set([...this.#busy].map(({ id }) => id))],
       errors: this.#errors,
     });
@@ -234,6 +294,62 @@ export class Controller {
     });
   }
 
+  /** Switches a manual light that is in no signal. */
+  async setLight(lightId: string, on: boolean): Promise<void> {
+    const light = this.#config.lights.find((l) => l.id === lightId);
+    if (!light) return this.report('unknown light');
+    if (typeof on !== 'boolean') return this.report('invalid light state');
+    const owner = signalOf(this.#config, lightId);
+    if (owner) return this.report(`this light belongs to ${owner.name}`);
+    if (light.follow.kind !== 'manual') return this.report(`this light follows ${this.#followedName(light.follow)}`);
+    const { device, driver } = this.#deviceOf(this.#config, light.deviceId)!;
+    if (!this.#ready(driver, device.id)) return this.report(`${device.name} is not ready`);
+    // A tap tries again after a failure; only automatic results wait for a change.
+    if (!this.#queues.has(lightId)) this.#sent.delete(lightId);
+    await this.#send(light, on);
+  }
+
+  /** Sets the aspect of a manual signal; resolves once its lights are switched. */
+  async setSignal(signalId: string, aspect: Aspect): Promise<void> {
+    const item = this.#config.signals.find((s) => s.id === signalId);
+    if (!item) return this.report('unknown signal');
+    if (!ASPECTS.includes(aspect)) return this.report('invalid aspect');
+    if (item.mode === 'auto') return this.report('signal is automatic');
+    if (aspect === 'caution' && item.lights.caution === undefined) return this.report('signal has no caution light');
+    this.#aspects.set(signalId, aspect);
+    this.#changed();
+    await this.#signalJobs.get(signalId);
+  }
+
+  /** Switches every light off and keeps them off; for shutdown. Settles within about 1 s. */
+  async lightsOff(): Promise<void> {
+    this.#dark = true;
+    const offs = this.#config.lights.flatMap((light) => {
+      const { device, driver } = this.#deviceOf(this.#config, light.deviceId)!;
+      // A newer token: a result still in flight must not switch it back on in the state.
+      const token = {};
+      this.#lightTokens.set(light.id, token);
+      this.#sent.delete(light.id);
+      if (!this.#ready(driver, device.id)) return [];
+      // Straight to the driver, beside any queued command: shutdown must not wait for those.
+      const off = async () => {
+        await driver.setLight(light, false);
+        if (this.#lightTokens.get(light.id) === token) this.#lightOn.set(light.id, false);
+      };
+      return [off().catch((error: unknown) => this.#fail(error))];
+    });
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, STOP_LIMIT_MS);
+    });
+    try {
+      await Promise.race([Promise.all(offs), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+    this.#changed();
+  }
+
   async deviceAction(deviceId: string, action: string): Promise<void> {
     const found = this.#deviceOf(this.#config, deviceId);
     if (!found) return this.report('unknown device');
@@ -258,6 +374,8 @@ export class Controller {
       this.#supersede(train.id);
       this.#speeds.set(train.id, 0);
     }
+    // Lights stay as they are; manual signals show stop (synced by #changed below).
+    for (const item of this.#config.signals) if (item.mode === 'manual') this.#aspects.set(item.id, 'stop');
     // All at once: a slow driver must not delay the others.
     const stops = this.#drivers.map((driver) => this.#stop(driver));
     this.#busy.clear();
@@ -288,7 +406,10 @@ export class Controller {
   }
 
   async deleteTrain(id: string): Promise<void> {
-    await this.#edit((config) => ({ ...config, trains: without(config.trains, id) }));
+    await this.#edit((config) => {
+      refuseInUse(config, 'train', id);
+      return { ...config, trains: without(config.trains, id) };
+    });
   }
 
   async saveSwitch(s: SwitchConfig): Promise<void> {
@@ -298,7 +419,32 @@ export class Controller {
   async deleteSwitch(id: string): Promise<void> {
     await this.#edit((config) => {
       if (this.#layout.cells.some((cell) => cell.switchId === id)) throw new Error('switch is used in the track layout');
+      refuseInUse(config, 'switch', id);
       return { ...config, switches: without(config.switches, id) };
+    });
+  }
+
+  async saveLight(l: LightConfig): Promise<void> {
+    await this.#edit((config) => ({ ...config, lights: upsert(config.lights, l) }));
+  }
+
+  async deleteLight(id: string): Promise<void> {
+    await this.#edit((config) => {
+      const owner = signalOf(config, id);
+      if (owner) throw new Error(`signal ${owner.name} uses this`);
+      if (this.#layout.lamps.some((item) => item.lightId === id)) throw new Error('light is used in the track layout');
+      return { ...config, lights: without(config.lights, id) };
+    });
+  }
+
+  async saveSignal(s: SignalConfig): Promise<void> {
+    await this.#edit((config) => ({ ...config, signals: upsert(config.signals, s) }));
+  }
+
+  async deleteSignal(id: string): Promise<void> {
+    await this.#edit((config) => {
+      if (this.#layout.signals.some((item) => item.signalId === id)) throw new Error('signal is used in the track layout');
+      return { ...config, signals: without(config.signals, id) };
     });
   }
 
@@ -306,7 +452,10 @@ export class Controller {
   async saveLayout(layout: unknown, baseVersion: number): Promise<void> {
     await this.#serialise(async () => {
       if (baseVersion !== this.#layout.version) throw new Error('the layout was changed elsewhere');
-      const next = parseLayout(layout, new Set(this.#config.switches.map((s) => s.id)));
+      const next = parseLayout(layout, new Set(this.#config.switches.map((s) => s.id)), {
+        lightIds: new Set(this.#config.lights.map((l) => l.id)),
+        signalIds: new Set(this.#config.signals.map((s) => s.id)),
+      });
       // The server knows where the manual switches are; a draft may be older than the last tap.
       for (const cell of next.cells) {
         if (cell.kind === 'manualSwitch') cell.manualPosition = this.#manualSwitch(cell.x, cell.y)?.manualPosition ?? null;
@@ -406,6 +555,27 @@ export class Controller {
       const { switchFields } = this.#deviceOf(old, item.deviceId)!.driver.info;
       if (this.#positions.has(item.id) && !sameWiring(old, next, item, now, switchFields)) this.#positions.set(item.id, null);
     }
+    // A light that is gone or wired differently is switched off with its old config, like a train.
+    for (const light of old.lights) {
+      const now = next.lights.find((l) => l.id === light.id);
+      const { device, driver } = this.#deviceOf(old, light.deviceId)!;
+      if (now && sameWiring(old, next, light, now, driver.info.lightFields)) continue;
+      const on = this.#lightOn.get(light.id) === true || this.#sent.get(light.id) === true;
+      this.#lightTokens.set(light.id, {});
+      this.#lightOn.delete(light.id);
+      this.#sent.delete(light.id);
+      this.#queues.delete(light.id);
+      if (!on || !this.#ready(driver, device.id)) continue;
+      const off = async () => driver.setLight(light, false);
+      stops.push(off().catch((error: unknown) => this.#fail(error)));
+    }
+    for (const item of old.signals) {
+      if (!next.signals.some((s) => s.id === item.id)) {
+        this.#aspects.delete(item.id);
+        this.#signalRuns.delete(item.id);
+        this.#signalJobs.delete(item.id);
+      }
+    }
     this.#config = next;
     for (const driver of this.#drivers) driver.configure(partFor(next, driver.info.id));
     return stops;
@@ -484,7 +654,91 @@ export class Controller {
     this.#changed();
   }
 
+  #world(): World {
+    return { positions: Object.fromEntries(this.#positions), speeds: Object.fromEntries(this.#speeds) };
+  }
+
+  #aspectOf(item: SignalConfig, world: World): Aspect {
+    return item.mode === 'auto' ? signalAspect(item, world) : (this.#aspects.get(item.id) ?? 'stop');
+  }
+
+  #followedName(follow: Follow): string {
+    if (follow.kind === 'switch') return this.#config.switches.find((s) => s.id === follow.switchId)?.name ?? follow.switchId;
+    if (follow.kind === 'train') return this.#config.trains.find((t) => t.id === follow.trainId)?.name ?? follow.trainId;
+    return '';
+  }
+
+  /** Brings every signal light and following light to what it should be; manual lights keep theirs. */
+  #syncLights(): void {
+    if (this.#dark) return;
+    const world = this.#world();
+    for (const item of this.#config.signals) {
+      const run = (this.#signalRuns.get(item.id) ?? 0) + 1;
+      this.#signalRuns.set(item.id, run);
+      this.#signalJobs.set(item.id, this.#showAspect(item, this.#aspectOf(item, world), run));
+    }
+    for (const light of this.#config.lights) {
+      // A light in a signal is manual (the config makes sure), so it gives null here.
+      const wanted = followWanted(light.follow, world);
+      if (wanted !== null) void this.#send(light, wanted);
+    }
+  }
+
+  /** The old aspect's lights off first; the new one on only once they are, and only for the latest run. */
+  async #showAspect(item: SignalConfig, aspect: Aspect, run: number): Promise<void> {
+    const wanted = aspectLights(item, aspect);
+    const lights = Object.keys(wanted).flatMap((id) => this.#config.lights.filter((l) => l.id === id));
+    const offs = lights.filter((light) => !wanted[light.id]);
+    await Promise.all(offs.map((light) => this.#send(light, false)));
+    if (this.#signalRuns.get(item.id) !== run) return;
+    if (offs.some((light) => this.#lightOn.get(light.id))) return;
+    await Promise.all(lights.filter((light) => wanted[light.id]).map((light) => this.#send(light, true)));
+  }
+
+  /**
+   * Gives the driver `on` for a light, after the commands already queued for it. Does nothing (and
+   * returns the queue) when that is what the light is, or is about to be; nothing either when its
+   * device is not ready: the next sync after a driver change sends it.
+   */
+  #send(light: LightConfig, on: boolean): Promise<void> {
+    const queued = this.#queues.get(light.id) ?? Promise.resolve();
+    if (this.#dark) return queued;
+    const known = this.#sent.get(light.id) ?? this.#lightOn.get(light.id) ?? false;
+    if (known === on) return queued;
+    const found = this.#deviceOf(this.#config, light.deviceId);
+    if (!found || !this.#ready(found.driver, found.device.id)) return queued;
+    const { driver } = found;
+    this.#sent.set(light.id, on);
+    let token = this.#lightTokens.get(light.id);
+    if (!token) this.#lightTokens.set(light.id, (token = {}));
+    const run = async () => {
+      try {
+        await driver.setLight(light, on);
+      } catch (error) {
+        if (this.#lightTokens.get(light.id) !== token) return;
+        // Cancelled by a stop all: no error, and the next sync tries again.
+        if (text(error) === 'cancelled') {
+          if (this.#sent.get(light.id) === on) this.#sent.delete(light.id);
+        } else {
+          this.report(text(error));
+        }
+        return;
+      }
+      if (this.#lightTokens.get(light.id) !== token) return;
+      if (this.#sent.get(light.id) === on) this.#sent.delete(light.id);
+      this.#lightOn.set(light.id, on);
+      this.#changed();
+    };
+    const job = this.#queues.has(light.id) ? queued.then(run) : run();
+    this.#queues.set(light.id, job);
+    void job.finally(() => {
+      if (this.#queues.get(light.id) === job) this.#queues.delete(light.id);
+    });
+    return job;
+  }
+
   #changed(): void {
+    this.#syncLights();
     if (this.#listeners.length === 0) return;
     const state = this.state();
     for (const cb of this.#listeners) cb(state);

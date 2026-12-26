@@ -33,6 +33,8 @@ function state(saved: Layout = layout()): State {
     secretsSet: {},
     speeds: {},
     switchPositions: {},
+    lights: [],
+    signals: [],
     busy: [],
     errors: [],
   };
