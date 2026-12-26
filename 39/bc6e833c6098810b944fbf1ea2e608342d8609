@@ -1,0 +1,25 @@
+controller/web/src/track/TrackDrawing.test.tsx
+  s_904cad706d0095::t_35e3318841f710 1-165
+controller/web/src/track/TrackDrawing.tsx
+  s_904cad706d0095::t_739c6bb3c924e2 1-175
+controller/web/src/track/zoom.test.ts
+  s_904cad706d0095::t_0eda7f2ca9303c 1-56
+controller/web/src/track/zoom.ts
+  s_904cad706d0095::t_f7dfd3c314e4a4 1-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "39bc6e833c6098810b944fbf1ea2e608342d8609",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
