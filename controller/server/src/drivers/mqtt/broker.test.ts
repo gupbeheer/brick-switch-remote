@@ -156,6 +156,31 @@ describe('MQTT broker topic rules', () => {
   });
   it.each([
     ['the board password is changed', () => (boards.password = 'another-password')],
+    ['the board password is cleared', () => (boards.password = '')],
+    ['the board is removed or renamed', () => (boards.names = new Set(['b2']))],
+  ])('cuts a silent board off and reports it offline when %s', async (_, revoke) => {
+    const { got } = await listen();
+    const board = await connect({
+      ...BOARD,
+      will: { topic: 'seinhuis/b1/status', payload: Buffer.from('offline'), qos: 1, retain: true },
+    });
+    await board.publishAsync('seinhuis/b1/status', 'online', { qos: 1, retain: true });
+    await expect.poll(() => got).toEqual(['seinhuis/b1/status online']);
+    revoke();
+    broker.recheck();
+    await expect.poll(() => got, { timeout: 1000 }).toEqual(['seinhuis/b1/status online', 'seinhuis/b1/status offline']);
+    expect(board.connected).toBe(false);
+  });
+
+  it('keeps the boards that may still log in', async () => {
+    const board = await connect(BOARD);
+    broker.recheck();
+    await pause(200);
+    expect(board.connected).toBe(true);
+  });
+
+  it.each([
+    ['the board password is changed', () => (boards.password = 'another-password')],
     ['the board is removed or renamed', () => (boards.names = new Set(['b2']))],
   ])('leaves a retained offline when a board drops after %s', async (_, revoke) => {
     const { got } = await listen();

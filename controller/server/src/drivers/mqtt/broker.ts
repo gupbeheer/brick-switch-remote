@@ -22,8 +22,14 @@ export async function startBroker(options: {
   host?: string; // left out: all interfaces
   serverPassword: string;
   boards: () => { names: Set<string>; password: string };
-}): Promise<{ port: number; close(): Promise<void> }> {
+}): Promise<{
+  port: number;
+  /** Cuts off every board whose login no longer holds; call after `boards` changed. */
+  recheck(): void;
+  close(): Promise<void>;
+}> {
   const logins = new WeakMap<Client, Login>();
+  const connected = new Set<Client>();
   const refusals = new Set<NodeJS.Timeout>();
 
   const boardAllowed = (name: string, password: string) => {
@@ -62,6 +68,7 @@ export async function startBroker(options: {
         // the login: nobody can push the server or another board off.
         client.id = login.board === null ? 'server' : `board:${login.board}`;
         logins.set(client, login);
+        if (login.board !== null) connected.add(client);
         done(null, true);
         return;
       }
@@ -90,6 +97,7 @@ export async function startBroker(options: {
   // A board that lost its login may not publish its will either, so the broker reports it gone.
   // Otherwise its retained `online` would stay for good.
   aedes.on('clientDisconnect', (client) => {
+    connected.delete(client);
     const login = logins.get(client);
     if (!login?.board || boardAllowed(login.board, login.password)) return;
     const topic = `seinhuis/${login.board}/status`;
@@ -122,6 +130,9 @@ export async function startBroker(options: {
   let closed: Promise<void> | undefined;
   return {
     port: (server.address() as { port: number }).port,
+    recheck: () => {
+      for (const client of connected) if (who(client) === undefined) client.close();
+    },
     close: () =>
       (closed ??= (async () => {
         for (const timer of refusals) clearTimeout(timer);

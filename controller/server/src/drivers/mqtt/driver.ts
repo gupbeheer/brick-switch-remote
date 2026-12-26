@@ -8,6 +8,14 @@ import { MQTT_INFO } from './info.ts';
 const DEFAULT_PORT = 1883;
 const DEFAULT_ANSWER_MS = Number(MQTT_INFO.deviceFields.find((field) => field.key === 'answerMs')?.default);
 
+interface Options {
+  url: string;
+  username: string;
+  password: string;
+  /** The built-in broker; left out for an outside one. */
+  broker?: { close(): Promise<void>; recheck(): void };
+}
+
 interface Waiter {
   key: string;
   position: Position;
@@ -19,7 +27,7 @@ interface Waiter {
 /** Switches on boards that speak MQTT. The driver is a client of the built-in or an outside broker. */
 export class MqttDriver implements Driver {
   readonly info = MQTT_INFO;
-  private readonly options: { url: string; username: string; password: string; broker?: { close(): Promise<void> } };
+  private readonly options: Options;
   private client: MqttClient | undefined;
   private config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [] };
   private closing = false;
@@ -32,7 +40,7 @@ export class MqttDriver implements Driver {
   private changed: () => void = () => {};
   private positioned: (switchId: string, position: Position | null) => void = () => {};
 
-  constructor(options: { url: string; username: string; password: string; broker?: { close(): Promise<void> } }) {
+  constructor(options: Options) {
     this.options = options;
   }
 
@@ -91,6 +99,8 @@ export class MqttDriver implements Driver {
   configure(config: DriverConfig): void {
     const before = new Map(this.config.switches.map((item) => [item.id, this.keyOf(item)]));
     this.config = config;
+    // A board whose password or name no longer holds must not stay shown as online.
+    this.options.broker?.recheck();
     for (const item of config.switches) {
       const key = this.keyOf(item);
       const old = before.get(item.id);

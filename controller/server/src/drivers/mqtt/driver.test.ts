@@ -136,6 +136,27 @@ describe('MQTT driver', () => {
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
+  it('shows a silent board offline once a new config revokes its login', async () => {
+    let password = PASSWORD;
+    const running = await startBroker({
+      port: 0,
+      host: '127.0.0.1',
+      serverPassword: 'server-token',
+      boards: () => ({ names: new Set(['b1']), password }),
+    });
+    cleanups.push(() => running.close());
+    const made = new MqttDriver({ ...clientOptions(running.port), broker: running });
+    made.configure(config);
+    await made.start();
+    cleanups.push(() => made.close());
+    const fake = await board(running.port);
+    await fake.online();
+    await expect.poll(() => status(made)?.ready).toBe(true);
+    password = 'another-password';
+    made.configure({ ...config, settings: { boardPassword: password } });
+    await expect.poll(() => status(made), { timeout: 1000 }).toEqual({ ready: false, status: 'offline' });
+  });
+
   it('publishes a throw and resolves when the board reports the position', async () => {
     const { driver: made, fake } = await ready();
     let done = false;
