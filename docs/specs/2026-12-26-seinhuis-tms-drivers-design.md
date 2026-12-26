@@ -83,7 +83,7 @@ interface Driver {
   readonly info: DriverInfo;
   start(): Promise<void>;
   close(): Promise<void>;
-  /** Cross-item rules the field checks cannot see. A message names the problem; null is fine. */
+  /** Cross-item rules the field checks cannot see. Each problem is one line of the message; null is fine. */
   check(config: DriverConfig): string | null;
   /** Called with the new config after every accepted change, and once before start(). */
   configure(config: DriverConfig): void;
@@ -143,8 +143,10 @@ interface Config {
 - `deviceId` must name a device whose driver has the role. Ids keep part 1's rules and
   are unique per list. A device with trains or switches cannot be deleted ("device still
   has trains or switches"). A switch linked in the layout still cannot be deleted.
-- After the field checks, each driver's `check` runs on its part; a message refuses the
-  whole change and names the driver.
+- After the field checks, each driver's `check` runs on its part; a problem refuses the
+  whole change and names the driver. Only problems the saved config did not already have
+  refuse a change, so a config that loaded with a problem can still be edited (the startup
+  error stays in errors).
 - **Conversion from part 1** (a file without `version`):
   - each box → a device `{ id, name, driver: 'aseries', settings: {} }`;
   - each switch → `{ id, name, deviceId: boxId, settings: { output, power, ms, straightIsForward } }`;
@@ -254,7 +256,8 @@ mqtt.js 5) connected to it, so the same code works against an outside broker:
   at start.
 - A board: user = a configured device's `board`, password = `boardPassword`. Without a
   `boardPassword`, or for an unknown name, the login is refused. A refused login is
-  answered after 1 s.
+  answered after 1 s. At most 8 logins are checked at once; more are refused at once
+  (the server's own login is exempt).
 - A board may publish only to `seinhuis/<board>/status` and
   `seinhuis/<board>/switch/<n>/state`, and subscribe only to
   `seinhuis/<board>/switch/+/set`. Anything else is refused.
