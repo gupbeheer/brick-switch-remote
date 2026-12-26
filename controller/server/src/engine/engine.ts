@@ -2,7 +2,7 @@
 import type { Config } from '../config.ts';
 import type { Position } from '../controller.ts';
 import type { Step, Timing } from '../drivers/types.ts';
-import { cellAt, points, type Layout, type Point } from '../layout/geometry.ts';
+import { cellAt, neighbour, opposite, paths, points, type Cell, type Layout, type Point } from '../layout/geometry.ts';
 import {
   blockOf, findRoute, nextBlock, placeKey, portKey, reversed, type Place, type Port, type Route,
 } from './graph.ts';
@@ -62,6 +62,8 @@ interface Calibration extends Motion {
   enteredAt: number;
   /** The block the engine predicts next. */
   next: { wayOut: Port; blockId: string; wayIn: Port };
+  /** The cells from the current place or way in to the next block's way in: its switches are locked. */
+  path: Array<{ x: number; y: number }>;
   timings: Timing[];
 }
 
@@ -179,13 +181,31 @@ export class Engine {
     return record !== undefined && (record.run !== 'idle' || record.leg !== null);
   }
 
-  /** The train whose reserved route still needs this switch, else null. */
+  /**
+   * The train whose reserved route still needs this switch, else null. A calibrating train
+   * holds the switches on its way to the next block.
+   */
   routeOf(switchId: string): string | null {
+    const cells = this.host.layout().cells.filter((c) => c.kind === 'switch' && c.switchId === switchId);
+    for (const cell of cells) {
+      const trainId = this.routeOfCell(cell.x, cell.y);
+      if (trainId !== null) return trainId;
+    }
+    return null;
+  }
+
+  /** As `routeOf`, for the switch (motorised or manual) in the cell at x,y. */
+  routeOfCell(x: number, y: number): string | null {
     const layout = this.host.layout();
-    for (const [trainId, { leg }] of this.trains) {
+    for (const [trainId, { leg, calibration }] of this.trains) {
+      if (calibration) {
+        const cell = cellAt(layout, x, y);
+        const isSwitch = cell?.kind === 'switch' || cell?.kind === 'manualSwitch';
+        if (isSwitch && calibration.path.some((c) => c.x === x && c.y === y)) return trainId;
+      }
       if (!leg || leg.phase === 'waiting') continue;
       const needs = leg.route.switches.some((s) =>
-        s.switchId === switchId && this.reserved.get(blockOf(layout, s.x, s.y) ?? '') === trainId);
+        s.x === x && s.y === y && this.reserved.get(blockOf(layout, s.x, s.y) ?? '') === trainId);
       if (needs) return trainId;
     }
     return null;
@@ -486,7 +506,7 @@ export class Engine {
     }
     const run: Calibration = {
       blockId: place.blockId, from: placeKey(place), start: true, enteredAt: this.clock.now(), next,
-      timings: [], speed: 0, ramp: [],
+      path: this.pathTo(place, next.wayIn), timings: [], speed: 0, ramp: [],
     };
     record.calibration = run;
     record.run = 'calibrating';
@@ -530,7 +550,37 @@ export class Engine {
       return;
     }
     run.next = following;
+    run.path = this.pathTo({ entered: next.wayIn }, following.wayIn);
     this.rampCalibration(trainId, record, run, this.classSpeed(train, run.blockId));
+  }
+
+  /**
+   * The cells from a place or way in up to and including `wayIn`, following the switches as
+   * they are now, as `nextBlock` does.
+   */
+  private pathTo(from: Place | { entered: Port }, wayIn: Port): Array<{ x: number; y: number }> {
+    const layout = this.host.layout();
+    const positions = this.host.positions();
+    const through = (cell: Cell | undefined, entry: Point): Point | null => {
+      if (!cell) return null;
+      const ways = paths(cell).flatMap(({ from: a, to: b, role }) =>
+        a === entry ? [{ exit: b, role }] : b === entry ? [{ exit: a, role }] : []);
+      if (ways.length === 1) return ways[0].exit;
+      const position = cell.kind === 'manualSwitch'
+        ? cell.manualPosition
+        : cell.switchId === undefined ? undefined : positions[cell.switchId];
+      return ways.find((w) => w.role === position)?.exit ?? null;
+    };
+    let { x, y } = 'entered' in from ? from.entered : from;
+    const cells = [{ x, y }];
+    let exit = 'entered' in from ? through(cellAt(layout, x, y), from.entered.point) : from.toward;
+    for (let i = 0; exit !== null && i <= layout.cells.length; i++) {
+      ({ x, y } = neighbour(x, y, exit));
+      cells.push({ x, y });
+      if (x === wayIn.x && y === wayIn.y) break;
+      exit = through(cellAt(layout, x, y), opposite(exit));
+    }
+    return cells;
   }
 
   /** Keeps the newest timing per key. */

@@ -602,10 +602,29 @@ describe('routeOf', () => {
     expect(ctx.engine.routeOf('w1')).toBe('t1');
     expect(ctx.engine.routeOf('w2')).toBe('t1');
     expect(ctx.engine.routeOf('w9')).toBeNull();
+    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
+    expect(ctx.engine.routeOfCell(6, 1)).toBe('t1');
+    expect(ctx.engine.routeOfCell(4, 1)).toBeNull();
     gate.resolve();
     await ctx.advance(10_000);
     expect(await result).toBe('arrived');
     expect(ctx.engine.routeOf('w1')).toBeNull();
+  });
+
+  it('routeOfCell returns the train for a manual switch on its reserved route', async () => {
+    const layout = manual();
+    const ctx = setup(layout, [train('t1', 'Train 1', timingsFor(layout, HOME, 'siding'))]);
+    ctx.engine.place('t1', 'home', 4, 4, 6);
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+    const result = ctx.engine.drive('t1', 'siding');
+    await ctx.advance(10);
+    expect(ctx.engine.state().trains.t1.manualSwitch).toEqual({ x: 2, y: 1, position: 'turn' });
+    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
+    expect(ctx.engine.routeOfCell(6, 1)).toBeNull();
+    await ctx.engine.confirmManualSwitch('t1');
+    await ctx.advance(10_000);
+    expect(await result).toBe('arrived');
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
   });
 
   it('frees a switch once its block is released', async () => {

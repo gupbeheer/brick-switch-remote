@@ -3,7 +3,7 @@ import { emptyConfig, type Config } from '../config.ts';
 import type { Position } from '../controller.ts';
 import type { PlanConfig, Step, Timing, TrainConfig } from '../drivers/types.ts';
 import {
-  DEFAULT_CLASS_SPEEDS, paths, type Block, type Cell, type Layout, type Point, type SpeedClass,
+  DEFAULT_CLASS_SPEEDS, paths, type Block, type Cell, type Hand, type Layout, type Point, type SpeedClass,
 } from '../layout/geometry.ts';
 import { Engine, type EngineHost } from './engine.ts';
 import { findRoute, nextBlock, placeKey, portKey, type Place } from './graph.ts';
@@ -24,6 +24,9 @@ function piece(x: number, y: number, a: Point, b: Point): Cell {
 }
 
 const pieces = (list: Array<[number, number, Point, Point]>): Cell[] => list.map((p) => piece(...p));
+
+const switchCell = (x: number, y: number, rotation: Point, hand: Hand, switchId: string): Cell =>
+  ({ x, y, kind: 'switch', rotation, hand, switchId });
 
 function block(
   id: string, name: string, speedClass: SpeedClass, cells: Array<[number, number]>, stops: Array<[number, number, Point]>,
@@ -69,6 +72,41 @@ function line(): Layout {
       block('b', 'B', 'normal', [[4, 0], [5, 0], [6, 0], [7, 0]], [[5, 0, 2], [5, 0, 6]]),
     ],
   );
+}
+
+/** A loop with a passing siding between switches w1 at (2,1) and w2 at (6,1); all blocks normal. */
+function siding(): Layout {
+  return layoutOf(
+    [
+      switchCell(2, 1, 0, 'right', 'w1'),
+      switchCell(6, 1, 4, 'left', 'w2'),
+      ...pieces([
+        [3, 1, 6, 2], [4, 1, 6, 2], [5, 1, 6, 2],
+        [3, 2, 7, 2], [4, 2, 6, 2], [5, 2, 6, 1],
+        [7, 1, 6, 3], [8, 2, 7, 4], [8, 3, 0, 5], [7, 4, 1, 6],
+        [6, 4, 2, 6], [5, 4, 2, 6], [4, 4, 2, 6], [3, 4, 2, 6], [2, 4, 2, 6],
+        [1, 4, 2, 7], [0, 3, 3, 0], [0, 2, 4, 1], [1, 1, 5, 2],
+      ]),
+    ],
+    [
+      block('home', 'Home', 'normal',
+        [[6, 4], [5, 4], [4, 4], [3, 4], [2, 4], [1, 4], [0, 3], [0, 2], [1, 1], [2, 1]], [[4, 4, 6]]),
+      block('main', 'Main', 'normal', [[3, 1], [4, 1], [5, 1]], [[4, 1, 2]]),
+      block('siding', 'Siding', 'normal', [[3, 2], [4, 2], [5, 2]], [[4, 2, 2]]),
+      block('east', 'East', 'normal', [[6, 1], [7, 1], [8, 2], [8, 3], [7, 4]], [[8, 2, 4]]),
+    ],
+  );
+}
+
+/** The siding layout with w1 replaced by a manual switch set to `position`. */
+function manual(position: Position): Layout {
+  const base = siding();
+  return {
+    ...base,
+    cells: base.cells.map((cell): Cell => (cell.switchId === 'w1'
+      ? { x: 2, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: position }
+      : cell)),
+  };
 }
 
 const place = (blockId: string, x: number, y: number, toward: Point): Place => ({ blockId, x, y, toward });
@@ -398,5 +436,47 @@ describe('calibration', () => {
     expect(ctx.run()).toBe('idle');
     expect(ctx.saved).toEqual([]);
     expect(ctx.reports).toEqual(['Train 1: removed from the drawing by a layout change']);
+  });
+});
+
+describe('switches during calibration', () => {
+  it('holds the motorised switches ahead in the current block, and frees them once passed', async () => {
+    const ctx = setup(siding(), [train('t1', 'Train 1')], [], { w1: 'straight', w2: 'straight' });
+    ctx.engine.place('t1', 'home', 4, 4, 6);
+    expect(ctx.engine.routeOf('w1')).toBeNull();
+    await ctx.engine.calibrate('t1', 'start');
+    // Home ends at w1; the next block is Main, whose way in is (3,1).
+    expect(ctx.engine.routeOf('w1')).toBe('t1');
+    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
+    expect(ctx.engine.routeOf('w2')).toBeNull();
+    await ctx.advance(1000);
+    await ctx.engine.calibrate('t1', 'passing');
+    // In Main: w1 is behind, w2 is the way into East.
+    expect(ctx.engine.routeOf('w1')).toBeNull();
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+    expect(ctx.engine.routeOf('w2')).toBe('t1');
+    expect(ctx.engine.routeOfCell(6, 1)).toBe('t1');
+    // A plain track cell on the path is no switch.
+    expect(ctx.engine.routeOfCell(4, 1)).toBeNull();
+    await ctx.advance(1000);
+    await ctx.engine.calibrate('t1', 'passing');
+    // In East, entered over w2.
+    expect(ctx.engine.routeOf('w2')).toBe('t1');
+    await ctx.engine.calibrate('t1', 'stop');
+    expect(ctx.engine.routeOf('w2')).toBeNull();
+  });
+
+  it('holds a manual switch ahead, and frees it once passed', async () => {
+    const ctx = setup(manual('turn'), [train('t1', 'Train 1')]);
+    ctx.engine.place('t1', 'home', 4, 4, 6);
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+    await ctx.engine.calibrate('t1', 'start');
+    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
+    await ctx.advance(1000);
+    await ctx.engine.calibrate('t1', 'passing');
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+    await ctx.engine.calibrate('t1', 'stop');
+    // Over the turn: Siding was timed.
+    expect(ctx.saved[0].timings[0].to).toBe('2,1,3');
   });
 });
