@@ -146,8 +146,6 @@ function parseRules(value: unknown, at: string, targets: Targets): SignalConfig[
     const aspect = oneOf(rule.aspect, ASPECTS, `${at}[${i}].aspect`);
     const when = `${at}[${i}].when`;
     if (!Array.isArray(rule.when)) throw invalid(when);
-    // A rule without conditions would always hold and hide every rule after it.
-    if (rule.when.length === 0) throw invalid(`${when}: at least one condition`);
     return { aspect, when: rule.when.map((condition, j) => parseCondition(condition, `${when}[${j}]`, targets)) };
   });
 }

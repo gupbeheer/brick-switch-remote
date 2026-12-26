@@ -243,6 +243,11 @@ describe('parseConfig signals', () => {
     expect(parse(withSignals(manual)).signals).toStrictEqual([manual]);
   });
 
+  it('keeps a rule without conditions, which always holds', () => {
+    const fallback = signal({ rules: [{ aspect: 'caution', when: [] }] });
+    expect(parse(withSignals(fallback)).signals).toStrictEqual([fallback]);
+  });
+
   const rule = (condition: unknown) => ({ rules: [{ aspect: 'go', when: [condition] }] });
 
   it.each([
@@ -260,7 +265,6 @@ describe('parseConfig signals', () => {
     [{ rules: [null] }, 'signals[0].rules[0]'],
     [{ rules: [{ aspect: 'slow', when: [] }] }, 'signals[0].rules[0].aspect'],
     [{ rules: [{ aspect: 'go' }] }, 'signals[0].rules[0].when'],
-    [{ rules: [{ aspect: 'go', when: [] }] }, 'signals[0].rules[0].when: at least one condition'],
     [rule(null), 'signals[0].rules[0].when[0]'],
     [rule({ kind: 'blockFree', blockId: 'b' }), 'signals[0].rules[0].when[0].kind'],
     [rule({ kind: 'switch', switchId: 'nope', position: 'turn' }), 'signals[0].rules[0].when[0].switchId: no such switch'],
