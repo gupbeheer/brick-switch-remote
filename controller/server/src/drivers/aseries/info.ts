@@ -18,4 +18,5 @@ export const ASERIES_INFO: DriverInfo = {
   ],
   deviceActions: ['pair'],
   driverActions: [],
+  statuses: ['paired', 'notPaired'],
 };

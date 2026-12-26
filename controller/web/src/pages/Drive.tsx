@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { State } from '../../../server/src/controller.ts';
-import type { DeviceConfig, DriverInfo } from '../../../server/src/drivers/types.ts';
+import type { DeviceConfig } from '../../../server/src/drivers/types.ts';
+import { DeviceActions, DeviceStatusLine } from '../components/Device.tsx';
 import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
 import { DriveTrack } from '../track/DriveTrack.tsx';
@@ -53,38 +54,6 @@ function notFound(state: State, device: DeviceConfig): boolean {
   );
 }
 
-function DeviceActions({ device, driver, state, send }: { device: DeviceConfig; driver: DriverInfo; state: State; send: Send }) {
-  const busy = state.busy.includes(device.id);
-  const label = (action: string) => {
-    if (action === 'connect' && busy) return t('connecting');
-    if (action === 'pair' && busy) return t('pairing');
-    if (action === 'pair' && isReady(state, device.id)) return t('pairAgain');
-    return t(`drivers.${driver.id}.actions.${action}`);
-  };
-  return driver.deviceActions.map((action) => (
-    <button
-      key={action}
-      type="button"
-      disabled={busy}
-      onClick={() => send({ type: 'deviceAction', deviceId: device.id, action })}
-    >
-      {label(action)}
-    </button>
-  ));
-}
-
-/** The driver's status of a device, with its battery when it has one. */
-function Status({ device, state }: { device: DeviceConfig; state: State }) {
-  const status = state.devices[device.id];
-  if (!status) return null;
-  return (
-    <p>
-      {t(`drivers.${device.driver}.status.${status.status}`)}
-      {status.battery != null && ` · ${t('battery', { percent: status.battery })}`}
-    </p>
-  );
-}
-
 function TrainCard({ train, state, send, stops }: { train: Train; state: State; send: Send; stops: number }) {
   const device = findDevice(state, train.deviceId)!;
   const driver = driverOf(state, device);
@@ -98,7 +67,7 @@ function TrainCard({ train, state, send, stops }: { train: Train; state: State; 
   return (
     <div className="card">
       <h3>{name}</h3>
-      <Status device={device} state={state} />
+      <DeviceStatusLine device={device} state={state} />
       {!ready && <p>{t('drive.deviceNotReady', { name: deviceName(device) })}</p>}
       {/* A new slider after a stop ends a drag in progress, which would start the train again. */}
       <SpeedSlider
@@ -118,7 +87,7 @@ function TrainCard({ train, state, send, stops }: { train: Train; state: State; 
         >
           {t('stop')}
         </button>
-        {actions && <DeviceActions device={device} driver={driver} state={state} send={send} />}
+        {actions && <DeviceActions device={device} state={state} send={send} />}
       </div>
     </div>
   );
@@ -192,9 +161,9 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
       {switching.map((device) => (
         <div className="card" key={device.id} role="group" aria-label={deviceName(device)}>
           <h3>{deviceName(device)}</h3>
-          <Status device={device} state={state} />
+          <DeviceStatusLine device={device} state={state} />
           <div className="row">
-            <DeviceActions device={device} driver={driverOf(state, device)} state={state} send={send} />
+            <DeviceActions device={device} state={state} send={send} />
           </div>
         </div>
       ))}

@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { defaults } from '../../../server/src/drivers/fields.ts';
 import type { DeviceConfig, DriverInfo, Role, Settings as Values, TrainConfig } from '../../../server/src/drivers/types.ts';
+import { DeviceActions, DeviceStatusLine } from '../components/Device.tsx';
 import { FieldsForm } from '../components/FieldsForm.tsx';
 import { t } from '../i18n/i18n.ts';
 import type { Send } from '../useServer.ts';
@@ -50,34 +51,16 @@ interface DeviceProps {
 function DeviceForm({ device, driver, state, send }: DeviceProps) {
   const [name, setName] = useState(device.name);
   const [settings, setSettings] = useState(device.settings);
-  const status = state.devices[device.id];
-  const busy = state.busy.includes(device.id);
   return (
     <form
       className="card"
       aria-label={device.name || t('device')}
       onSubmit={submit(() => send({ type: 'saveDevice', device: { ...device, name, settings } }))}
     >
-      {status && (
-        <p>
-          {t(`drivers.${driver.id}.status.${status.status}`)}
-          {status.battery != null && ` · ${t('battery', { percent: status.battery })}`}
-        </p>
-      )}
-      {driver.deviceActions.length > 0 && (
-        <div className="row">
-          {driver.deviceActions.map((action) => (
-            <button
-              key={action}
-              type="button"
-              disabled={busy}
-              onClick={() => send({ type: 'deviceAction', deviceId: device.id, action })}
-            >
-              {t(`drivers.${driver.id}.actions.${action}`)}
-            </button>
-          ))}
-        </div>
-      )}
+      <DeviceStatusLine device={device} state={state} />
+      <div className="row">
+        <DeviceActions device={device} state={state} send={send} />
+      </div>
       <NameField value={name} onChange={setName} />
       <FieldsForm
         driver={driver.id}
@@ -173,16 +156,47 @@ function Devices({ state, send }: { state: State; send: Send }) {
   );
 }
 
-function DriverSettingsForm({ driver, state, send }: { driver: DriverInfo; state: State; send: Send }) {
+interface DriverSettingsProps {
+  driver: DriverInfo;
+  state: State;
+  send: Send;
+  serverError: string | null;
+  connected: boolean;
+}
+
+function DriverSettingsForm({ driver, state, send, serverError, connected }: DriverSettingsProps) {
   const saved = state.config.drivers[driver.id] ?? {};
   const [settings, setSettings] = useState(saved);
-  const save = (next: Values) => {
-    send({ type: 'saveDriverSettings', driver: driver.id, settings: next });
+  /** The save that the server may still refuse: what was typed, and the state it was sent in. */
+  const [sent, setSent] = useState<{ typed: Values; at: State; accepted: boolean } | null>(null);
+
+  // The server answers a refused save with an error and an accepted one with a new state. A state
+  // for something else can come first, so a later error still brings the typed text back.
+  if (sent && serverError !== null) {
+    setSettings(sent.typed);
+    setSent(null);
+  } else if (sent && !connected) {
+    setSent(null);
+  } else if (sent && !sent.accepted && state !== sent.at) {
     // A typed secret must not stay in the page.
     setSettings(saved);
+    setSent({ ...sent, accepted: true });
+  }
+
+  const save = () => {
+    send({ type: 'saveDriverSettings', driver: driver.id, settings });
+    setSent({ typed: settings, at: state, accepted: false });
+  };
+  const change = (next: Values) => {
+    setSent(null);
+    // Clear works at once, like removing the PIN.
+    if (Object.values(next).includes(null as never)) {
+      send({ type: 'saveDriverSettings', driver: driver.id, settings: next });
+      setSettings(saved);
+    } else setSettings(next);
   };
   return (
-    <form className="card" aria-label={driverName(driver.id)} onSubmit={submit(() => save(settings))}>
+    <form className="card" aria-label={driverName(driver.id)} onSubmit={submit(save)}>
       <h3>{driverName(driver.id)}</h3>
       <FieldsForm
         driver={driver.id}
@@ -190,11 +204,7 @@ function DriverSettingsForm({ driver, state, send }: { driver: DriverInfo; state
         value={settings}
         found={state.found[driver.id]}
         secretsSet={state.secretsSet[driver.id]}
-        onChange={(next) => {
-          // Clear works at once, like removing the PIN.
-          if (Object.values(next).includes(null as never)) save(next);
-          else setSettings(next);
-        }}
+        onChange={change}
       />
       <div className="row">
         <button type="submit">{t('save')}</button>
@@ -284,7 +294,7 @@ function Items({ role, title, state, send }: { role: Role; title: ReactNode; sta
   );
 }
 
-function Hardware({ state, send }: { state: State; send: Send }) {
+function Hardware({ state, send, serverError, connected = true }: Props) {
   const { hasPin } = state.config;
   // The keys hold the whole item, so a change made in another browser shows up in the form.
   return (
@@ -300,6 +310,8 @@ function Hardware({ state, send }: { state: State; send: Send }) {
             driver={driver}
             state={state}
             send={send}
+            serverError={serverError}
+            connected={connected}
           />
         ))}
 
@@ -358,7 +370,7 @@ export function Settings({ state, send, serverError, connected }: Props) {
         ))}
       </nav>
       {tab === 'general' ? (
-        <Hardware state={state} send={send} />
+        <Hardware state={state} send={send} serverError={serverError} connected={connected} />
       ) : (
         <TrackEditor state={state} send={send} serverError={serverError} connected={connected} />
       )}

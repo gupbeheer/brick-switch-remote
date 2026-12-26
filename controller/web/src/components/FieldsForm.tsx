@@ -13,6 +13,13 @@ interface Props {
   onChange(s: Settings): void;
 }
 
+/** Asks before a secret is cleared; the label loses its capital unless it starts the question. */
+function mayClear(label: string): boolean {
+  const atStart = t('clearSecretConfirm').startsWith('{label}');
+  const name = atStart ? label : label.charAt(0).toLowerCase() + label.slice(1);
+  return window.confirm(t('clearSecretConfirm', { label: name }));
+}
+
 /** The inputs for one field list of a driver. A secret that is cleared gets null. */
 export function FieldsForm({ driver, fields, value, found = [], secretsSet = [], onChange }: Props) {
   const set = (key: string, next: Settings[string] | null) => onChange({ ...value, [key]: next } as Settings);
@@ -67,6 +74,8 @@ export function FieldsForm({ driver, fields, value, found = [], secretsSet = [],
                   type={field.secret ? 'password' : 'text'}
                   maxLength={field.maxLength}
                   autoComplete={field.secret ? 'new-password' : 'off'}
+                  // An empty secret keeps its value; another text must be filled in if its pattern says so.
+                  required={!field.secret && !new RegExp(`^(?:${field.pattern})$`, 'u').test('')}
                   value={String(current ?? '')}
                   onChange={({ target }) => set(key, target.value)}
                 />
@@ -81,7 +90,7 @@ export function FieldsForm({ driver, fields, value, found = [], secretsSet = [],
                 <div className="row">
                   <span>{t(isSet ? 'secretSet' : 'secretNotSet')}</span>
                   {isSet && (
-                    <button type="button" onClick={() => set(key, null)}>
+                    <button type="button" onClick={() => mayClear(label) && set(key, null)}>
                       {t('clear')}
                     </button>
                   )}

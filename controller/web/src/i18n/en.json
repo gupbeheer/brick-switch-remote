@@ -109,6 +109,7 @@
   "secretSet": "Set",
   "secretNotSet": "Not set",
   "clear": "Clear",
+  "clearSecretConfirm": "Clear the {label}? Every board will be logged out.",
   "choose": "Choose…",
   "notFound": "not found",
   "needDevice": "Add a device first.",

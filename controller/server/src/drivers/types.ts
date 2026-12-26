@@ -21,7 +21,11 @@ export interface DriverInfo {
   trainFields: Field[]; // empty when 'train' is not in roles
   switchFields: Field[];
   deviceActions: string[]; // e.g. ['pair'], ['connect']
+  /** The statuses a device action is offered in; an action that is not listed is offered in all. */
+  actionWhen?: Record<string, string[]>;
   driverActions: string[]; // e.g. ['scan']
+  /** Every `DeviceStatus.status` the driver reports; each needs a label. */
+  statuses?: string[];
 }
 
 export interface DeviceStatus {
@@ -59,6 +63,10 @@ export interface DriverConfig {
   switches: SwitchConfig[];
 }
 
+/**
+ * A pulse or step that is cancelled (by `stopAll`) rejects with an `Error` whose message is exactly
+ * "cancelled". The controller relies on it: such a rejection is not reported as a failure.
+ */
 export interface Driver {
   readonly info: DriverInfo;
   start(): Promise<void>;

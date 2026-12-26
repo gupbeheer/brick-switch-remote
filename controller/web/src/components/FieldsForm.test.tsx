@@ -67,6 +67,7 @@ describe('FieldsForm', () => {
     const onChange = form('mqtt', secret, { boardPassword: '' }, { secretsSet: ['boardPassword'] });
     expect([input('Board password').type, input('Board password').value]).toEqual(['password', '']);
     expect(screen.getByText('Set')).toBeTruthy();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onChange).toHaveBeenCalledWith({ boardPassword: null });
   });

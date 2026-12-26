@@ -1,4 +1,4 @@
-// What the Drive page needs to know about a device.
+// What the pages need to know about a device.
 import type { State } from '../../server/src/controller.ts';
 import type { DeviceConfig } from '../../server/src/drivers/types.ts';
 import { t } from './i18n/i18n.ts';

@@ -88,8 +88,8 @@ describe('Settings hardware', () => {
   });
 
   it.each([
-    ['en', 'Loco hub', 'Not connected · Battery 55%', 'Connect', 'Yard box', 'Paired', 'Pair', 'Station board', 'Offline'],
-    ['nl', 'Loco hub', 'Niet verbonden · Batterij 55%', 'Verbinden', 'Yard box', 'Gekoppeld', 'Koppelen', 'Station board', 'Offline'],
+    ['en', 'Loco hub', 'Not connected · Battery 55%', 'Connect', 'Yard box', 'Paired', 'Pair again', 'Station board', 'Offline'],
+    ['nl', 'Loco hub', 'Niet verbonden · Batterij 55%', 'Verbinden', 'Yard box', 'Gekoppeld', 'Opnieuw koppelen', 'Station board', 'Offline'],
   ])('shows the status and actions of each device (%s)', (language, a, aStatus, aAction, b, bStatus, bAction, c, cStatus) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     const send = settings();
@@ -104,9 +104,20 @@ describe('Settings hardware', () => {
     ]);
   });
 
-  it('disables the actions of a busy device', () => {
-    settings({ busy: ['d1'] });
-    expect((form('Loco hub').getByRole('button', { name: 'Connect' }) as HTMLButtonElement).disabled).toBe(true);
+  it('offers no Connect for a connected hub', () => {
+    settings({ devices: { ...state().devices, d1: { ready: true, status: 'connected' } } });
+    expect(form('Loco hub').queryByRole('button', { name: 'Connect' })).toBeNull();
+  });
+
+  it.each([
+    ['en', 'Connecting…', 'Pairing…'],
+    ['nl', 'Verbinden…', 'Koppelen…'],
+  ])('shows that the action of a busy device is running (%s)', (language, connecting, pairing) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    settings({ busy: ['d1', 'd2'] });
+    for (const [device, name] of [['Loco hub', connecting], ['Yard box', pairing]] as const) {
+      expect((form(device).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
   });
 
   it('scans for hubs, also before there is a device', () => {
@@ -166,15 +177,93 @@ describe('Settings hardware', () => {
     ]);
   });
 
-  it('sets and clears the board password', () => {
-    const send = settings({ secretsSet: { mqtt: ['boardPassword'] } });
-    change(form('MQTT board'), 'Board password', 'correct horse');
+  const page = (send: () => void, shown: State, serverError: string | null = null, connected = true) => (
+    <Settings state={shown} send={send} serverError={serverError} connected={connected} />
+  );
+  const set = { secretsSet: { mqtt: ['boardPassword'] } };
+  const password = () => field('MQTT board', 'Board password').value;
+  const typePassword = (value: string) => {
+    change(form('MQTT board'), 'Board password', value);
     submit('MQTT board');
-    expect(field('MQTT board', 'Board password').value).toBe('');
-    fireEvent.click(form('MQTT board').getByRole('button', { name: 'Clear' }));
+  };
+
+  it('clears a typed password only when the server has accepted it', () => {
+    const send = vi.fn();
+    const first = state(set);
+    const { rerender } = render(page(send, first));
+    typePassword('correct horse');
     expect(send.mock.calls).toEqual([
       [{ type: 'saveDriverSettings', driver: 'mqtt', settings: { boardPassword: 'correct horse' } }],
+    ]);
+    expect(password()).toBe('correct horse');
+    rerender(page(send, first));
+    expect(password()).toBe('correct horse');
+    rerender(page(send, state(set)));
+    expect(password()).toBe('');
+  });
+
+  it('keeps a typed password that the server refuses', () => {
+    const send = vi.fn();
+    const first = state(set);
+    const { rerender } = render(page(send, first));
+    typePassword('short');
+    rerender(page(send, first, 'password too short'));
+    expect(password()).toBe('short');
+    // A later state says nothing about the refused save.
+    rerender(page(send, state(set), 'password too short'));
+    expect(password()).toBe('short');
+  });
+
+  it('puts a refused password back when another state came before the refusal', () => {
+    const send = vi.fn();
+    const { rerender } = render(page(send, state(set)));
+    typePassword('short');
+    const next = state(set);
+    rerender(page(send, next));
+    rerender(page(send, next, 'password too short'));
+    expect(password()).toBe('short');
+  });
+
+  it('keeps a typed password when the connection is lost before the answer', () => {
+    const send = vi.fn();
+    const first = state(set);
+    const { rerender } = render(page(send, first));
+    typePassword('correct horse');
+    rerender(page(send, first, null, false));
+    rerender(page(send, state(set)));
+    expect(password()).toBe('correct horse');
+  });
+
+  it.each([
+    ['en', 'MQTT board', 'Clear', 'Clear the board password? Every board will be logged out.'],
+    ['nl', 'MQTT-bord', 'Wissen', 'Bordwachtwoord wissen? Alle borden worden afgemeld.'],
+  ])('asks before clearing the board password (%s)', (language, name, button, question) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const send = settings(set);
+    fireEvent.click(form(name).getByRole('button', { name: button }));
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(form(name).getByRole('button', { name: button }));
+    expect(confirm.mock.calls).toEqual([[question], [question]]);
+    expect(send.mock.calls).toEqual([
       [{ type: 'saveDriverSettings', driver: 'mqtt', settings: { boardPassword: null } }],
     ]);
+  });
+
+  it('does not add a board without a board name', () => {
+    const send = settings();
+    change(form('Add device'), 'Driver', 'mqtt');
+    const name = field('Add device', 'Board name');
+    expect([name.required, name.validity.valueMissing]).toEqual([true, true]);
+    fireEvent.click(form('Add device').getByRole('button', { name: 'Add' }));
+    expect(send).not.toHaveBeenCalled();
+    change(form('Add device'), 'Board name', 'b2');
+    fireEvent.click(form('Add device').getByRole('button', { name: 'Add' }));
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not require a secret, which keeps its value when empty', () => {
+    settings(set);
+    expect(field('MQTT board', 'Board password').required).toBe(false);
   });
 });
