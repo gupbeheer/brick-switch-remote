@@ -52,6 +52,8 @@ interface Leg {
   /** The last speed sent. */
   speed: number;
   ramp: unknown[];
+  /** Blocks taken over from a release margin still running, with the time it ends. */
+  takenOver: Map<string, number>;
   /** Retries the reservation; set while waiting for blocks. */
   wake: (() => void) | null;
   /** Goes on after a manual switch is confirmed. */
@@ -65,7 +67,7 @@ interface TrainRecord extends TrainEngineState {
   arrival: Arrival | null;
   leg: Leg | null;
   /** Release timers of blocks the train has left. */
-  releases: Map<string, unknown>;
+  releases: Map<string, { handle: unknown; at: number }>;
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -171,6 +173,7 @@ export class Engine {
         done: false,
         speed: 0,
         ramp: [],
+        takenOver: new Map(),
         wake: null,
         resume: null,
         finish: (result) => {
@@ -185,7 +188,8 @@ export class Engine {
         },
       };
       record.leg = leg;
-      this.runLeg(trainId, record, leg).catch((error: unknown) => this.legFailed(trainId, record, leg, error));
+      this.runLeg(trainId, record, leg)
+        .catch((error: unknown) => this.guard(() => this.legFailed(trainId, record, leg, error)));
     });
   }
 
@@ -199,7 +203,7 @@ export class Engine {
     await this.host.setManualSwitch(prompt.x, prompt.y, prompt.position);
     if (record.leg !== leg || leg.done || record.manualSwitch !== prompt) return;
     record.manualSwitch = null;
-    this.host.changed();
+    this.notify();
     const resume = leg.resume;
     leg.resume = null;
     resume?.();
@@ -249,7 +253,7 @@ export class Engine {
       if (leg.done) return;
     }
     leg.phase = 'switching';
-    this.host.changed();
+    this.notify();
 
     for (const needed of leg.route.switches) {
       if (needed.switchId !== null) {
@@ -259,7 +263,7 @@ export class Engine {
         const cell = this.host.layout().cells.find((c) => c.x === needed.x && c.y === needed.y);
         if (cell?.manualPosition === needed.position) continue;
         record.manualSwitch = { x: needed.x, y: needed.y, position: needed.position };
-        this.host.changed();
+        this.notify();
         await new Promise<void>((resume) => (leg.resume = resume));
       }
       if (leg.done) return;
@@ -275,14 +279,18 @@ export class Engine {
       const waiting = `waiting for ${this.blockName(blockId)} (${this.trainName(holder)})`;
       if (record.waiting !== waiting) {
         record.waiting = waiting;
-        this.host.changed();
+        this.notify();
       }
       return false;
     }
     for (const blockId of leg.blocks) {
       // A block left on an earlier leg is needed again.
-      this.clockClear(record.releases.get(blockId));
-      record.releases.delete(blockId);
+      const pending = record.releases.get(blockId);
+      if (pending) {
+        this.clockClear(pending.handle);
+        record.releases.delete(blockId);
+        leg.takenOver.set(blockId, pending.at);
+      }
       this.reserved.set(blockId, trainId);
     }
     record.waiting = null;
@@ -291,7 +299,7 @@ export class Engine {
 
   private depart(trainId: string, record: TrainRecord, leg: Leg): void {
     leg.phase = 'moving';
-    this.host.changed();
+    this.notify();
     const events: PositionEvents = {
       entered: (_train, _block, index) => this.guard(() => {
         if (record.leg === leg) this.ramp(trainId, record, leg, leg.schedule.entries[index].speed);
@@ -300,12 +308,7 @@ export class Engine {
         if (record.leg !== leg) return;
         // A loop back into this block keeps it.
         if (leg.route.steps.slice(index + 1).some((step) => step.blockId === blockId)) return;
-        this.clockClear(record.releases.get(blockId));
-        const handle = this.clock.setTimeout(
-          () => this.guard(() => this.release(trainId, record, blockId)),
-          this.host.config().engine.marginMs,
-        );
-        record.releases.set(blockId, handle);
+        this.releaseLater(trainId, record, blockId, this.host.config().engine.marginMs);
       }),
       brake: () => this.guard(() => {
         if (record.leg === leg) this.ramp(trainId, record, leg, 0);
@@ -344,16 +347,24 @@ export class Engine {
     record.arrival = { wayIn: portKey(last.wayIn!), stopMs: leg.schedule.stopAt - entry.enterAt };
     record.leg = null;
     leg.finish('arrived');
-    this.host.changed();
+    this.notify();
   }
 
-  /** Stops the train's leg, if any: a moving train is unplaced, a standing one keeps its block. */
-  private async stopTrain(trainId: string): Promise<void> {
+  /**
+   * Stops the train's leg, if any: a moving train is unplaced, a standing one keeps its block.
+   * Speed 0 goes out before anything else; the promise never rejects.
+   */
+  private stopTrain(trainId: string): Promise<void> {
     const record = this.trains.get(trainId);
     const leg = record?.leg;
-    if (!record || !leg) return;
-    this.source.cancel(trainId);
+    if (!record || !leg) return Promise.resolve();
+    // No ramp step may follow the 0.
     this.clearRamp(leg);
+    leg.speed = 0;
+    const stopped = this.callDrive(trainId, 0).catch((error: unknown) => this.guard(() => {
+      this.host.report(`${this.trainName(trainId)}: ${messageOf(error)}`);
+    }));
+    this.guard(() => this.source.cancel(trainId));
     record.leg = null;
     record.waiting = null;
     record.manualSwitch = null;
@@ -369,32 +380,39 @@ export class Engine {
     leg.wake?.();
     leg.resume?.();
     this.reservationsChanged();
-    try {
-      await this.host.drive(trainId, 0);
-    } catch (error) {
-      this.host.report(`${this.trainName(trainId)}: ${messageOf(error)}`);
-    }
+    return stopped;
   }
 
   /** A switch or the start failed: the train stands where it was. */
   private legFailed(trainId: string, record: TrainRecord, leg: Leg, error: unknown): void {
     if (leg.done) return;
     this.clearRamp(leg);
-    if (record.leg === leg) {
+    this.guard(() => this.source.cancel(trainId));
+    const current = record.leg === leg;
+    if (current) {
       record.leg = null;
       record.waiting = null;
       record.manualSwitch = null;
       this.releaseLeg(trainId, record, leg);
-      this.reservationsChanged();
     }
     leg.fail(error);
+    if (current) this.reservationsChanged();
   }
 
   private send(trainId: string, record: TrainRecord, leg: Leg, percent: number): void {
-    this.host.drive(trainId, percent).catch((error: unknown) => {
+    this.callDrive(trainId, percent).catch((error: unknown) => this.guard(() => {
       this.host.report(`${this.trainName(trainId)}: ${messageOf(error)}`);
       if (record.leg === leg) void this.stopTrain(trainId);
-    });
+    }));
+  }
+
+  /** `host.drive`, with a synchronous throw turned into a rejection. */
+  private callDrive(trainId: string, percent: number): Promise<void> {
+    try {
+      return Promise.resolve(this.host.drive(trainId, percent));
+    } catch (error) {
+      return Promise.reject(error);
+    }
   }
 
   // --- reservations ---
@@ -406,17 +424,29 @@ export class Engine {
     this.reservationsChanged();
   }
 
-  /** The blocks the leg reserved, except the one the train stands in. */
+  /** Releases `blockId` for the train after `ms`. */
+  private releaseLater(trainId: string, record: TrainRecord, blockId: string, ms: number): void {
+    this.clockClear(record.releases.get(blockId)?.handle);
+    const handle = this.clock.setTimeout(() => this.guard(() => this.release(trainId, record, blockId)), ms);
+    record.releases.set(blockId, { handle, at: this.clock.now() + ms });
+  }
+
+  /**
+   * The blocks the leg reserved, except the one the train stands in. A block whose release
+   * margin from an earlier leg was still running gets the rest of that margin back.
+   */
   private releaseLeg(trainId: string, record: TrainRecord, leg: Leg): void {
+    if (leg.phase === 'waiting') return; // it reserved nothing yet
     for (const blockId of leg.blocks) {
-      if (blockId !== record.place?.blockId && this.reserved.get(blockId) === trainId) {
-        this.reserved.delete(blockId);
-      }
+      if (blockId === record.place?.blockId || this.reserved.get(blockId) !== trainId) continue;
+      const at = leg.takenOver.get(blockId);
+      if (at === undefined) this.reserved.delete(blockId);
+      else this.releaseLater(trainId, record, blockId, Math.max(0, at - this.clock.now()));
     }
   }
 
   private releaseAll(trainId: string, record: TrainRecord): void {
-    for (const handle of record.releases.values()) this.clockClear(handle);
+    for (const { handle } of record.releases.values()) this.clockClear(handle);
     record.releases.clear();
     for (const [blockId, holder] of this.reserved) {
       if (holder === trainId) this.reserved.delete(blockId);
@@ -425,7 +455,7 @@ export class Engine {
 
   /** Tells the host, and lets waiting trains try again. */
   private reservationsChanged(): void {
-    this.host.changed();
+    this.notify();
     for (const { leg } of this.trains.values()) {
       const wake = leg?.wake;
       if (!leg || !wake) continue;
@@ -450,8 +480,17 @@ export class Engine {
     try {
       fn();
     } catch (error) {
-      this.host.report(messageOf(error));
+      try {
+        this.host.report(messageOf(error));
+      } catch {
+        // Nowhere left to tell.
+      }
     }
+  }
+
+  /** `host.changed`, which must not break the engine's own bookkeeping. */
+  private notify(): void {
+    this.guard(() => this.host.changed());
   }
 
   private trainConfig(trainId: string): Config['trains'][number] {

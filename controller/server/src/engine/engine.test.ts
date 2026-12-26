@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { emptyConfig, type Config } from '../config.ts';
 import type { Position } from '../controller.ts';
 import type { Timing, TrainConfig } from '../drivers/types.ts';
@@ -140,6 +140,8 @@ function setup(layout: Layout, trains: TrainConfig[], positions: Record<string, 
     /** Held throws wait for this. */
     switchGate: Promise.resolve() as Promise<void>,
     failDrive: false,
+    /** host.changed throws while set. */
+    failChanged: false,
     engine: undefined as unknown as Engine,
     /** Moves time on 1 ms at a time, letting promises settle in between. */
     async advance(ms: number): Promise<void> {
@@ -176,6 +178,7 @@ function setup(layout: Layout, trains: TrainConfig[], positions: Record<string, 
     saveTimings: async () => {},
     changed: () => {
       ctx.changes++;
+      if (ctx.failChanged) throw new Error('broadcast failed');
     },
     report: (message) => {
       reports.push(message);
@@ -415,7 +418,124 @@ describe('drive', () => {
   });
 });
 
+/** Siding layout: Train 1 drives Home to East (margin 5000), then is sent on to Siding, needing w1 turned. */
+async function secondLegFromEast() {
+  const layout = siding();
+  const east = place('east', 8, 2, 4);
+  const ctx = setup(layout, [train('t1', 'Train 1', [
+    ...timingsFor(layout, HOME, 'east'),
+    ...timingsFor(layout, east, 'siding'),
+  ])], { w1: 'straight', w2: 'straight' });
+  ctx.config = { ...ctx.config, engine: { marginMs: 5000 } };
+  ctx.engine.place('t1', 'home', 4, 4, 6);
+  const first = ctx.engine.drive('t1', 'east');
+  // Home is left at 1000 (released at 6000), Main at 3000; arrival at 4500.
+  await ctx.advance(4500);
+  expect(await first).toBe('arrived');
+  return ctx;
+}
+
 describe('stopping', () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => unhandled.push(reason);
+  beforeEach(() => {
+    unhandled.length = 0;
+    process.on('unhandledRejection', onUnhandled);
+  });
+  afterEach(() => {
+    process.off('unhandledRejection', onUnhandled);
+  });
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+  it('sends speed 0 even when host.changed throws', async () => {
+    const ctx = ovalSetup();
+    const result = ctx.engine.drive('t1', 'south');
+    await ctx.advance(1500);
+    ctx.failChanged = true;
+    await expect(ctx.engine.stopAll()).resolves.toBeUndefined();
+    expect(await result).toBe('stopped');
+    expect(ctx.drives.at(-1)).toEqual({ at: 1500, trainId: 't1', percent: 0 });
+    expect(ctx.engine.isRunning('t1')).toBe(false);
+    expect(ctx.engine.state().reserved).toEqual({});
+    expect(ctx.reports).toContain('broadcast failed');
+    await settle();
+    expect(unhandled).toEqual([]);
+  });
+
+  it('stops without unhandled rejections from layoutChanged and trainDeleted when host.changed throws', async () => {
+    const ctx = ovalSetup();
+    ctx.engine.place('t2', 'west', 0, 2, 0);
+    void ctx.engine.drive('t1', 'south');
+    await ctx.advance(10);
+    ctx.failChanged = true;
+    ctx.layout = { ...ctx.layout, blocks: ctx.layout.blocks.filter((b) => b.id !== 'east') };
+    ctx.engine.layoutChanged();
+    expect(ctx.drives.at(-1)).toEqual({ at: 10, trainId: 't1', percent: 0 });
+    ctx.engine.trainDeleted('t2');
+    await settle();
+    expect(unhandled).toEqual([]);
+  });
+
+  it('a stop in the middle of a ramp sends no speed after the 0', async () => {
+    const ctx = ovalSetup();
+    void ctx.engine.drive('t1', 'south');
+    // East is entered at 1000: ramp 48, 56, 64, ... every 200 ms.
+    await ctx.advance(1100);
+    expect(ctx.percents().at(-1)).toEqual([1000, 48]);
+    await ctx.engine.stopAll();
+    await ctx.advance(5000);
+    expect(ctx.percents().slice(-2)).toEqual([[1000, 48], [1100, 0]]);
+  });
+
+  it('a leg stopped before moving keeps the rest of an earlier release margin', async () => {
+    const ctx = await secondLegFromEast();
+    const gate = deferred();
+    ctx.switchGate = gate.promise;
+    void ctx.engine.drive('t1', 'siding');
+    await ctx.advance(100);
+    expect(ctx.log.at(-1)).toBe('throw w1 turn');
+    expect(ctx.engine.state().reserved).toMatchObject({ east: 't1', home: 't1', siding: 't1' });
+    await ctx.engine.stopAll();
+    // Siding was free before this leg; Home stays until its margin from the first leg ends.
+    expect(ctx.engine.state().reserved).toEqual({ east: 't1', home: 't1', main: 't1' });
+    await ctx.advance(1399);
+    expect(ctx.engine.state().reserved.home).toBe('t1');
+    await ctx.advance(1);
+    expect(ctx.engine.state().reserved.home).toBeUndefined();
+    gate.resolve();
+  });
+
+  it('a failed throw keeps the rest of an earlier release margin', async () => {
+    const ctx = await secondLegFromEast();
+    ctx.switchGate = Promise.reject(new Error('box gone'));
+    ctx.switchGate.catch(() => {});
+    await expect(ctx.engine.drive('t1', 'siding')).rejects.toThrow('box gone');
+    expect(ctx.engine.state().reserved).toEqual({ east: 't1', home: 't1', main: 't1' });
+    await ctx.advance(1499);
+    expect(ctx.engine.state().reserved.home).toBe('t1');
+    await ctx.advance(1);
+    expect(ctx.engine.state().reserved.home).toBeUndefined();
+  });
+
+  it('a waiting leg that is stopped does not release blocks still in their margin', async () => {
+    const ctx = ovalSetup();
+    ctx.engine.place('t2', 'west', 0, 2, 0);
+    void ctx.engine.drive('t1', 'south');
+    await ctx.advance(4500);
+    // East is left at 3000 and released at 5000. The next leg needs West, held by Train 2.
+    const timings = [...ctx.config.trains[0].timings,
+      ...timingsFor(ctx.layout, place('south', 2, 4, 6), 'east')];
+    ctx.config = { ...ctx.config, trains: [{ ...ctx.config.trains[0], timings }, ctx.config.trains[1]] };
+    void ctx.engine.drive('t1', 'east');
+    await ctx.advance(10);
+    expect(ctx.engine.state().trains.t1.waiting).toBe('waiting for West (Train 2)');
+    await ctx.engine.stopAll();
+    expect(ctx.engine.state().reserved.east).toBe('t1');
+    await ctx.advance(489);
+    expect(ctx.engine.state().reserved.east).toBe('t1');
+    await ctx.advance(1);
+    expect(ctx.engine.state().reserved.east).toBeUndefined();
+  });
   it('stopAll while moving', async () => {
     const ctx = ovalSetup();
     const result = ctx.engine.drive('t1', 'south');
