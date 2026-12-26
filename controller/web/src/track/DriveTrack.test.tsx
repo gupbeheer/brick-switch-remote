@@ -305,10 +305,10 @@ describe('DriveTrack', () => {
   const mast = () => document.querySelector('[data-signal="g1"]')!;
 
   /** A lamp and a signal on the square of the linked switch. */
-  function symbols(follow: Follow = { kind: 'manual' }, mode: 'manual' | 'auto' = 'manual', on = false) {
+  function symbols(follow: Follow = { kind: 'manual' }, mode: 'manual' | 'auto' = 'manual', on = false, stop = 'r') {
     const base = state();
     const light = { id: 'l1', name: 'Porch', deviceId: 'b', settings: {}, follow };
-    const signal = { id: 'g1', name: 'Exit', lights: { stop: 'r', go: 'g' }, mode, rules: [] };
+    const signal = { id: 'g1', name: 'Exit', lights: { stop, go: 'g' }, mode, rules: [] };
     return drawing(undefined, {
       config: { ...base.config, lights: [light], signals: [signal] },
       layout: {
@@ -343,6 +343,19 @@ describe('DriveTrack', () => {
     expect(lamp().querySelector('title')!.textContent).toBe(title);
     expect(lamp().getAttribute('role')).toBe('img');
     fireEvent.click(lamp());
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['en', 'in signal Exit'],
+    ['nl', 'in sein Exit'],
+  ] as const)('sends nothing for the lamp of a light in a signal, and names the signal (%s)', (language, title) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    const { send } = symbols(undefined, undefined, true, 'l1');
+    expect(lamp().querySelector('title')!.textContent).toBe(title);
+    expect(lamp().getAttribute('role')).toBe('img');
+    fireEvent.click(lamp());
+    fireEvent.keyDown(lamp(), { key: 'Enter' });
     expect(send).not.toHaveBeenCalled();
   });
 

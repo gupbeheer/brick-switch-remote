@@ -368,6 +368,8 @@ function ItemForm({ role, item, state, send }: ItemProps) {
   };
   const { title, unnamed } = ITEMS[role];
   const fallback = item ? unnamed : title;
+  // Its signal switches a light in a signal, so it follows nothing.
+  const signal = role === 'light' && item ? state.config.signals.find((other) => Object.values(other.lights).includes(item.id)) : undefined;
 
   return (
     <form className="card" aria-label={item?.name || t(fallback)} onSubmit={submit(save)}>
@@ -390,7 +392,12 @@ function ItemForm({ role, item, state, send }: ItemProps) {
         found={state.found[driver.id]}
         onChange={(next) => setEdited({ driver: driver.id, settings: next })}
       />
-      {role === 'light' && <FollowField follow={follow} state={state} onChange={setFollow} />}
+      {role === 'light' &&
+        (signal ? (
+          <p>{t('inSignal', { name: signal.name || t('signal') })}</p>
+        ) : (
+          <FollowField follow={follow} state={state} onChange={setFollow} />
+        ))}
       <Buttons onDelete={item && remove} />
     </form>
   );

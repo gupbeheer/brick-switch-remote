@@ -120,6 +120,12 @@ export function DriveTrack({ state, send }: { state: State; send: Send }) {
     const light = state.lights.find((item) => item.id === lightId);
     if (!light) return { label: t('light'), title: t('light') };
     const name = light.name || t('light');
+    // Its signal switches it, as on the Drive page.
+    const signal = state.config.signals.find((item) => Object.values(item.lights).includes(lightId));
+    if (signal) {
+      const title = t('inSignal', { name: signal.name || t('signal') });
+      return { label: `${name}, ${title}`, title };
+    }
     const { follow } = light;
     if (follow.kind === 'manual') {
       const label = `${name}, ${t(light.on ? 'on' : 'off')}`;

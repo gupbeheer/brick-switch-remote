@@ -360,6 +360,15 @@ describe('Settings lights and signals', () => {
     ]);
   });
 
+  it('offers no Follow for a light in a signal, and names the signal', () => {
+    const send = settings(configured());
+    expect(form('Yellow').queryByLabelText('Follow')).toBeNull();
+    expect(form('Yellow').getByText('in signal Entry')).toBeTruthy();
+    expect(form('Red').getByLabelText('Follow')).toBeTruthy();
+    submit('Yellow');
+    expect(send.mock.calls).toEqual([[{ type: 'saveLight', light: yellow }]]);
+  });
+
   it('offers a signal only free lights', () => {
     settings(configured());
     // Shed follows a switch and Yellow is in another signal.
