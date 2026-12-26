@@ -151,6 +151,24 @@ describe('MQTT broker topic rules', () => {
     board.publish('seinhuis/b1/status', 'online', { qos: 1 });
     await pause(200);
     expect(received).toEqual([]);
-    expect(got).toEqual(['seinhuis/b1/switch/3/set turn']);
+    // Its status publish is dropped; the `offline` is the broker reporting it cut off.
+    expect(got).toEqual(['seinhuis/b1/switch/3/set turn', 'seinhuis/b1/status offline']);
   });
+  it.each([
+    ['the board password is changed', () => (boards.password = 'another-password')],
+    ['the board is removed or renamed', () => (boards.names = new Set(['b2']))],
+  ])('leaves a retained offline when a board drops after %s', async (_, revoke) => {
+    const { got } = await listen();
+    const board = await connect({
+      ...BOARD,
+      will: { topic: 'seinhuis/b1/status', payload: Buffer.from('offline'), qos: 1, retain: true },
+    });
+    await board.publishAsync('seinhuis/b1/status', 'online', { qos: 1, retain: true });
+    revoke();
+    board.stream.destroy();
+    await expect.poll(() => got).toEqual(['seinhuis/b1/status online', 'seinhuis/b1/status offline']);
+    const later = await listen();
+    await expect.poll(() => later.got).toEqual(['seinhuis/b1/status offline']);
+  });
+
 });

@@ -13,6 +13,7 @@ const started: { port: number; serverPassword: string }[] = [];
 vi.mock('./broker.ts', async (original) => {
   const real = await original<typeof import('./broker.ts')>();
   return {
+    ...real,
     startBroker: (options: Parameters<typeof real.startBroker>[0]) => {
       started.push(options);
       return real.startBroker({ host: '127.0.0.1', ...options });
@@ -92,7 +93,32 @@ describe('MQTT driver', () => {
   it('has the MQTT info and accepts its config', async () => {
     const made = new MqttDriver(clientOptions(1));
     expect(made.info).toBe(MQTT_INFO);
-    expect(made.check(config)).toBeNull();
+    // The same index on two boards, and two indexes on one board, are fine.
+    const second = { ...device, id: 'd2', settings: { ...device.settings, board: 'b2' } };
+    const switches = [west, { ...west, id: 's2', deviceId: 'd2' }, { ...west, id: 's3', settings: { index: 4 } }];
+    expect(made.check({ ...config, devices: [device, second], switches })).toBeNull();
+  });
+
+  it.each([
+    ['two devices with one board', { devices: [device, { ...device, id: 'd2' }] }, 'board b1 is used twice'],
+    ['two switches with one index', { switches: [west, { ...west, id: 's2' }] }, 'board b1 switch 3 is used twice'],
+    [
+      "the server's own name",
+      { devices: [{ ...device, settings: { ...device.settings, board: 'seinhuis-server' } }] },
+      'board name seinhuis-server is reserved',
+    ],
+  ])('refuses %s', (_, change, message) => {
+    expect(new MqttDriver(clientOptions(1)).check({ ...config, ...change })).toBe(message);
+  });
+
+  it('waits the default answer time when the device has none', async () => {
+    const { driver: made, fake } = await ready();
+    made.configure({ ...config, devices: [{ ...device, settings: { board: 'b1' } }] });
+    const thrown = made.throwSwitch(west, 'turn');
+    thrown.catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await fake.state(3, 'turn');
+    await thrown;
   });
 
   it('shows a board offline until it says online, and offline again when it drops', async () => {

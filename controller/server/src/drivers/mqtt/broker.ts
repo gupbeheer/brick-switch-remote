@@ -3,7 +3,7 @@ import type { EventEmitter } from 'node:events';
 import { createServer, type Socket } from 'node:net';
 import { Aedes, type Client } from 'aedes';
 
-const SERVER_USER = 'seinhuis-server';
+export const SERVER_USER = 'seinhuis-server';
 const REFUSAL_DELAY_MS = 1000;
 /** Every message here is tiny; without a limit a stranger could send 256 MB before logging in. */
 const MAX_PACKET_BYTES = 4096;
@@ -86,6 +86,14 @@ export async function startBroker(options: {
     },
 
     authorizeForward: (client, packet) => (who(client) === undefined ? null : packet),
+  });
+  // A board that lost its login may not publish its will either, so the broker reports it gone.
+  // Otherwise its retained `online` would stay for good.
+  aedes.on('clientDisconnect', (client) => {
+    const login = logins.get(client);
+    if (!login?.board || boardAllowed(login.board, login.password)) return;
+    const topic = `seinhuis/${login.board}/status`;
+    aedes.publish({ cmd: 'publish', topic, payload: 'offline', qos: 1, retain: true, dup: false }, () => {});
   });
   // Not in Aedes' types; without a listener a storage error would end the process.
   (aedes as EventEmitter).on('error', (error: Error) => console.error('MQTT broker:', error.message));

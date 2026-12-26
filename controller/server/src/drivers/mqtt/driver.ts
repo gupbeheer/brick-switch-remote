@@ -2,10 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { connect, type MqttClient } from 'mqtt';
 import type { Position } from '../../controller.ts';
 import type { DeviceStatus, Driver, DriverConfig, SwitchConfig } from '../types.ts';
-import { startBroker } from './broker.ts';
+import { SERVER_USER, startBroker } from './broker.ts';
 import { MQTT_INFO } from './info.ts';
 
 const DEFAULT_PORT = 1883;
+const DEFAULT_ANSWER_MS = Number(MQTT_INFO.deviceFields.find((field) => field.key === 'answerMs')?.default);
 
 interface Waiter {
   key: string;
@@ -68,7 +69,22 @@ export class MqttDriver implements Driver {
     await this.options.broker?.close();
   }
 
-  check(_config: DriverConfig): string | null {
+  check(config: DriverConfig): string | null {
+    const boards = new Set<string>();
+    for (const device of config.devices) {
+      const board = String(device.settings['board']);
+      // The broker takes this login for the server's own, so such a board never gets in.
+      if (board === SERVER_USER) return `board name ${board} is reserved`;
+      if (boards.has(board)) return `board ${board} is used twice`;
+      boards.add(board);
+    }
+    const switches = new Set<string>();
+    for (const item of config.switches) {
+      const device = config.devices.find((d) => d.id === item.deviceId);
+      const key = `board ${device?.settings['board']} switch ${item.settings['index']}`;
+      if (switches.has(key)) return `${key} is used twice`;
+      switches.add(key);
+    }
     return null;
   }
 
@@ -113,6 +129,7 @@ export class MqttDriver implements Driver {
     const client = this.client;
     const offline = () => new Error(`${device?.name ?? item.name} is offline`);
     if (!device || !client?.connected || !this.online.has(board)) return Promise.reject(offline());
+    const answerMs = Number(device.settings['answerMs'] ?? DEFAULT_ANSWER_MS);
     return new Promise((resolve, reject) => {
       const waiter: Waiter = {
         key: this.keyOf(item),
@@ -126,10 +143,7 @@ export class MqttDriver implements Driver {
           else resolve();
         },
       };
-      const timer = setTimeout(
-        () => waiter.done(new Error(`${item.name} did not answer`)),
-        Number(device.settings['answerMs']),
-      );
+      const timer = setTimeout(() => waiter.done(new Error(`${item.name} did not answer`)), answerMs);
       this.waiters.add(waiter);
       let id = 0;
       client.publish(
@@ -233,7 +247,7 @@ export async function createMqtt(
   const broker = await startBroker({ port, serverPassword, boards });
   return new MqttDriver({
     url: `mqtt://127.0.0.1:${broker.port}`,
-    username: 'seinhuis-server',
+    username: SERVER_USER,
     password: serverPassword,
     broker,
   });
