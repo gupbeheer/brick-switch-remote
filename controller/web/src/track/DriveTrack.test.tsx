@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
+import type { Follow } from '../../../server/src/drivers/types.ts';
 import type { Cell } from '../../../server/src/layout/geometry.ts';
 import { Drive } from '../pages/Drive.tsx';
 import { DriveTrack } from './DriveTrack.tsx';
@@ -299,4 +300,85 @@ describe('DriveTrack', () => {
     expect(screen.queryByRole('group', { name: 'Yard exit' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Switches' })).toBeNull();
   });
+
+  const lamp = () => document.querySelector('[data-lamp="l1"]')!;
+  const mast = () => document.querySelector('[data-signal="g1"]')!;
+
+  /** A lamp and a signal on the square of the linked switch. */
+  function symbols(follow: Follow = { kind: 'manual' }, mode: 'manual' | 'auto' = 'manual', on = false) {
+    const base = state();
+    const light = { id: 'l1', name: 'Porch', deviceId: 'b', settings: {}, follow };
+    const signal = { id: 'g1', name: 'Exit', lights: { stop: 'r', go: 'g' }, mode, rules: [] };
+    return drawing(undefined, {
+      config: { ...base.config, lights: [light], signals: [signal] },
+      layout: {
+        ...base.layout,
+        lamps: [{ x: 1, y: 1, lightId: 'l1' }],
+        signals: [{ x: 1, y: 1, signalId: 'g1', toward: 2 }],
+      },
+      lights: [{ id: 'l1', name: 'Porch', on, follow, ready: true }],
+      signals: [{ id: 'g1', name: 'Exit', aspect: 'go', mode }],
+    });
+  }
+
+  it.each([
+    [false, true],
+    [true, false],
+  ])('switches a manual lamp that is on: %s', (on, wanted) => {
+    const { send } = symbols(undefined, undefined, on);
+    expect(lamp().getAttribute('class')).toBe(on ? 'on' : 'off');
+    fireEvent.click(lamp());
+    fireEvent.keyDown(lamp(), { key: 'Enter' });
+    fireEvent.keyDown(lamp(), { key: ' ', code: 'Space' });
+    const message = { type: 'setLight', lightId: 'l1', on: wanted };
+    expect(send.mock.calls).toEqual([[message], [message]]);
+  });
+
+  it.each([
+    ['en', { kind: 'switch', switchId: 's1', onWhen: 'turn' }, 'follows Yard entry'],
+    ['nl', { kind: 'train', trainId: 'gone', onWhen: 'moving' }, 'volgt Naamloos'],
+  ] as const)('sends nothing for a following lamp, and says what it follows (%s)', (language, follow, title) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    const { send } = symbols(follow);
+    expect(lamp().querySelector('title')!.textContent).toBe(title);
+    expect(lamp().getAttribute('role')).toBe('img');
+    fireEvent.click(lamp());
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('steps a manual signal to its next aspect', () => {
+    const { send } = symbols();
+    expect(mast().getAttribute('aria-label')).toBe('Exit, Go');
+    expect(mast().querySelectorAll('[data-dot]')).toHaveLength(2);
+    fireEvent.click(mast());
+    expect(send.mock.calls).toEqual([[{ type: 'setSignal', signalId: 'g1', aspect: 'stop' }]]);
+  });
+
+  it('sends nothing for an automatic signal', () => {
+    const { send } = symbols(undefined, 'auto');
+    fireEvent.click(mast());
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('keeps the switch under a lamp and a signal working', () => {
+    const { send } = symbols();
+    tap(1, 1);
+    expect(send.mock.calls).toEqual([[{ type: 'throwSwitch', switchId: 's1', position: 'turn' }]]);
+  });
+
+  it('ignores a lamp while not connected', () => {
+    const send = vi.fn();
+    const current = state(undefined, {
+      layout: { ...state().layout, lamps: [{ x: 1, y: 1, lightId: 'l1' }] },
+      lights: [{ id: 'l1', name: 'Porch', on: false, follow: { kind: 'manual' }, ready: true }],
+    });
+    render(
+      <fieldset disabled>
+        <DriveTrack state={current} send={send} />
+      </fieldset>,
+    );
+    fireEvent.click(lamp());
+    expect(send).not.toHaveBeenCalled();
+  });
 });
+

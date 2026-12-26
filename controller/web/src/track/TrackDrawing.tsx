@@ -1,8 +1,9 @@
 // The schematic drawing of a layout, one SVG group per cell. What a tap does is up to the caller.
 import type { KeyboardEvent } from 'react';
 import type { Position } from '../../../server/src/controller.ts';
+import type { Aspect } from '../../../server/src/drivers/types.ts';
 import { openEnds, paths, points, usedBounds } from '../../../server/src/layout/geometry.ts';
-import type { Cell, Layout, Path, Point, StopPoint } from '../../../server/src/layout/geometry.ts';
+import type { Cell, Lamp, Layout, LayoutSignal, Path, Point, StopPoint } from '../../../server/src/layout/geometry.ts';
 import { BASE_CELL_PX } from './zoom.ts';
 
 /** Size of a cell in the units of the viewBox. */
@@ -29,12 +30,35 @@ interface Props {
   /** Drawn as arrows in the direction of travel. */
   stopPoints?: StopPoint[];
   onCellTap?: (x: number, y: number) => void;
+  /** Whether each light is on; a lamp whose light is missing is drawn broken. */
+  lights?: Record<string, boolean | undefined>;
+  /** What each signal shows and can show; a missing signal is drawn broken. */
+  aspects?: Record<string, { aspect: Aspect; has: Aspect[] } | undefined>;
+  /** Without these, lamps and signals let a tap through to their cell. */
+  lampAction?: (lightId: string) => SymbolAction;
+  signalAction?: (signalId: string) => SymbolAction;
 }
+
+/** What a lamp or signal says, and what a tap on it does. */
+export interface SymbolAction {
+  label: string;
+  title: string;
+  /** Missing when a tap does nothing. */
+  onTap?: () => void;
+}
+
+const ASPECT_COLORS: Record<Aspect, string> = { stop: '#d00000', go: '#2b8a3e', caution: '#f2b705' };
+const BROKEN = { fill: '#fff', stroke: '#b00020', strokeWidth: 3, strokeDasharray: '3 2' };
 
 const key = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
 
+/** The squares with anything on them; a lamp may be beside the track. */
+export function drawnBounds({ cells, lamps, signals }: Layout) {
+  return usedBounds({ cells: [...cells, ...lamps, ...signals] as Cell[] });
+}
+
 function view(layout: Layout, crop: boolean) {
-  const used = crop ? usedBounds(layout) : null;
+  const used = crop ? drawnBounds(layout) : null;
   if (!used) return { minX: 0, minY: 0, maxX: layout.width - 1, maxY: layout.height - 1 };
   return {
     minX: Math.max(used.minX - 1, 0),
@@ -105,8 +129,81 @@ function Track({ cell, position }: { cell: Cell; position: Position | null | und
   );
 }
 
+/** The group of a lamp or signal, on top of the cells so that a tap on it does not reach the cell. */
+function symbolProps(action: SymbolAction | undefined) {
+  if (!action) return { pointerEvents: 'none' };
+  const { label, onTap } = action;
+  if (!onTap) return { role: 'img', 'aria-label': label };
+  return {
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': label,
+    onClick: onTap,
+    // Not the space bar, as for the cells.
+    onKeyDown: (event: KeyboardEvent) => {
+      if (event.key === 'Enter' && !event.repeat) onTap();
+    },
+    style: { cursor: 'pointer' },
+  };
+}
+
+/** A light, in the top-left corner of its square. */
+function LampSymbol({ lamp, on, action }: { lamp: Lamp; on: boolean | undefined; action?: SymbolAction }) {
+  const [x, y] = [lamp.x * SIZE, lamp.y * SIZE];
+  const state = on === undefined ? 'broken' : on ? 'on' : 'off';
+  const look = on === undefined ? BROKEN : { fill: on ? '#ffd43b' : '#fff', stroke: '#111', strokeWidth: 2 };
+  return (
+    <g data-lamp={lamp.lightId} className={state} {...symbolProps(action)}>
+      {action && <title>{action.title}</title>}
+      <rect x={x} y={y} width={18} height={18} fill="transparent" />
+      <circle cx={x + 10} cy={y + 10} r={6} {...look} />
+    </g>
+  );
+}
+
+/** A mast to the right of the track, drawn for travel upwards and turned to `toward`. */
+function SignalSymbol(props: {
+  signal: LayoutSignal;
+  shown: { aspect: Aspect; has: Aspect[] } | undefined;
+  action?: SymbolAction;
+}) {
+  const { signal, shown, action } = props;
+  const [cx, cy] = [(signal.x + 0.5) * SIZE, (signal.y + 0.5) * SIZE];
+  return (
+    <g
+      data-signal={signal.signalId}
+      data-aspect={shown?.aspect}
+      className={shown ? undefined : 'broken'}
+      transform={`translate(${cx} ${cy}) rotate(${signal.toward * 45})`}
+      {...symbolProps(action)}
+    >
+      {action && <title>{action.title}</title>}
+      <rect x={9} y={-18} width={12} height={38} fill="transparent" />
+      <path d="M 15 7 L 15 18 M 11 18 L 19 18" stroke="#111" strokeWidth={2} fill="none" />
+      {shown ? (
+        shown.has.map((aspect, index) => (
+          <circle
+            key={aspect}
+            data-dot={aspect}
+            data-lit={aspect === shown.aspect}
+            cx={15}
+            cy={-13 + index * 9}
+            r={4}
+            fill={aspect === shown.aspect ? ASPECT_COLORS[aspect] : '#fff'}
+            stroke={ASPECT_COLORS[aspect]}
+            strokeWidth={2}
+          />
+        ))
+      ) : (
+        <circle cx={15} cy={-4} r={5} {...BROKEN} />
+      )}
+    </g>
+  );
+}
+
 export function TrackDrawing(props: Props) {
   const { layout, cellPx, crop, positionOf, outlined, markOpenEnds, selected, labelOf, stopPoints, onCellTap } = props;
+  const { lights, aspects, lampAction, signalAction } = props;
   const { minX, minY, maxX, maxY } = view(layout, crop);
   const columns = maxX - minX + 1;
   const rows = maxY - minY + 1;
@@ -188,6 +285,17 @@ export function TrackDrawing(props: Props) {
           </g>
         );
       })}
+      {layout.lamps.map((lamp) => (
+        <LampSymbol key={key(lamp)} lamp={lamp} on={lights?.[lamp.lightId]} action={lampAction?.(lamp.lightId)} />
+      ))}
+      {layout.signals.map((signal) => (
+        <SignalSymbol
+          key={`${key(signal)},${signal.toward}`}
+          signal={signal}
+          shown={aspects?.[signal.signalId]}
+          action={signalAction?.(signal.signalId)}
+        />
+      ))}
     </svg>
   );
 }
