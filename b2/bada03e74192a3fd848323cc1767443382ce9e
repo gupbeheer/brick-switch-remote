@@ -1,0 +1,19 @@
+docs/plans/2026-12-26-seinhuis-tms-lights.md
+  s_904cad706d0095::t_71a0aec4ee31c8 126,136,141,145,150,275,281,286,288,293
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b2bada03e74192a3fd848323cc1767443382ce9e",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
