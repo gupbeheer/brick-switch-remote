@@ -586,6 +586,14 @@ describe('other trains during calibration', () => {
     expect(ctx.engine.state().reserved).toEqual({ home: 't2', east: 't1' });
   });
 
+  it('refuses to place a train in the block a calibrating train is heading into', async () => {
+    const ctx = setup(siding(), [train('t1', 'Train 1'), train('t2', 'Train 2')], [], { w1: 'straight', w2: 'turn' });
+    ctx.engine.place('t1', 'siding', 4, 2, 2);
+    await ctx.engine.calibrate('t1', 'start');
+    expect(() => ctx.engine.place('t2', 'east', 8, 2, 4)).toThrow('East is reserved by Train 1');
+    expect(ctx.engine.state().trains.t2.place).toBeNull();
+  });
+
   it('a leg does not throw a switch on the path of a calibrating train', async () => {
     const { ctx, leg } = await waitingAtW2();
     expect(ctx.thrown).toEqual([]);
@@ -609,26 +617,34 @@ describe('other trains during calibration', () => {
     expect(await leg).toBe('stopped');
     expect(ctx.thrown).toEqual([]);
     expect(ctx.sent(0, 30, 't2').map(([, percent]) => percent)).toEqual([0]);
-    expect(ctx.engine.state().trains.t2).toMatchObject({ place: EAST, waiting: null });
+    expect(ctx.engine.state().trains.t2).toMatchObject({ place: place('home', 4, 4, 6), waiting: null });
     expect(ctx.engine.state().trains.t1.run).toBe('idle');
   });
 });
 
-const EAST = place('east', 8, 2, 4);
-
 /**
- * Train 1 calibrates out of the siding toward East, over w2. Train 2, placed in East by hand
- * after that, drives round to East again: its leg holds East, Home and Main, and waits at w2.
+ * Train 1 calibrates out of the siding toward East, over w2. A layout save then moves w2's
+ * cell into Main, with a stop point on it, so Train 2's leg from Home to Main reserves the
+ * cell's block and needs w2 straight: it waits at w2.
  */
 async function waitingAtW2() {
-  const layout = siding();
-  const ctx = setup(layout, [train('t1', 'Train 1'), train('t2', 'Train 2', timingsFor(layout, EAST, 'east'))],
-    [], { w1: 'straight', w2: 'turn' });
+  const base = siding();
+  const ctx = setup(base, [train('t1', 'Train 1'), train('t2', 'Train 2')], [], { w1: 'straight', w2: 'turn' });
   ctx.engine.place('t1', 'siding', 4, 2, 2);
+  ctx.engine.place('t2', 'home', 4, 4, 6);
   await ctx.engine.calibrate('t1', 'start');
-  ctx.engine.place('t2', 'east', 8, 2, 4);
-  const leg = ctx.engine.drive('t2', 'east');
+  ctx.layout = {
+    ...base,
+    blocks: base.blocks.map((b) => {
+      if (b.id === 'east') return { ...b, cells: b.cells.filter((c) => !(c.x === 6 && c.y === 1)) };
+      if (b.id === 'main') return { ...b, cells: [...b.cells, { x: 6, y: 1 }], stopPoints: [{ x: 6, y: 1, toward: 2 as Point }] };
+      return b;
+    }),
+  };
+  ctx.engine.layoutChanged();
+  ctx.config = { ...ctx.config, trains: [train('t1', 'Train 1'), train('t2', 'Train 2', timingsFor(ctx.layout, place('home', 4, 4, 6), 'main'))] };
+  const leg = ctx.engine.drive('t2', 'main');
   await ctx.advance(10);
-  expect(ctx.engine.state().reserved).toMatchObject({ siding: 't1', east: 't2', home: 't2', main: 't2' });
+  expect(ctx.engine.state().reserved).toMatchObject({ siding: 't1', home: 't2', main: 't2' });
   return { ctx, leg };
 }

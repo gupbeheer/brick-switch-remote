@@ -135,7 +135,7 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 - A calibrating train locks the switches on its path in the same way: those ahead of it,
   up to the next block, and those behind it until their block is released.
 - A calibrating train also holds the block it is heading into: another train's leg waits
-  for it as for a reserved block. A leg waits too before throwing a switch that a
+  for it as for a reserved block, and placing a train there is refused as for one. A leg waits too before throwing a switch that a
   calibrating train holds ("waiting for <switch> (<train>)").
 - Release: a block the train has left is released at the time it was left plus the
   safety margin (`config.engine.marginMs`, default 2000, 0–10000). The target block

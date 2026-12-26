@@ -161,7 +161,8 @@ export class Engine {
       throw new Error(`${x},${y} is no stop point of ${block.name} in that direction`);
     }
     if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
-    const holder = this.reserved.get(blockId);
+    // A calibrating train also holds the block it is heading into.
+    const holder = this.reserved.get(blockId) ?? this.headingInto(blockId);
     if (holder !== undefined && holder !== trainId) {
       throw new Error(`${block.name} is reserved by ${this.trainName(holder)}`);
     }
