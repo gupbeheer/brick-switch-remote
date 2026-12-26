@@ -148,6 +148,11 @@ function conditionBlocks(signal: unknown): unknown[] {
   });
 }
 
+interface Waiter {
+  resolve(): void;
+  reject(error: unknown): void;
+}
+
 function text(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -191,8 +196,11 @@ export class Controller {
   /** Set by `lightsOff`: from then on every light stays off. */
   #dark = false;
   #engine: Engine;
-  /** The tail of the engine's speed commands per train, so they reach the driver in order. */
-  #driveQueues = new Map<string, Promise<void>>();
+  /**
+   * Per train with a speed in flight: the latest speed wanted after it. Speeds in between are
+   * dropped, so a slow driver never gets a backlog, and an older speed never overtakes a newer one.
+   */
+  #lanes = new Map<string, { next: { percent: number; waiters: Waiter[] } | null }>();
 
   constructor(deps: {
     config: Config;
@@ -307,11 +315,14 @@ export class Controller {
     if (!train) return this.report('unknown train');
     if (!Number.isFinite(percent)) return this.report('invalid speed');
     if (this.#engine.isRunning(trainId)) return this.report(`${train.name} runs a plan`);
-    // A speed of the engine still on its way (the 0 of a stop) must not overtake this one.
-    const pending = this.#driveQueues.get(trainId);
-    if (pending) {
-      await pending;
-      return this.setSpeed(trainId, percent);
+    // A speed still on its way (the 0 of a stop): this one waits behind it, and replaces any other.
+    if (this.#lanes.has(trainId)) {
+      try {
+        await this.#drive(trainId, percent);
+      } catch (error) {
+        this.#fail(error);
+      }
+      return;
     }
     const { device, driver } = this.#deviceOf(this.#config, train.deviceId)!;
     if (!this.#ready(driver, device.id)) return this.report(`${device.name} is not ready`);
@@ -441,6 +452,8 @@ export class Controller {
     // Plans and calibration runs end first, so none sends a speed after the stop.
     const plans = this.#engine.stopAll();
     for (const train of this.#config.trains) {
+      // Only a 0 may still follow the speed in flight.
+      this.#dropQueued(train.id);
       this.#supersede(train.id);
       this.#speeds.set(train.id, 0);
     }
@@ -594,7 +607,12 @@ export class Controller {
         if (!item) throw new Error('unknown switch');
         const { device, driver } = this.#deviceOf(this.#config, item.deviceId)!;
         if (!this.#ready(driver, device.id)) throw new Error(`${device.name} is not ready`);
-        await this.#throw(item, driver, position);
+        try {
+          await this.#throw(item, driver, position);
+        } catch (error) {
+          // Cancelled by a stop all, which also ended the leg: no failure.
+          if (text(error) !== 'cancelled') throw error;
+        }
       },
       setManualSwitch: (x, y, position) => this.#recordManualSwitch(x, y, position),
       saveTimings: (trainId, timings) => this.#edit((config) => {
@@ -618,17 +636,48 @@ export class Controller {
     };
   }
 
-  /** The engine's speeds, per train in the order they were given. Rejects when one fails. */
+  /**
+   * A speed for the train, sent once the one in flight settles. A newer speed given before then
+   * replaces it: the replaced one resolves without being sent. Rejects when the driver fails.
+   */
   #drive(trainId: string, percent: number): Promise<void> {
-    const queued = this.#driveQueues.get(trainId);
-    const run = () => this.#driveNow(trainId, percent);
-    const job = queued ? queued.then(run) : run();
-    const settled = job.catch(() => {});
-    this.#driveQueues.set(trainId, settled);
-    void settled.then(() => {
-      if (this.#driveQueues.get(trainId) === settled) this.#driveQueues.delete(trainId);
+    return new Promise<void>((resolve, reject) => {
+      const waiter = { resolve, reject };
+      const lane = this.#lanes.get(trainId);
+      if (lane) {
+        const replaced = lane.next;
+        lane.next = { percent, waiters: [waiter] };
+        for (const old of replaced?.waiters ?? []) old.resolve();
+        return;
+      }
+      this.#lanes.set(trainId, { next: null });
+      void this.#pump(trainId, { percent, waiters: [waiter] });
     });
-    return job;
+  }
+
+  async #pump(trainId: string, first: { percent: number; waiters: Waiter[] }): Promise<void> {
+    let job: { percent: number; waiters: Waiter[] } | null = first;
+    while (job) {
+      try {
+        await this.#driveNow(trainId, job.percent);
+        for (const waiter of job.waiters) waiter.resolve();
+      } catch (error) {
+        for (const waiter of job.waiters) waiter.reject(error);
+      }
+      const lane = this.#lanes.get(trainId)!;
+      job = lane.next;
+      lane.next = null;
+    }
+    this.#lanes.delete(trainId);
+  }
+
+  /** Drops a non-zero speed waiting behind the one in flight; it resolves unsent. */
+  #dropQueued(trainId: string): void {
+    const lane = this.#lanes.get(trainId);
+    const next = lane?.next;
+    if (!lane || !next || next.percent === 0) return;
+    lane.next = null;
+    for (const waiter of next.waiters) waiter.resolve();
   }
 
   /** As the slider, without its lock: the driver applies the train's own `reverse`. */
@@ -640,7 +689,13 @@ export class Controller {
     if (!this.#ready(driver, device.id)) throw new Error(`${device.name} is not ready`);
     const speed = Math.max(-100, Math.min(100, percent));
     const call = this.#supersede(trainId);
-    await driver.setSpeed(train, speed);
+    try {
+      await driver.setSpeed(train, speed);
+    } catch (error) {
+      // Cancelled by a stop all, which set the speed itself: no failure.
+      if (text(error) === 'cancelled') return;
+      throw error;
+    }
     if (this.#latest.get(trainId) !== call) return;
     this.#speeds.set(trainId, speed);
     this.#changed();
@@ -786,6 +841,7 @@ export class Controller {
       if (now && sameWiring(old, next, train, now)) continue;
       const { device, driver } = this.#deviceOf(old, train.deviceId)!;
       const moving = (this.#speeds.get(train.id) ?? 0) !== 0;
+      this.#dropQueued(train.id);
       this.#supersede(train.id);
       this.#speeds.delete(train.id);
       if (!moving && !this.#ready(driver, device.id)) continue;

@@ -1557,6 +1557,72 @@ describe('engine', () => {
     expect(sent).toEqual([...sent].sort((a, b) => a - b));
   });
 
+  /** A hub whose speeds hang until its stopAll, which cancels them. */
+  function cancellingHub(): void {
+    const pending: Array<(error: Error) => void> = [];
+    hubs.onSetSpeed = () => new Promise<void>((_, reject) => pending.push(reject));
+    hubs.onStopAll = async () => {
+      for (const reject of pending.splice(0)) reject(new Error('cancelled'));
+      hubs.onSetSpeed = async () => {};
+    };
+  }
+
+  it('sends only the latest speed once the one in flight settles', async () => {
+    buildEngine();
+    const answers: Array<() => void> = [];
+    hubs.onSetSpeed = () => new Promise<void>((resolve) => answers.push(resolve));
+    await runPlan();
+    expect(speedsOf()).toEqual([12]);
+    // Three more ramp steps while the first is in flight: only the last is sent.
+    clock.advance(600);
+    await vi.advanceTimersByTimeAsync(0);
+    answers.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(speedsOf()).toEqual([12, 48]);
+  });
+
+  it('sends nothing but a 0 after an emergency stop, also with a slow driver', async () => {
+    buildEngine();
+    cancellingHub();
+    await runPlan();
+    clock.advance(600);
+    await vi.advanceTimersByTimeAsync(0);
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(1000);
+    clock.advance(5000);
+    await vi.advanceTimersByTimeAsync(0);
+    const after = hubs.commands.slice(hubs.commands.findIndex(([name]) => name === 'stopAll') + 1);
+    expect(after.every(([name, , percent]) => name === 'setSpeed' && percent === 0)).toBe(true);
+    expect(speedsOf().at(-1)).toBe(0);
+    expect(speedsOf().filter((percent) => percent !== 0)).toEqual([12]);
+    expect(controller.state().speeds.t1).toBe(0);
+  });
+
+  it('adds no error when a stop all cancels a speed during a plan', async () => {
+    buildEngine();
+    cancellingHub();
+    await runPlan();
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(controller.state().errors).toEqual([]);
+    expect(runOf('t1')).toBe('idle');
+  });
+
+  it('adds no error when a stop all cancels a switch throw during a plan', async () => {
+    buildEngine();
+    let cancel = () => {};
+    boxes.onThrow = () => new Promise<void>((_, reject) => (cancel = () => reject(new Error('cancelled'))));
+    boxes.onStopAll = async () => cancel();
+    await runPlan();
+    expect(boxes.commands).toContainEqual(['throwSwitch', 's1', 'straight']);
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(controller.state().errors).toEqual([]);
+    expect(runOf('t1')).toBe('idle');
+    // The train never left: only the stop's 0.
+    expect(speedsOf()).toEqual([0]);
+  });
+
   it('keeps stored timings on a train save, and marks them stale when class speeds change', async () => {
     buildEngine();
     const stored = controller.state().config.trains[0]!;
