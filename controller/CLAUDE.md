@@ -12,7 +12,7 @@ A Node server with a web page that drives trains and throws track switches throu
 - Start: `npm start`
 - Hardware check: `npm run hardware-check -- [hubCount=3] [seconds=30]`, run by the user in a terminal with Bluetooth access
 
-Environment: `PORT` (default 8080), `DATA_DIR` (default `server/data`), `MQTT_PORT` (default 1883); `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` use an outside broker instead of the built-in one. `DATA_DIR` holds `config.json` (drivers, devices, trains, switches, PIN) and `layout.json` (the track drawing); a bad file is moved to `.bak`, and a part 1 config is converted once, with the original kept as `config.v1.json.bak`.
+Environment: `PORT` (default 8080), `DATA_DIR` (default `server/data`), `MQTT_PORT` (default 1883); `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` use an outside broker instead of the built-in one. `DATA_DIR` holds `config.json` (drivers, devices, trains, switches, PIN) and `layout.json` (the track drawing); a bad file is moved to `.bak`, and a part 1 config is converted once, with the original kept as `config.v1.json.bak`. A version 2 or 3 config is converted to version 4 (plans, timings, class speeds) in the same way, keeping the original as `config.v2.json.bak` or `config.v3.json.bak`; these copies never overwrite an earlier one.
 
 Track layout (part 2, [spec](../docs/specs/2026-12-25-seinhuis-tms-part2-design.md)): `server/src/layout/geometry.ts` is shared with the web page and stays pure (only `import type`); `layout.ts` parses, loads and saves. The web side is `web/src/track/` (drawing, zoom, editor draft) and `web/src/pages/TrackEditor.tsx`.
 
