@@ -382,11 +382,11 @@ Per train card:
 - General: safety margin in seconds (0–10, one decimal), saved as ms with `saveEngineSettings`.
 - Signal rule editor: condition kind "Block" with a block select (from `state.layout.blocks`) and Reserved/Free.
 
-- [ ] **Step 1: Write failing tests**: class speeds round-trip in `saveTrain`; building a plan of three steps and saving sends the exact `PlanConfig`; move up/down reorders; margin 2.5 sends 2500; a block condition is sent as `{ kind: 'block', blockId, state }`.
-- [ ] **Step 2:** `npx vitest run web/src/pages/Settings.test.tsx` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** → PASS.
-- [ ] **Step 5: Commit** `Web: class speeds, plans, safety margin and block rules in settings`.
+- [x] **Step 1: Write failing tests**: class speeds round-trip in `saveTrain`; building a plan of three steps and saving sends the exact `PlanConfig`; move up/down reorders; margin 2.5 sends 2500; a block condition is sent as `{ kind: 'block', blockId, state }`.
+- [x] **Step 2:** `npx vitest run web/src/pages/Settings.test.tsx` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** → PASS.
+- [x] **Step 5: Commit** `Web: class speeds, plans, safety margin and block rules in settings`.
 
 ### Task 13: Docs and final checks
 
