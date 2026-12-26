@@ -586,6 +586,23 @@ describe('other trains during calibration', () => {
     expect(ctx.engine.state().reserved).toEqual({ home: 't2', east: 't1' });
   });
 
+  it('refuses a second calibration toward the free block another calibrating train heads into', async () => {
+    const base = oval();
+    // South gets a stop point facing East, so both trains head into East.
+    const layout = {
+      ...base,
+      blocks: base.blocks.map((b) => (b.id === 'south' ? { ...b, stopPoints: [...b.stopPoints, { x: 2, y: 4, toward: 2 as Point }] } : b)),
+    };
+    const ctx = setup(layout, [train('t1', 'Train 1'), train('t2', 'Train 2')]);
+    ctx.engine.place('t1', 'north', 2, 0, 2);
+    ctx.engine.place('t2', 'south', 2, 4, 2);
+    await ctx.engine.calibrate('t1', 'start');
+    await expect(ctx.engine.calibrate('t2', 'start')).rejects.toThrow('East is reserved by Train 1');
+    await ctx.advance(10);
+    expect(ctx.sent(0, 10, 't2')).toEqual([]);
+    expect(ctx.engine.state().trains.t2).toMatchObject({ run: 'idle', place: place('south', 2, 4, 2) });
+  });
+
   it('refuses to place a train in the block a calibrating train is heading into', async () => {
     const ctx = setup(siding(), [train('t1', 'Train 1'), train('t2', 'Train 2')], [], { w1: 'straight', w2: 'turn' });
     ctx.engine.place('t1', 'siding', 4, 2, 2);

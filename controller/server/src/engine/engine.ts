@@ -538,7 +538,8 @@ export class Engine {
       this.host.report(`${train.name}: ${next.error}`);
       return;
     }
-    const holder = this.reserved.get(next.blockId);
+    // Another calibrating train heading into it holds it too.
+    const holder = this.reserved.get(next.blockId) ?? this.headingInto(next.blockId, trainId);
     if (holder !== undefined && holder !== trainId) {
       throw new Error(`${this.blockName(next.blockId)} is reserved by ${this.trainName(holder)}`);
     }
@@ -589,7 +590,7 @@ export class Engine {
       void this.endCalibration(trainId, record, true, following.error);
       return;
     }
-    const ahead = this.reserved.get(following.blockId);
+    const ahead = this.reserved.get(following.blockId) ?? this.headingInto(following.blockId, trainId);
     if (ahead !== undefined && ahead !== trainId) {
       // Stop before driving on: the train stays in the block it just entered, which it holds.
       const facing = reversed(this.host.layout(), { blockId: next.blockId, ...next.wayIn, toward: next.wayIn.point },
@@ -752,10 +753,10 @@ export class Engine {
     return true;
   }
 
-  /** The calibrating train predicted to enter the block next, if any. */
-  private headingInto(blockId: string): string | undefined {
+  /** The calibrating train (other than `except`) predicted to enter the block next, if any. */
+  private headingInto(blockId: string, except?: string): string | undefined {
     for (const [trainId, { calibration }] of this.trains) {
-      if (calibration?.next.blockId === blockId) return trainId;
+      if (trainId !== except && calibration?.next.blockId === blockId) return trainId;
     }
     return undefined;
   }
