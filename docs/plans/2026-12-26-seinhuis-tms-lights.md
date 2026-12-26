@@ -321,7 +321,7 @@ git commit -m "Lamps and signals in the layout"
 
 **Does NOT cover:** remembering lights between runs (all start off); lights on drivers other than A Series (the fake driver in tests stands in).
 
-- [ ] **Step 1: Write failing tests** in `controller.test.ts`, with a fake driver that has the `light` role and records `setLight` calls
+- [x] **Step 1: Write failing tests** in `controller.test.ts`, with a fake driver that has the `light` role and records `setLight` calls
 
 - `switches a manual light`: `setLight('l1', true)` → driver called with `true`, state `on: true`; failing driver → `on` stays false, error in `errors`.
 - `refuses a light that is not ready` → error `<device> is not ready`, no driver call.
@@ -339,21 +339,21 @@ git commit -m "Lamps and signals in the layout"
 
 In `shutdown.test.ts`: `turns lights off after stop all` — call order `stopAll`, then `lightsOff`, then `close`.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run server/src/controller.test.ts server/src/shutdown.test.ts`
 Expected: FAIL
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 The controller keeps `#lightOn: Map<string, boolean>` (actual) and `#aspects: Map<string, Aspect>` (signals; manual ones set by `setSignal`, start `stop`). `#syncLights()` runs after every `#changed()` cause that can matter (position set or reported, speed set, `stopAll`, config applied, driver `onChange`): it works out each light's wanted state — signal lights from `aspectLights` of their signal's aspect (auto aspect from `signalAspect`), following lights from `followWanted`, manual lights keep their actual state — and for each light whose wanted differs from actual and whose device is ready, calls the driver. Per signal, the lights that go off are sent and awaited before the ones that go on. Calls for one light are serialised so results arrive in order. `lightsOff` sets every light wanted off, sends them in parallel, and races a 1 s limit as `#stop` does. A `setLight` that rejects with `cancelled` (a stop all came in) is not an error: the actual state stays as it was and the next sync tries again; any other rejection is reported once and not retried until the wanted state changes. Delete refusals go into the existing `#edit` change functions. `saveLayout` passes the light and signal ids to `parseLayout`.
 
-- [ ] **Step 4: Run**
+- [x] **Step 4: Run**
 
 Run: `npx vitest run server/src && npx tsc -p server`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/server/src/controller.ts controller/server/src/controller.test.ts controller/server/src/shutdown.ts controller/server/src/shutdown.test.ts
@@ -416,7 +416,7 @@ git commit -m "Light and signal messages"
 
 **Security flag:** none
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 - A Lights section lists `config.lights`; a new light picks a device whose driver has the `light` role (others not offered) and shows the driver's light fields (Output, Power).
 - The Follow choice: Manual / Switch / Train; Switch shows a switch list and Straight / Turn; Train shows a train list and Moving / Stopped. Saving sends `saveLight` with `follow: { kind: 'switch', switchId: 'w1', onWhen: 'turn' }`.
@@ -424,21 +424,21 @@ git commit -m "Light and signal messages"
 - Delete sends `deleteLight` / `deleteSignal`.
 - Every new key exists in both language files (the existing i18n test covers it).
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run web/src/pages/Settings.test.tsx`
 Expected: FAIL
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Lights reuse the existing `Items` / `ItemForm` with role `light`, plus a `FollowField`. Signals get a `SignalForm`. New keys: `lights`, `noLights`, `newLight`, `light`, `follow`, `followManual`, `followSwitch`, `followTrain`, `moving`, `stopped`, `signals`, `noSignals`, `newSignal`, `signal`, `aspect.stop`, `aspect.go`, `aspect.caution`, `none`, `signalManual`, `signalAuto`, `rules`, `addRule`, `addCondition`, `remove`, `on`, `off`, `follows` ("follows {{name}}"), `drivers.aseries.fields.power` already exists. Dutch per Global Constraints.
 
-- [ ] **Step 4: Run**
+- [x] **Step 4: Run**
 
 Run: `npx vitest run web/src/pages/Settings.test.tsx`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/web/src
@@ -547,7 +547,7 @@ git commit -m "Draw lamps and signals and click them while driving"
 Run: `npx vitest run web/src/track/draft.test.ts web/src/pages/TrackEditor.test.tsx`
 Expected: FAIL
 
-- [ ] **Step 3: Implement.** New keys: `modeLights` (Lampen en seinen), `toolLamp`, `toolSignal`, `chooseLight`, `chooseSignal`, `direction`, `placedElsewhere`, `refusedNoTrack`.
+- [ ] **Step 3: Implement.** TrackEditor passes `lights` and `aspects` to `TrackDrawing` (from `State.lights` / `State.signals`), so placed lamps and signals are not drawn as broken. New keys: `modeLights` (Lampen en seinen), `toolLamp`, `toolSignal`, `chooseLight`, `chooseSignal`, `direction`, `placedElsewhere`, `refusedNoTrack`.
 
 - [ ] **Step 4: Run**
 
