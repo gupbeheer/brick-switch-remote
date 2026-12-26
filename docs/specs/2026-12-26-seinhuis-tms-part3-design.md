@@ -79,6 +79,7 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 - On entering a block (by the schedule) the train ramps from its speed to the block's
   class speed over 1000 ms in steps of 200 ms. Departing ramps up the same way; braking
   ramps down to 0 the same way.
+- Direction: placing a train means its forward faces the place's `toward`. Each `reverse` step flips the train's direction (`backwards`), and the engine sends negative speeds while it is backwards; the controller applies the train's own `reverse` setting on top.
 - Class speeds only apply in plans and calibration. While a train runs a plan or a
   calibration its slider is locked: `setSpeed` for it is refused ("<train> runs a plan").
 

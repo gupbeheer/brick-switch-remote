@@ -256,6 +256,7 @@ Behaviour:
 - `start`: train placed and idle, else refused. `run` = `'calibrating'`; computes `nextBlock` from the place (an error ends the run with the error reported and the train never moves); ramps to the start block's class speed; remembers the time.
 - `passing`: records for the block left: a `start` timing (`from` = place key, `to` = wayOut) if it was the starting block, else a `block` timing (`wayIn → wayOut`), with the ms since the block was entered (or since departure). Makes the next block current (entered at its wayIn now), ramps to its class speed, computes the following `nextBlock`; an error there brakes, ends the run and reports it (timings so far are saved).
 - `atStop`: records a `stop` timing for the current block from its wayIn (refused in the starting block, which has no wayIn).
+- All calibration speeds go through the engine's signed-speed helper (negative while the train is `backwards`).
 - `stop`: brakes to 0, saves all recorded timings in one `host.saveTimings` call (only if any), unplaces the train, `run` `'idle'`.
 - Calibration does not reserve blocks beyond the train's own current block; `stopAll` ends it as `stop` without saving.
 
@@ -311,6 +312,8 @@ Behaviour:
 - Lights `World.reserved` = `engine.state().reserved`; lights are synced on every engine change.
 - The engine's own `host.throwSwitch`/`host.setManualSwitch` calls bypass the route check (only browser commands are checked). Manual switches have no id: the check for `setManualSwitch` looks up the cell in the engine's reserved routes (add `Engine.routeOfCell(x: number, y: number): string | null` in engine.ts, tested there).
 - `host.drive` delivers speeds per train in call order (a later speed is never overtaken by an earlier one still in flight); `host.changed` never throws (it catches broadcast errors). Test the order with a slow fake driver.
+- `host.drive(trainId, percent)` gets a signed percent from the engine; the controller multiplies by -1 when the train's own `reverse` setting is on, exactly as the slider path does.
+- `savePlan`/`deletePlan` for a train whose plan is running or paused → refused `"stop the plan first"`.
 - `deleteTrain` calls `engine.trainDeleted` before removing the train from the config.
 - Unknown train ids in all new commands → refused (Review Focus); errors from the engine become `error` replies like existing refusals.
 
