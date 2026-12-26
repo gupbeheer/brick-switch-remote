@@ -392,8 +392,8 @@ export class Controller {
 
   async deleteDevice(id: string): Promise<void> {
     await this.#edit((config) => {
-      if ([...config.trains, ...config.switches].some((item) => item.deviceId === id)) {
-        throw new Error('device still has trains or switches');
+      if ([...config.trains, ...config.switches, ...config.lights].some((item) => item.deviceId === id)) {
+        throw new Error('device still has trains, switches or lights');
       }
       return { ...config, devices: without(config.devices, id) };
     });

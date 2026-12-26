@@ -502,15 +502,23 @@ describe('config edits', () => {
     expect(saved.at(-1)!.devices.map(({ id }) => id)).toEqual(['h1', 'b1', 'm1', 'b2', 'b3']);
   });
 
-  it('refuses to delete a device that has trains or switches', async () => {
+  it('refuses to delete a device that has trains, switches or lights', async () => {
     for (const id of ['h1', 'b1', 'm1']) {
-      await expect(controller.deleteDevice(id)).rejects.toThrow('device still has trains or switches');
+      await expect(controller.deleteDevice(id)).rejects.toThrow('device still has trains, switches or lights');
     }
     expect(saved).toEqual([]);
     await controller.deleteSwitch('s2');
     await controller.deleteDevice('m1');
     expect(controller.state().config.devices.map(({ id }) => id)).toEqual(['h1', 'b1']);
     expect(boards.config.devices).toEqual([]);
+  });
+
+  it('refuses to delete a device that has only lights', async () => {
+    const lit = { id: 'l1', name: 'Lamp', deviceId: 'b2', settings: { output: 'B', power: 100 }, follow: { kind: 'manual' as const } };
+    controller = build({ config: { ...testConfig(), devices: [...testConfig().devices, { ...BOX, id: 'b2' }], lights: [lit] } });
+    await expect(controller.deleteDevice('b2')).rejects.toThrow('device still has trains, switches or lights');
+    expect(saved).toEqual([]);
+    expect(controller.state().config.devices.map(({ id }) => id)).toContain('b2');
   });
 
   it('rejects an invalid switch and saves nothing', async () => {

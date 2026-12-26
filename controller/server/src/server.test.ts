@@ -136,7 +136,7 @@ describe('without a PIN', () => {
     const client = await connect();
     await client.next();
     client.send({ type: 'deleteDevice', id: 'b1' });
-    expect(await client.next()).toEqual(error('device still has trains or switches'));
+    expect(await client.next()).toEqual(error('device still has trains, switches or lights'));
     client.send({ type: 'saveTrain', train: { id: 't2' } });
     expect(await client.next()).toEqual(error('invalid config: trains[1].deviceId'));
   });
