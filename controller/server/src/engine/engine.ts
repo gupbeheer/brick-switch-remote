@@ -3,7 +3,9 @@ import type { Config } from '../config.ts';
 import type { Position } from '../controller.ts';
 import type { Step, Timing } from '../drivers/types.ts';
 import { cellAt, points, type Layout, type Point } from '../layout/geometry.ts';
-import { blockOf, findRoute, portKey, reversed, type Place, type Route } from './graph.ts';
+import {
+  blockOf, findRoute, nextBlock, placeKey, portKey, reversed, type Place, type Port, type Route,
+} from './graph.ts';
 import { systemClock, TimingSource, type Clock, type PositionEvents, type PositionSource } from './positions.ts';
 import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
 
@@ -41,6 +43,27 @@ export interface EngineState {
 }
 
 type LegResult = 'arrived' | 'stopped';
+
+/** Something that ramps its speed: a leg or a calibration run. */
+interface Motion {
+  /** The last speed sent. */
+  speed: number;
+  ramp: unknown[];
+}
+
+/** A calibration run: the train drives on by the switches, the user marks what it passes. */
+interface Calibration extends Motion {
+  /** The block the train is in. */
+  blockId: string;
+  /** Its place key in the starting block, else the way in of the current block. */
+  from: string;
+  /** Still in the starting block. */
+  start: boolean;
+  enteredAt: number;
+  /** The block the engine predicts next. */
+  next: { wayOut: Port; blockId: string; wayIn: Port };
+  timings: Timing[];
+}
 
 /** One run from a place to the stop point of another block. */
 interface Leg {
@@ -81,6 +104,7 @@ interface TrainRecord extends TrainEngineState {
   arrival: Arrival | null;
   leg: Leg | null;
   plan: PlanRun | null;
+  calibration: Calibration | null;
   /** Release timers of blocks the train has left. */
   releases: Map<string, { handle: unknown; at: number }>;
 }
@@ -359,12 +383,17 @@ export class Engine {
     this.notify();
   }
 
-  /** Speed 0 first (from `stopTrain`), then the plan ends. Never rejects. */
+  /**
+   * Speed 0 first (from `stopTrain`), then the plan ends; a calibration run ends without
+   * saving. Never rejects.
+   */
   private stopTrainAndPlan(trainId: string): Promise<void> {
     const stopped = this.stopTrain(trainId);
     const record = this.trains.get(trainId);
-    if (record) this.guard(() => this.endPlan(record));
-    return stopped;
+    if (!record) return stopped;
+    this.guard(() => this.endPlan(record));
+    const calibrated = this.endCalibration(trainId, record, false);
+    return Promise.all([stopped, calibrated]).then(() => undefined);
   }
 
   /** Stops trains whose route lost a block; unplaces trains whose block or stop point is gone. */
@@ -372,6 +401,12 @@ export class Engine {
     const layout = this.host.layout();
     const blocks = new Map(layout.blocks.map((b) => [b.id, b]));
     const removed = new Set<string>();
+    for (const [trainId, record] of this.trains) {
+      const run = record.calibration;
+      if (!run || (blocks.has(run.blockId) && blocks.has(run.next.blockId))) continue;
+      void this.endCalibration(trainId, record, false);
+      removed.add(trainId);
+    }
     for (const [trainId, record] of this.trains) {
       const { leg } = record;
       if (!leg || !leg.blocks.some((id) => !blocks.has(id))) continue;
@@ -382,7 +417,7 @@ export class Engine {
     let unplaced = false;
     for (const [trainId, record] of this.trains) {
       const { place } = record;
-      if (!place || record.leg) continue;
+      if (!place || record.leg || record.calibration) continue;
       // A reversed train stands at no stop point: its cell and facing are enough.
       const block = blocks.get(place.blockId);
       const cell = cellAt(layout, place.x, place.y);
@@ -410,6 +445,141 @@ export class Engine {
     this.releaseAll(trainId, record);
     this.trains.delete(trainId);
     this.reservationsChanged();
+  }
+
+  // --- calibration ---
+
+  /**
+   * One mark of a calibration run: `start` drives off from the train's place, `passing` says
+   * it just entered the next block, `atStop` that it reached the current block's stop point,
+   * `stop` brakes and saves what was measured.
+   */
+  async calibrate(trainId: string, mark: 'start' | 'passing' | 'atStop' | 'stop'): Promise<void> {
+    const train = this.trainConfig(trainId);
+    const record = this.record(trainId);
+    if (mark === 'start') {
+      this.startCalibration(trainId, train, record);
+      return;
+    }
+    const run = record.calibration;
+    if (!run) throw new Error(`${train.name} is not calibrating`);
+    if (mark === 'passing') this.passing(trainId, train, record, run);
+    else if (mark === 'atStop') {
+      if (run.start) throw new Error(`${train.name} has not left its starting block`);
+      const ms = this.clock.now() - run.enteredAt;
+      this.keepTiming(run, { blockId: run.blockId, kind: 'stop', from: run.from, to: null, ms });
+    } else await this.endCalibration(trainId, record, true);
+  }
+
+  private startCalibration(trainId: string, train: Config['trains'][number], record: TrainRecord): void {
+    if (record.run === 'calibrating') throw new Error(`${train.name} is calibrating`);
+    if (record.plan) throw new Error(`${train.name} runs a plan`);
+    if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
+    const place = record.place;
+    if (!place) throw new Error(`${train.name} is not placed`);
+    const speed = this.classSpeed(train, place.blockId);
+    const next = nextBlock(this.host.layout(), place, this.host.positions());
+    if ('error' in next) {
+      // The train never moves.
+      this.host.report(`${train.name}: ${next.error}`);
+      return;
+    }
+    const run: Calibration = {
+      blockId: place.blockId, from: placeKey(place), start: true, enteredAt: this.clock.now(), next,
+      timings: [], speed: 0, ramp: [],
+    };
+    record.calibration = run;
+    record.run = 'calibrating';
+    this.notify();
+    this.rampCalibration(trainId, record, run, speed);
+  }
+
+  /** The train entered the predicted block: time the one it left and drive on. */
+  private passing(trainId: string, train: Config['trains'][number], record: TrainRecord, run: Calibration): void {
+    const now = this.clock.now();
+    const { next } = run;
+    const to = portKey(next.wayOut);
+    this.keepTiming(run, run.start
+      ? { blockId: run.blockId, kind: 'start', from: run.from, to, ms: now - run.enteredAt }
+      : { blockId: run.blockId, kind: 'block', from: run.from, to, ms: now - run.enteredAt });
+
+    const holder = this.reserved.get(next.blockId);
+    if (holder !== undefined && holder !== trainId) {
+      void this.endCalibration(trainId, record, true,
+        `${this.blockName(next.blockId)} is reserved by ${this.trainName(holder)}`);
+      return;
+    }
+    const left = run.blockId;
+    run.blockId = next.blockId;
+    run.from = portKey(next.wayIn);
+    run.start = false;
+    run.enteredAt = now;
+    // Back into a block left earlier: it is held again.
+    const pending = record.releases.get(next.blockId);
+    if (pending) {
+      this.clockClear(pending.handle);
+      record.releases.delete(next.blockId);
+    }
+    this.reserved.set(next.blockId, trainId);
+    this.releaseLater(trainId, record, left, this.host.config().engine.marginMs);
+    this.reservationsChanged();
+
+    const following = nextBlock(this.host.layout(), { entered: next.wayIn }, this.host.positions());
+    if ('error' in following) {
+      void this.endCalibration(trainId, record, true, following.error);
+      return;
+    }
+    run.next = following;
+    this.rampCalibration(trainId, record, run, this.classSpeed(train, run.blockId));
+  }
+
+  /** Keeps the newest timing per key. */
+  private keepTiming(run: Calibration, timing: Timing): void {
+    run.timings = run.timings.filter((t) =>
+      !(t.blockId === timing.blockId && t.kind === timing.kind && t.from === timing.from && t.to === timing.to));
+    run.timings.push(timing);
+  }
+
+  private rampCalibration(trainId: string, record: TrainRecord, run: Calibration, target: number): void {
+    this.rampMotion(run, target, (percent) => {
+      if (record.calibration !== run) return;
+      this.callDrive(trainId, percent).catch((error: unknown) => this.guard(() => {
+        if (record.calibration !== run) return;
+        void this.endCalibration(trainId, record, true, messageOf(error));
+      }));
+    });
+  }
+
+  /**
+   * Ends the calibration run, if any: speed 0 first, then the train is unplaced and, with
+   * `save`, the timings measured are saved in one go. Never rejects.
+   */
+  private endCalibration(trainId: string, record: TrainRecord, save: boolean, error?: string): Promise<void> {
+    const run = record.calibration;
+    if (!run) return Promise.resolve();
+    // No ramp step may follow the 0.
+    this.clearRamp(run);
+    run.speed = 0;
+    const report = (message: string): void =>
+      this.guard(() => this.host.report(`${this.trainName(trainId)}: ${message}`));
+    const stopped = this.callDrive(trainId, 0).catch((e: unknown) => report(messageOf(e)));
+    record.calibration = null;
+    record.run = 'idle';
+    this.releaseAll(trainId, record);
+    record.place = null;
+    record.arrival = null;
+    this.reservationsChanged();
+    if (error !== undefined) report(error);
+    if (!save || run.timings.length === 0) return stopped;
+    const saved = new Promise<void>((resolve) => resolve(this.host.saveTimings(trainId, run.timings)))
+      .catch((e: unknown) => report(messageOf(e)));
+    return Promise.all([stopped, saved]).then(() => undefined);
+  }
+
+  private classSpeed(train: Config['trains'][number], blockId: string): number {
+    const block = this.host.layout().blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error('no such block');
+    return train.classSpeeds[block.speedClass];
   }
 
   // --- legs ---
@@ -488,19 +658,23 @@ export class Engine {
     this.ramp(trainId, record, leg, leg.schedule.entries[0].speed);
   }
 
-  /** From the last speed sent to `target` in steps, the first one now. */
   private ramp(trainId: string, record: TrainRecord, leg: Leg, target: number): void {
-    this.clearRamp(leg);
-    const from = leg.speed;
+    this.rampMotion(leg, target, (percent) => this.send(trainId, record, leg, percent));
+  }
+
+  /** From the last speed sent to `target` in steps, the first one now. */
+  private rampMotion(motion: Motion, target: number, send: (percent: number) => void): void {
+    this.clearRamp(motion);
+    const from = motion.speed;
     const steps = RAMP_MS / RAMP_STEP_MS;
     for (let k = 1; k <= steps; k++) {
       const percent = Math.round(from + ((target - from) * k) / steps);
-      const send = (): void => {
-        leg.speed = percent;
-        this.send(trainId, record, leg, percent);
+      const step = (): void => {
+        motion.speed = percent;
+        send(percent);
       };
-      if (k === 1) send();
-      else leg.ramp.push(this.clock.setTimeout(() => this.guard(send), (k - 1) * RAMP_STEP_MS));
+      if (k === 1) step();
+      else motion.ramp.push(this.clock.setTimeout(() => this.guard(step), (k - 1) * RAMP_STEP_MS));
     }
   }
 
@@ -637,9 +811,9 @@ export class Engine {
 
   // --- helpers ---
 
-  private clearRamp(leg: Leg): void {
-    for (const handle of leg.ramp) this.clock.clearTimeout(handle);
-    leg.ramp = [];
+  private clearRamp(motion: Motion): void {
+    for (const handle of motion.ramp) this.clock.clearTimeout(handle);
+    motion.ramp = [];
   }
 
   private clockClear(handle: unknown): void {
@@ -675,7 +849,7 @@ export class Engine {
     if (!record) {
       record = {
         place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
-        arrival: null, leg: null, plan: null, releases: new Map(),
+        arrival: null, leg: null, plan: null, calibration: null, releases: new Map(),
       };
       this.trains.set(trainId, record);
     }
