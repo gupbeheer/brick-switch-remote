@@ -150,7 +150,11 @@ function setup(layout: Layout, trains: TrainConfig[], plans: PlanConfig[], posit
     /** When a speed above 0 follows a 0 (or comes first): the departures. */
     departures(trainId = 't1'): number[] {
       const own = drives.filter((d) => d.trainId === trainId);
-      return own.filter((d, i) => d.percent > 0 && (i === 0 || own[i - 1].percent === 0)).map((d) => d.at);
+      return own.filter((d, i) => d.percent !== 0 && (i === 0 || own[i - 1].percent === 0)).map((d) => d.at);
+    },
+    /** The speeds sent between `from` and `to` (inclusive). */
+    speeds(from: number, to: number, trainId = 't1'): number[] {
+      return drives.filter((d) => d.trainId === trainId && d.at >= from && d.at <= to).map((d) => d.percent);
     },
     /** When speed 0 was sent. */
     stops(trainId = 't1'): number[] {
@@ -275,6 +279,116 @@ describe('running a plan', () => {
     expect(ctx.reports).toEqual([]);
     expect(ctx.engine.state().trains.t1.place).toEqual(place('a', 2, 0, 6));
     expect(ctx.run()).toEqual({ run: 'idle', step: null });
+  });
+});
+
+describe('direction', () => {
+  /** The buffered line: Train 1 at A facing B, timed both ways (each leg 2500 ms). */
+  function shuttle(steps: Step[]) {
+    const layout = line();
+    const atA = place('a', 2, 0, 2);
+    const ctx = setup(
+      layout,
+      [train('t1', 'Train 1', [...timingsFor(layout, atA, 'b'), ...timingsFor(layout, place('b', 5, 0, 6), 'a')])],
+      [{ trainId: 't1', steps, repeat: false }],
+    );
+    ctx.engine.place('t1', 'a', 2, 0, 2);
+    return ctx;
+  }
+
+  it('after a reverse the leg sends only negative speeds; a second reverse makes them positive again', async () => {
+    const ctx = shuttle([driveTo('b'), reverse, driveTo('a'), reverse, driveTo('b')]);
+    expect(ctx.engine.state().trains.t1.backwards).toBe(false);
+    ctx.engine.startPlan('t1');
+    await ctx.advance(2500);
+    expect(ctx.engine.state().trains.t1.backwards).toBe(true);
+    await ctx.advance(2500);
+    expect(ctx.engine.state().trains.t1.backwards).toBe(false);
+    await ctx.advance(2500);
+    expect(ctx.departures()).toEqual([0, 2500, 5000]);
+    expect(ctx.stops()).toEqual([2500, 5000, 7500]);
+    const first = ctx.speeds(0, 2499);
+    const second = ctx.speeds(2500, 4999).slice(1); // the 0 at 2500 ends the first leg
+    const third = ctx.speeds(5000, 7499).slice(1);
+    expect(first.length).toBeGreaterThan(3);
+    expect(first.every((p) => p > 0)).toBe(true);
+    expect(second.length).toBeGreaterThan(3);
+    expect(second.every((p) => p < 0)).toBe(true);
+    expect(third.every((p) => p > 0)).toBe(true);
+    expect(ctx.engine.state().trains.t1.place).toEqual(place('b', 5, 0, 2));
+  });
+
+  it('a stop while running backwards sends a plain 0, and nothing after it', async () => {
+    const ctx = shuttle([driveTo('b'), reverse, driveTo('a')]);
+    ctx.engine.startPlan('t1');
+    await ctx.advance(3000);
+    expect(ctx.drives.at(-1)!.percent).toBeLessThan(0);
+    await ctx.engine.stopPlan('t1');
+    const last = ctx.drives.at(-1)!;
+    expect(last.at).toBe(3000);
+    expect(Object.is(last.percent, 0)).toBe(true);
+    const count = ctx.drives.length;
+    await ctx.advance(10_000);
+    expect(ctx.drives).toHaveLength(count);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: null, run: 'idle', backwards: false });
+  });
+
+  it('placing resets the direction', async () => {
+    const ctx = shuttle([reverse, wait(1)]);
+    ctx.engine.startPlan('t1');
+    await ctx.advance(1);
+    expect(ctx.engine.state().trains.t1.backwards).toBe(true);
+    await ctx.advance(1000);
+    expect(ctx.run().run).toBe('idle');
+    ctx.engine.place('t1', 'a', 2, 0, 2);
+    expect(ctx.engine.state().trains.t1.backwards).toBe(false);
+    ctx.engine.unplace('t1');
+    expect(ctx.engine.state().trains.t1.backwards).toBe(false);
+  });
+});
+
+describe('layout saves', () => {
+  it('an unchanged save keeps a reversed train and its plan', async () => {
+    const ctx = roundTrip(true);
+    ctx.config = { ...ctx.config, plans: [{ trainId: 't1', steps: [driveTo('south'), reverse, wait(60)], repeat: false }] };
+    ctx.engine.startPlan('t1');
+    await ctx.advance(5000);
+    expect(ctx.run()).toEqual({ run: 'plan', step: 2 });
+    const reversedSouth = place('south', 2, 4, 2);
+    expect(ctx.engine.state().trains.t1.place).toEqual(reversedSouth);
+    ctx.layout = { ...ctx.layout, lamps: [{ x: 9, y: 9, lightId: 'l1' }] };
+    ctx.engine.layoutChanged();
+    expect(ctx.engine.state().trains.t1.place).toEqual(reversedSouth);
+    expect(ctx.engine.state().trains.t1.backwards).toBe(true);
+    expect(ctx.run()).toEqual({ run: 'plan', step: 2 });
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('removing the cell of a reversed train unplaces it, ends the plan and reports it', async () => {
+    const ctx = roundTrip(true);
+    ctx.config = { ...ctx.config, plans: [{ trainId: 't1', steps: [driveTo('south'), reverse, wait(60)], repeat: true }] };
+    ctx.engine.startPlan('t1');
+    await ctx.advance(5000);
+    ctx.layout = { ...ctx.layout, cells: ctx.layout.cells.filter((c) => !(c.x === 2 && c.y === 4)) };
+    ctx.engine.layoutChanged();
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: null, run: 'idle', step: null, backwards: false });
+    expect(ctx.engine.state().reserved).toEqual({});
+    expect(ctx.reports).toEqual(['Train 1: removed from the drawing by a layout change']);
+    await ctx.advance(70_000);
+    expect(ctx.departures()).toEqual([0]);
+  });
+
+  it('a save that removes a block on the route of a planned leg ends the plan and reports it', async () => {
+    const ctx = roundTrip(true);
+    ctx.engine.startPlan('t1');
+    await ctx.advance(1500);
+    ctx.layout = { ...ctx.layout, blocks: ctx.layout.blocks.filter((b) => b.id !== 'east') };
+    ctx.engine.layoutChanged();
+    expect(ctx.drives.at(-1)).toEqual({ at: 1500, trainId: 't1', percent: 0 });
+    expect(ctx.run()).toEqual({ run: 'idle', step: null });
+    expect(ctx.reports).toEqual(['Train 1: removed from the drawing by a layout change']);
+    await ctx.advance(30_000);
+    expect(ctx.departures()).toEqual([0]);
   });
 });
 
@@ -453,7 +567,7 @@ describe('stopping a plan', () => {
     expect(ctx.run()).toEqual({ run: 'idle', step: null });
     await ctx.advance(30_000);
     expect(ctx.departures()).toEqual([0]);
-    expect(ctx.reports).toEqual([]);
+    expect(ctx.reports).toEqual(['Train 1: removed from the drawing by a layout change']);
   });
 });
 

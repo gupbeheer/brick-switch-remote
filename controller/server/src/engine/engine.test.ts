@@ -204,7 +204,7 @@ describe('placing', () => {
     const { engine } = setup(oval(), [train('t1', 'Train 1', [])]);
     engine.place('t1', 'north', 2, 0, 2);
     expect(engine.state().reserved).toEqual({ north: 't1' });
-    expect(engine.state().trains.t1).toEqual({ place: NORTH, run: 'idle', step: null, waiting: null, manualSwitch: null });
+    expect(engine.state().trains.t1).toEqual({ place: NORTH, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false });
   });
 
   it('calls changed on placing', () => {
@@ -631,23 +631,47 @@ describe('layout and trains changing', () => {
     expect(await result).toBe('stopped');
     expect(ctx.engine.state().trains.t1.place).toBeNull();
     expect(ctx.engine.state().reserved).toEqual({});
+    expect(ctx.reports).toEqual(['Train 1: removed from the drawing by a layout change']);
     await ctx.advance(1);
     expect(ctx.drives.at(-1)?.percent).toBe(0);
   });
 
-  it('layoutChanged unplaces a train whose block or stop point is gone', () => {
+  it('layoutChanged unplaces a train whose block or cell is gone, and reports it', () => {
     const ctx = ovalSetup();
     ctx.engine.place('t2', 'west', 0, 2, 0);
     ctx.layout = {
       ...ctx.layout,
       blocks: ctx.layout.blocks
         .filter((b) => b.id !== 'west')
-        .map((b) => (b.id === 'north' ? { ...b, stopPoints: [] } : b)),
+        .map((b) => (b.id === 'north' ? { ...b, cells: b.cells.filter((c) => c.x !== 2) } : b)),
     };
     ctx.engine.layoutChanged();
     expect(ctx.engine.state().trains.t1.place).toBeNull();
     expect(ctx.engine.state().trains.t2.place).toBeNull();
     expect(ctx.engine.state().reserved).toEqual({});
+    expect(ctx.reports).toEqual([
+      'Train 1: removed from the drawing by a layout change',
+      'Train 2: removed from the drawing by a layout change',
+    ]);
+  });
+
+  it('layoutChanged keeps a train whose stop point is gone but whose cell stays', () => {
+    const ctx = ovalSetup();
+    ctx.layout = {
+      ...ctx.layout,
+      blocks: ctx.layout.blocks.map((b) => (b.id === 'north' ? { ...b, stopPoints: [] } : b)),
+    };
+    ctx.engine.layoutChanged();
+    expect(ctx.engine.state().trains.t1.place).toEqual(NORTH);
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('layoutChanged unplaces a train whose cell no longer has its facing', () => {
+    const ctx = ovalSetup();
+    ctx.layout = { ...ctx.layout, cells: ctx.layout.cells.filter((c) => !(c.x === 2 && c.y === 0)) };
+    ctx.engine.layoutChanged();
+    expect(ctx.engine.state().trains.t1.place).toBeNull();
+    expect(ctx.reports).toEqual(['Train 1: removed from the drawing by a layout change']);
   });
 
   it('layoutChanged keeps trains whose blocks stay', async () => {

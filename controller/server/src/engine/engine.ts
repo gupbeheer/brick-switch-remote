@@ -2,7 +2,7 @@
 import type { Config } from '../config.ts';
 import type { Position } from '../controller.ts';
 import type { Step, Timing } from '../drivers/types.ts';
-import type { Layout, Point } from '../layout/geometry.ts';
+import { cellAt, points, type Layout, type Point } from '../layout/geometry.ts';
 import { blockOf, findRoute, portKey, reversed, type Place, type Route } from './graph.ts';
 import { systemClock, TimingSource, type Clock, type PositionEvents, type PositionSource } from './positions.ts';
 import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
@@ -30,6 +30,8 @@ export interface TrainEngineState {
   step: number | null;
   waiting: string | null;
   manualSwitch: { x: number; y: number; position: Position } | null;
+  /** The motor runs backwards: flipped by each `reverse` step, false when placed. */
+  backwards: boolean;
 }
 
 export interface EngineState {
@@ -109,8 +111,9 @@ export class Engine {
           step: record.step,
           waiting: record.waiting,
           manualSwitch: record.manualSwitch,
+          backwards: record.place !== null && record.backwards,
         }
-        : { place: null, run: 'idle', step: null, waiting: null, manualSwitch: null };
+        : { place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
     }
     return { trains, reserved: Object.fromEntries(this.reserved) };
   }
@@ -129,7 +132,9 @@ export class Engine {
     }
     const record = this.record(trainId);
     this.releaseAll(trainId, record);
+    // Its forward faces `toward`.
     record.place = { blockId, x, y, toward };
+    record.backwards = false;
     record.arrival = null;
     this.reserved.set(blockId, trainId);
     this.reservationsChanged();
@@ -311,6 +316,7 @@ export class Engine {
         if (!record.place) throw new Error(`${this.trainName(trainId)} is not placed`);
         // The arrival stays: leaving again uses the stop time of the way in.
         record.place = reversed(this.host.layout(), record.place, this.host.positions());
+        record.backwards = !record.backwards;
         this.notify();
       }
 
@@ -363,24 +369,37 @@ export class Engine {
 
   /** Stops trains whose route lost a block; unplaces trains whose block or stop point is gone. */
   layoutChanged(): void {
-    const blocks = new Map(this.host.layout().blocks.map((b) => [b.id, b]));
-    for (const [trainId, { leg }] of this.trains) {
-      if (leg && leg.blocks.some((id) => !blocks.has(id))) void this.stopTrain(trainId);
+    const layout = this.host.layout();
+    const blocks = new Map(layout.blocks.map((b) => [b.id, b]));
+    const removed = new Set<string>();
+    for (const [trainId, record] of this.trains) {
+      const { leg } = record;
+      if (!leg || !leg.blocks.some((id) => !blocks.has(id))) continue;
+      const planned = record.plan !== null;
+      void this.stopTrainAndPlan(trainId);
+      if (planned || !record.place) removed.add(trainId);
     }
     let unplaced = false;
     for (const [trainId, record] of this.trains) {
       const { place } = record;
       if (!place || record.leg) continue;
+      // A reversed train stands at no stop point: its cell and facing are enough.
       const block = blocks.get(place.blockId);
-      const stands = block?.stopPoints.some((s) => s.x === place.x && s.y === place.y && s.toward === place.toward);
+      const cell = cellAt(layout, place.x, place.y);
+      const stands = block?.cells.some((c) => c.x === place.x && c.y === place.y)
+        && cell !== undefined && points(cell).includes(place.toward);
       if (stands) continue;
       this.endPlan(record);
       this.releaseAll(trainId, record);
       record.place = null;
       record.arrival = null;
       unplaced = true;
+      removed.add(trainId);
     }
     if (unplaced) this.reservationsChanged();
+    for (const trainId of removed) {
+      this.guard(() => this.host.report(`${this.trainName(trainId)}: removed from the drawing by a layout change`));
+    }
   }
 
   /** Stops the train and forgets it. */
@@ -554,10 +573,14 @@ export class Engine {
     }));
   }
 
-  /** `host.drive`, with a synchronous throw turned into a rejection. */
+  /**
+   * `host.drive`, with a synchronous throw turned into a rejection. Every speed goes through
+   * here: negative while the train runs backwards.
+   */
   private callDrive(trainId: string, percent: number): Promise<void> {
+    const signed = this.trains.get(trainId)?.backwards && percent !== 0 ? -percent : percent;
     try {
-      return Promise.resolve(this.host.drive(trainId, percent));
+      return Promise.resolve(this.host.drive(trainId, signed));
     } catch (error) {
       return Promise.reject(error);
     }
@@ -651,7 +674,7 @@ export class Engine {
     let record = this.trains.get(trainId);
     if (!record) {
       record = {
-        place: null, run: 'idle', step: null, waiting: null, manualSwitch: null,
+        place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
         arrival: null, leg: null, plan: null, releases: new Map(),
       };
       this.trains.set(trainId, record);
