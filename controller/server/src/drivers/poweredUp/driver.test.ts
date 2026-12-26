@@ -63,6 +63,44 @@ describe('PoweredUpDriver', () => {
     expect(driver.status().devices['hub-1']).toEqual({ ready: true, status: 'connected', battery: 80 });
   });
 
+  describe('when a hub (re)connects', () => {
+    beforeEach(() => {
+      driver.configure({
+        ...config(),
+        trains: [train, { ...train, id: 't2', settings: { port: 'A' } }],
+      });
+      addHub('AA');
+    });
+
+    it('sends 0 to its train ports before anything else', async () => {
+      const power = vi.spyOn(hubs, 'setPower');
+      await driver.deviceAction('hub-1', 'connect');
+      await driver.setSpeed(train, 40);
+      expect(power.mock.calls).toEqual([['AA', 'B', 0], ['AA', 'A', 0], ['AA', 'B', 40]]);
+      hubs.drop('AA');
+      power.mockClear();
+      await driver.deviceAction('hub-1', 'connect');
+      expect(power.mock.calls).toEqual([['AA', 'B', 0], ['AA', 'A', 0]]);
+    });
+
+    it('leaves a hub that was already connected alone', async () => {
+      await driver.deviceAction('hub-1', 'connect');
+      await driver.setSpeed(train, 40);
+      await driver.deviceAction('hub-1', 'connect');
+      expect(hubs.power.get('AA/B')).toBe(40);
+    });
+
+    it('reports a port that cannot be stopped', async () => {
+      const faults = vi.fn();
+      driver.onFault(faults);
+      vi.spyOn(hubs, 'setPower').mockImplementation((_id, port) =>
+        port === 'A' ? Promise.reject(new Error('no motor on port A')) : Promise.resolve(),
+      );
+      await driver.deviceAction('hub-1', 'connect');
+      expect(faults.mock.calls).toEqual([[{ message: 'could not stop hub Hub AA: no motor on port A' }]]);
+    });
+  });
+
   it('sets the power of the train port', async () => {
     addHub('AA', true);
     await driver.setSpeed(train, 40);

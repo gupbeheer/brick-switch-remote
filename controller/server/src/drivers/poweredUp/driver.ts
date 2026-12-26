@@ -5,6 +5,8 @@ import { POWERED_UP_INFO } from './info.ts';
 
 /** How long `stopAll` waits for the hubs; the limit is 1 s. */
 const STOP_WAIT_MS = 900;
+/** Longer after a connect, when the motors still have to show up. */
+const CONNECT_STOP_WAIT_MS = 3000;
 
 type Fault = { message: string; stopAll?: boolean };
 
@@ -52,7 +54,13 @@ export class PoweredUpDriver implements Driver {
 
   async deviceAction(deviceId: string, action: string): Promise<void> {
     if (action !== 'connect') throw new Error(`unknown action: ${action}`);
-    await this.#hubs.connect(String(this.#device(deviceId).settings.hubId));
+    const hubId = String(this.#device(deviceId).settings.hubId);
+    const connected = this.#connected().has(hubId);
+    await this.#hubs.connect(hubId);
+    if (connected) return;
+    // A motor may still run at the power it had when the link was lost. Nothing is awaited
+    // between the connect and these stops, so no other command gets in first.
+    await this.#stopTrains(new Set([hubId]), CONNECT_STOP_WAIT_MS);
   }
 
   async driverAction(action: string): Promise<void> {
@@ -70,14 +78,7 @@ export class PoweredUpDriver implements Driver {
   }
 
   async stopAll(): Promise<void> {
-    const connected = new Set(this.#hubs.list().filter((hub) => hub.connected).map((hub) => hub.id));
-    // All at once: a slow hub must not delay the others.
-    const stops = this.#config.trains.map((train) => {
-      const device = this.#config.devices.find((item) => item.id === train.deviceId);
-      const hubId = String(device?.settings.hubId);
-      return device && connected.has(hubId) ? this.#stop(train, hubId) : undefined;
-    });
-    await Promise.all(stops);
+    await this.#stopTrains(this.#connected(), STOP_WAIT_MS);
   }
 
   onChange(cb: () => void): void {
@@ -90,12 +91,27 @@ export class PoweredUpDriver implements Driver {
     this.#faultCallbacks.push(cb);
   }
 
+  #connected(): Set<string> {
+    return new Set(this.#hubs.list().filter((hub) => hub.connected).map((hub) => hub.id));
+  }
+
+  /** Stops the trains on the given hubs. */
+  async #stopTrains(hubIds: Set<string>, waitMs: number): Promise<void> {
+    // All at once: a slow hub must not delay the others.
+    const stops = this.#config.trains.map((train) => {
+      const device = this.#config.devices.find((item) => item.id === train.deviceId);
+      const hubId = String(device?.settings.hubId);
+      return device && hubIds.has(hubId) ? this.#stop(train, hubId, waitMs) : undefined;
+    });
+    await Promise.all(stops);
+  }
+
   /** Stops one train; a failure or no answer in time is reported as a fault, not thrown. */
-  async #stop(train: TrainConfig, hubId: string): Promise<void> {
+  async #stop(train: TrainConfig, hubId: string, waitMs: number): Promise<void> {
     const name = this.#hubName(hubId);
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(new Error('no answer')), STOP_WAIT_MS);
+      timer = setTimeout(() => reject(new Error('no answer')), waitMs);
     });
     try {
       await Promise.race([this.setSpeed(train, 0), late]);
