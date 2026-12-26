@@ -459,24 +459,24 @@ git commit -m "Settings: lights and signals"
 
 **Security flag:** none
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 - Lights card: a manual light shows a toggle; clicking sends `setLight` with the opposite of `on`; a light that is not ready has the toggle disabled; a following light shows "follows Switch 3" and no toggle; a light in a signal shows "in signal S1" and no toggle. No lights → the card is not shown.
 - Signals card: each signal shows its aspect; a manual signal has one button per offered aspect (stop and go always, caution when it has a light), the current one pressed (`aria-pressed`), clicking sends `setSignal`; an auto signal has no buttons.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run web/src/pages/Drive.test.tsx`
 Expected: FAIL
 
-- [ ] **Step 3: Implement** two cards below the switches. New key: `inSignal` ("in signal {{name}}"), Dutch "in sein {{name}}".
+- [x] **Step 3: Implement** two cards below the switches. New key: `inSignal` ("in signal {{name}}"), Dutch "in sein {{name}}".
 
-- [ ] **Step 4: Run**
+- [x] **Step 4: Run**
 
 Run: `npx vitest run web/src/pages/Drive.test.tsx && npx tsc -p web`
 Expected: PASS, no type errors
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/web/src
@@ -497,26 +497,26 @@ git commit -m "Drive: lights and signals cards"
 
 **Security flag:** none
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 - A lamp draws a circle in the square's top-left corner with `data-lamp="<lightId>"`: class `on` when on, `off` when off, `broken` (dashed red) when the light does not exist.
 - A signal draws a mast beside the track facing `toward`, one dot per aspect in `has` (stop red, go green, caution yellow), the shown aspect lit (`data-aspect` on the group); unknown signal → `broken`.
 - Drive track: click on a manual lamp sends `setLight` with the opposite state; a following lamp sends nothing and has a `<title>` "follows …"; click on a manual signal sends `setSignal` with `nextAspect`; on an auto signal nothing.
 - Lamps and signals win over the switch under them only when the click is in their own symbol area (corner for a lamp, mast for a signal); elsewhere the switch click still works.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run web/src/track`
 Expected: FAIL
 
-- [ ] **Step 3: Implement** as SVG groups drawn after the track, so they are on top.
+- [x] **Step 3: Implement** as SVG groups drawn after the track, so they are on top.
 
-- [ ] **Step 4: Run**
+- [x] **Step 4: Run**
 
 Run: `npx vitest run web/src/track`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/web/src/track
