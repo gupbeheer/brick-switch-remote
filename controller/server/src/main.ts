@@ -1,7 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { hostname, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, saveConfig } from './config.ts';
 import { Controller } from './controller.ts';
@@ -14,12 +13,8 @@ import { PoweredUpHubs } from './hardware/hubs.ts';
 import { PacketQueue } from './hardware/packetQueue.ts';
 import { loadLayout, saveLayout } from './layout/layout.ts';
 import { startServer } from './server.ts';
+import { createShutdown } from './shutdown.ts';
 import { dataDir, mqttBoards, serverUrls } from './startup.ts';
-
-/** How long the stop packet stays on the air before the process ends. */
-const STOP_ON_AIR_MS = 500;
-/** A hub that does not answer must not keep the server from ending. */
-const SHUTDOWN_TIMEOUT_MS = 5000;
 
 const dir = dataDir(process.env);
 const configPath = join(dir, 'config.json');
@@ -57,20 +52,14 @@ const server = await startServer({
   webDir: fileURLToPath(new URL('../../web/dist', import.meta.url)),
 });
 
-let stopping = false;
-async function shutdown(): Promise<void> {
-  // npm passes a signal on, so one Ctrl-C can arrive twice.
-  if (stopping) return;
-  stopping = true;
-  setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS);
-  // Both start right away, so no command gets in after the stop.
-  await Promise.all([controller.stopAll('shutdown'), server.close()]);
-  await sleep(STOP_ON_AIR_MS);
-  await controller.close();
-  process.exit(0);
-}
-process.on('SIGINT', () => void shutdown());
-process.on('SIGTERM', () => void shutdown());
+const shutdown = createShutdown({ controller, server, exit: (code) => process.exit(code) });
+// SIGHUP: the terminal that runs the server was closed.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => void shutdown(0));
+// A crash must not leave a train running. An unhandled rejection arrives here too.
+process.on('uncaughtException', (error) => {
+  console.error(error);
+  void shutdown(1);
+});
 
 console.log('Seinhuis TMS on:');
 for (const url of serverUrls(server.port, hostname(), networkInterfaces())) console.log(`  ${url}`);
