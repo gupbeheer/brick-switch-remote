@@ -214,18 +214,18 @@ controller/
 
 **Does NOT cover:** what a tap does (Tasks 6 and 8).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `zoomIn(1, 0.3) === 1.5`; `zoomIn(2, 0.3) === 2`; `zoomOut(0.5, 0.3) === 0.5`; `zoomIn('fit', 0.6) === 0.75`; `zoomOut('fit', 0.6) === 0.5`; `fitScale(20, 480) === 0.5`.
   - `loadZoom` with nothing stored is `1`; `saveZoom('fit')` then `loadZoom()` is `'fit'`; a stored `"abc"` loads as `1`.
   - `TrackDrawing` with `crop: true` on cells spanning (2..5, 1..3) draws a viewBox of 6 × 5 cells (one cell margin, clamped to the grid).
-  - Each track cell is one element with role `button` when `onCellTap` is given, an `aria-label` from `labelOf` (default: the symbol kind), and calls `onCellTap(x, y)` on click and on Enter/Space.
+  - Each track cell is one element with role `button` when `onCellTap` is given, an `aria-label` from `labelOf` (default: the symbol kind), and calls `onCellTap(x, y)` on click and on Enter (not Space: Space is the app-wide emergency stop, part 1 spec).
   - A switch with `positionOf` → `"turn"` draws its turn path with the active style and its straight path faint; `null` draws both faint.
   - `outlined` cells get a red outline; `markOpenEnds` marks every open end from `openEnds`; block cells get their block's colour as a light tint.
   - Empty cells are tappable too when `onCellTap` is given and `crop` is false (the editor places on them).
-- [ ] **Step 2: Run** `cd controller && npx vitest run web/src/track` — Expected: FAIL.
-- [ ] **Step 3: Implement.** SVG, one `<g>` per cell. Point coordinates within a cell: sides at the middle of each edge, corners at the corners. A path is `M from Q centre to` (a straight becomes a line). Keep the stroke wide enough to see at 0.5 zoom. Colours with enough contrast on the existing page background.
-- [ ] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p web`.
-- [ ] **Step 5: Commit** `git commit -m "Add the TMS track drawing and zoom"`
+- [x] **Step 2: Run** `cd controller && npx vitest run web/src/track` — Expected: FAIL.
+- [x] **Step 3: Implement.** SVG, one `<g>` per cell. Point coordinates within a cell: sides at the middle of each edge, corners at the corners. A path is `M from Q centre to` (a straight becomes a line). Keep the stroke wide enough to see at 0.5 zoom. Colours with enough contrast on the existing page background.
+- [x] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p web`.
+- [x] **Step 5: Commit** `git commit -m "Add the TMS track drawing and zoom"`
 
 ### Task 6: Drawing on the Drive page
 
@@ -251,7 +251,7 @@ controller/
   - The zoom buttons −, + and Fit change the cell size by the steps in Task 5 and store the zoom; a stored `'fit'` is used on the next render.
   - The Drive page shows switch cards only for switches not linked to any cell.
 - [ ] **Step 2: Run** `cd controller && npx vitest run web/src/track/DriveTrack.test.tsx` — Expected: FAIL.
-- [ ] **Step 3: Implement.** `DriveTrack` sits above the train cards. The drawing area scrolls when larger than its width; Fit measures the area's width (`ResizeObserver`, with a fallback of `window.innerWidth`). Buttons at least 44 px with labels (`aria-label`). New text in both `en.json` and `nl.json`.
+- [ ] **Step 3: Implement.** `DriveTrack` sits above the train cards. The drawing area scrolls when larger than its width; Fit measures the area's width (`ResizeObserver`, with a fallback of `window.innerWidth`). Buttons at least 44 px with labels (`aria-label`). New text in both `en.json` and `nl.json`. Pass a translated `labelOf` and `positionOf` to `TrackDrawing`; it already draws the "by hand" ring on manual switches. Its SVG cells are not disabled by the App's `<fieldset disabled>`, so ignore taps yourself when not connected. Cells react to click and Enter only (Space is the emergency stop).
 - [ ] **Step 4: Run** `cd controller && npx vitest run web/src` — Expected: PASS (includes the i18n key test). Then `npx tsc -p web`.
 - [ ] **Step 5: Commit** `git commit -m "Show the track on the TMS Drive page"`
 
@@ -294,8 +294,8 @@ controller/
 
 **Files:**
 - Create: `controller/web/src/pages/TrackEditor.tsx`
-- Modify: `controller/web/src/pages/Settings.tsx`, `controller/web/src/i18n/en.json`, `controller/web/src/i18n/nl.json`
-- Test: `controller/web/src/pages/TrackEditor.test.tsx`
+- Modify: `controller/web/src/pages/Settings.tsx`, `controller/web/src/i18n/en.json`, `controller/web/src/i18n/nl.json`, `controller/web/src/track/TrackDrawing.tsx` (new optional prop only)
+- Test: `controller/web/src/pages/TrackEditor.test.tsx`, `controller/web/src/track/TrackDrawing.test.tsx` (one new test)
 
 **Interfaces:**
 - Consumes: `Draft`, `Edit`, `Tool`, `newDraft`, `apply`, `undo`, `redo`, `canUndo`, `canRedo`, `isDirty` (Task 7); `TrackDrawing` (Task 5); `openEnds`, `SPEED_CLASSES`, `BLOCK_COLORS`, `SYMBOL_KINDS` (Task 1); `State`, `Send`, `t`; the `error` value from `useServer` (read `controller/web/src/useServer.ts`)
@@ -315,7 +315,12 @@ controller/
   - The open-end count shows next to Save.
   - Links mode: tapping a switch cell shows a list of part 1 switches, marking ones linked elsewhere; picking one applies a `link` edit.
   - Settings has a Track tab that shows the editor.
-- [ ] **Step 2: Run** `cd controller && npx vitest run web/src/pages/TrackEditor.test.tsx` — Expected: FAIL.
+  - After a successful save (the server's `state.layout.version` reaches the sent `baseVersion + 1`), the editor starts a new draft from `state.layout`, so the next Save sends the new version.
+  - A refused edit's message is shown in the current language (Dutch test), not as `apply`'s English text.
+  - Links mode lists only switches that exist in `state.config.switches`.
+  - A manual switch thrown on the Drive page while the draft is not dirty does not make the draft dirty.
+  - `TrackDrawing` with `stopPoints={[{x, y, toward}]}` draws one arrow per stop point (`data-stop-point="x,y,toward"`) on that cell pointing toward the point; the editor passes every block's stop points.
+- [ ] **Step 2: Run** `cd controller && npx vitest run web/src/pages/TrackEditor.test.tsx web/src/track/TrackDrawing.test.tsx` — Expected: FAIL.
 - [ ] **Step 3: Implement.**
   - Grid drawn with `TrackDrawing` (`crop: false`, `markOpenEnds: true`, cells at least 32 px, the grid scrolls), the selected cell highlighted.
   - Palette: straight, curve, switch left/right, manual switch left/right, crossing, crossing diagonal, buffer, eraser; each a button ≥ 44 px with a small drawing and a label.
@@ -323,7 +328,8 @@ controller/
   - Stop points mode: tap adds or turns; a Delete button for the selected stop point.
   - Grid size fields with an Apply button (refusals shown).
   - Unsaved changes: a `beforeunload` handler while dirty, and the tab switch inside Settings asks first.
-  - All text through `t()`, in both language files.
+  - All text through `t()`, in both language files; `apply`'s errors are mapped to translated keys. Pass `labelOf` (translated) and `positionOf` to `TrackDrawing`.
+  - `TrackDrawing` already draws the "by hand" ring on manual switches; do not add a second mark. Its SVG cells are not disabled by `<fieldset disabled>`: ignore taps yourself when not connected.
 - [ ] **Step 4: Run** `cd controller && npx vitest run web/src` — Expected: PASS. Then `npx tsc -p web` and `npm run build:web`.
 - [ ] **Step 5: By hand on the Mac** (the user runs `cd controller && npm run build:web && npm start` in Terminal, opens `http://localhost:8080`, and later the iPad): draw a small loop with two switches, make two blocks, place a stop point, link the switches, save; reload the page and see it kept; throw both switches from the Drive page; check Fit and zoom on a phone.
 - [ ] **Step 6: Commit** `git commit -m "Add the TMS track editor"`
