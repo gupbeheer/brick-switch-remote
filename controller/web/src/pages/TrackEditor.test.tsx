@@ -460,6 +460,35 @@ describe('TrackEditor', () => {
     expect(document.querySelector('[data-signal]')).toBeNull();
   });
 
+  it('keeps the grid in place while choosing lamps and signals', () => {
+    editor(layout([straight]));
+    click('Lights');
+    const grid = () => screen.getByRole('group', { name: 'Track drawing' });
+    const above = () => {
+      const all = [...grid().parentElement!.children];
+      return all.slice(0, all.indexOf(grid())).map((row) => row.textContent);
+    };
+    const before = above();
+    const same = () => expect(above()).toEqual(before);
+    tap(0, 0);
+    same();
+    pick('Light', 'Platform');
+    same();
+    click('Signal');
+    same();
+    // A square without track is refused.
+    tap(2, 2);
+    expect(screen.getByRole('alert')).toBeTruthy();
+    same();
+    tap(1, 1);
+    same();
+    pick('Signal', 'Entry');
+    pick('Direction', 'Left');
+    same();
+    click('Lamp');
+    same();
+  });
+
   it.each([
     ['lamp', { lamps: [{ x: 1, y: 1, lightId: 'gone' }] }, 'Missing lights: 1', 'Lamp', 'Light'],
     ['signal', { signals: [{ x: 1, y: 1, signalId: 'gone', toward: 2 as const }] }, 'Missing signals: 1', 'Signal', 'Signal'],

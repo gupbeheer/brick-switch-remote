@@ -306,6 +306,12 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
     return `${pieceName(cell.kind, cell.hand)}, ${cell.x + 1}, ${cell.y + 1}${name}`;
   }
 
+  const refusalAlert = refusal && (
+    <div className="alert" role="alert">
+      <span>{t(refusal)}</span>
+    </div>
+  );
+
   return (
     <>
       {changedElsewhere && (
@@ -498,22 +504,46 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
         ))}
 
       {mode === 'lights' && (
+        <Row>
+          {LIGHT_TOOLS.map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={lightTool === name}
+              onClick={() => {
+                setLightTool(name);
+                setRefusal(null);
+              }}
+            >
+              {t(LIGHT_TOOL_KEYS[name])}
+            </button>
+          ))}
+        </Row>
+      )}
+
+      {mode !== 'lights' && refusalAlert}
+
+      <div ref={grid} role="group" aria-label={t('trackDrawing')} style={{ overflow: 'auto', maxHeight: '70vh' }}>
+        <TrackDrawing
+          layout={layout}
+          cellPx={CELL_PX}
+          crop={false}
+          markOpenEnds
+          outlined={isBroken}
+          selected={selected}
+          positionOf={positionOf}
+          labelOf={labelOf}
+          stopPoints={layout.blocks.flatMap((item) => item.stopPoints)}
+          onCellTap={tap}
+          lights={lights}
+          aspects={aspects}
+        />
+      </div>
+
+      {/* Below the grid: these rows come and go with what is picked, and would push it around. */}
+      {mode === 'lights' && (
         <>
-          <Row>
-            {LIGHT_TOOLS.map((name) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={lightTool === name}
-                onClick={() => {
-                  setLightTool(name);
-                  setRefusal(null);
-                }}
-              >
-                {t(LIGHT_TOOL_KEYS[name])}
-              </button>
-            ))}
-          </Row>
+          {refusalAlert}
           {lightTool === 'lamp' &&
             (selected ? (
               <Choices
@@ -561,29 +591,6 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
             ))}
         </>
       )}
-
-      {refusal && (
-        <div className="alert" role="alert">
-          <span>{t(refusal)}</span>
-        </div>
-      )}
-
-      <div ref={grid} role="group" aria-label={t('trackDrawing')} style={{ overflow: 'auto', maxHeight: '70vh' }}>
-        <TrackDrawing
-          layout={layout}
-          cellPx={CELL_PX}
-          crop={false}
-          markOpenEnds
-          outlined={isBroken}
-          selected={selected}
-          positionOf={positionOf}
-          labelOf={labelOf}
-          stopPoints={layout.blocks.flatMap((item) => item.stopPoints)}
-          onCellTap={tap}
-          lights={lights}
-          aspects={aspects}
-        />
-      </div>
 
       {/* The key shows the new size after a resize, undo or load. */}
       <form key={`${layout.width}x${layout.height}`} className="row" noValidate onSubmit={resize}>
