@@ -99,7 +99,7 @@ Rules (decided here, not in the spec's words):
 - `nextBlock` follows the switches as they are (`positions` by switch id, manual switches by their `manualPosition`); an unknown position gives `"switch at x,y has no known position"`, a track end `"track ends at x,y"`, a cell in no block `"track at x,y is in no block"`. From `{ entered }` the walk starts inside that cell at that entry point.
 - `reversed`: in the place's cell, the path that has `toward` as an end (for a switch's shared end, the path of its current position, `'straight'` if unknown) → the place with `toward` set to that path's other end.
 
-- [ ] **Step 1: Write failing tests** (build small layouts in the test with a helper; blocks list their cells and stop points):
+- [x] **Step 1: Write failing tests** (build small layouts in the test with a helper; blocks list their cells and stop points):
   - `oval of four blocks, route to the opposite block`: steps visit the two blocks between in order, wayIn/wayOut ports match the cells, `end` is the target's stop point in the travel direction, `switches` empty.
   - `does not turn around`: on a line A–B–C with buffers, from A facing away from B, a route to B errors `"no route to B"`.
   - `motorised switch either way`: a loop with a passing siding; a route into the siding records `{ switchId: 'w1', position: 'turn' }` for the facing switch and the trailing switch at the far end.
@@ -108,10 +108,10 @@ Rules (decided here, not in the spec's words):
   - `crossing`: a figure eight through a crossing cell; the route goes straight over.
   - `nextBlock` from a place and from an entered port; errors for a buffer ahead and a switch with unknown position.
   - `reversed` on a straight cell flips the direction; on a switch's shared end uses the current position.
-- [ ] **Step 2:** `npx vitest run server/src/engine/graph.test.ts` → FAIL (module missing).
-- [ ] **Step 3: Implement** `graph.ts` with only `import type` plus value imports from `../layout/geometry.ts`.
-- [ ] **Step 4:** same command → PASS.
-- [ ] **Step 5: Commit** `Engine: find routes on the layout`.
+- [x] **Step 2:** `npx vitest run server/src/engine/graph.test.ts` → FAIL (module missing).
+- [x] **Step 3: Implement** `graph.ts` with only `import type` plus value imports from `../layout/geometry.ts`.
+- [x] **Step 4:** same command → PASS.
+- [x] **Step 5: Commit** `Engine: find routes on the layout`.
 
 ### Task 3: Leg schedule
 
@@ -309,6 +309,8 @@ Behaviour:
 - `savePlan`/`saveSignal`: a step's or condition's block id not in the layout → refused `"no such block"`.
 - A layout save calls `engine.layoutChanged()`.
 - Lights `World.reserved` = `engine.state().reserved`; lights are synced on every engine change.
+- The engine's own `host.throwSwitch`/`host.setManualSwitch` calls bypass the route check (only browser commands are checked). Manual switches have no id: the check for `setManualSwitch` looks up the cell in the engine's reserved routes (add `Engine.routeOfCell(x: number, y: number): string | null` in engine.ts, tested there).
+- `deleteTrain` calls `engine.trainDeleted` before removing the train from the config.
 - Unknown train ids in all new commands → refused (Review Focus); errors from the engine become `error` replies like existing refusals.
 
 - [ ] **Step 1: Write failing tests**: protocol accepts each new message and rejects a bad `mark`/`toward`; server needs the PIN for each; controller: slider locked during a plan, switch on a route refused, stopAll stops plans, class speed change marks stale, delete train drops plan, `savePlan` with unknown block refused, an auto signal with a block rule turns `go` when a placed train reserves the block, `State.engine` present; an unknown train id in `startPlan` refused.
