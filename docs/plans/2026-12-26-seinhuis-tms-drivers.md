@@ -283,11 +283,11 @@ controller/web/src/
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Failing tests:** a train card whose device is not ready shows "<device name> is not ready" (Dutch: "<naam> is niet gereed") and its slider is disabled; a tap on a drawn switch whose device is not ready sends nothing and shows the same message (replaces "Pair the box first"); the train card shows the device's battery when it has one.
-- [ ] **Step 2: Run** `cd controller && npx vitest run web/src` — Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `cd controller && npm test` — Expected: all pass. Then `npx tsc -p server && npx tsc -p web && npm run build:web`.
-- [ ] **Step 5: Commit** `git commit -m "Show device status on the TMS Drive page"`
+- [x] **Step 1: Failing tests:** a train card whose device is not ready shows "<device name> is not ready" (Dutch: "<naam> is niet gereed") and its slider is disabled; a tap on a drawn switch whose device is not ready sends nothing and shows the same message (replaces "Pair the box first"); the train card shows the device's battery when it has one.
+- [x] **Step 2: Run** `cd controller && npx vitest run web/src` — Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run** `cd controller && npm test` — Expected: all pass. Then `npx tsc -p server && npx tsc -p web && npm run build:web`.
+- [x] **Step 5: Commit** `git commit -m "Show device status on the TMS Drive page"`
 
 ### Task 9: Docs and final check
 
