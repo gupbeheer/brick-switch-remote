@@ -393,14 +393,14 @@ Per train card:
 **Files:**
 - Modify: `controller/CLAUDE.md`, `README.md`, `docs/specs/2026-12-26-seinhuis-tms-part3-design.md` (Status line)
 
-- [ ] **Step 1:** In `controller/CLAUDE.md`, after the "Lights and signals" paragraph, add:
+- [x] **Step 1:** In `controller/CLAUDE.md`, after the "Lights and signals" paragraph, add:
 
 ```
 Plans (part 3, [spec](../docs/specs/2026-12-26-seinhuis-tms-part3-design.md)): `server/src/engine/` holds the pure route finder (`graph.ts`) and leg schedule (`timing.ts`), the position events (`positions.ts`, timings now, sensors in part 4) and the `Engine`, which reaches hardware only through the controller's `EngineHost`. Tests use `FakeClock`. Positions are not saved: after a restart every train is placed again.
 ```
 
-- [ ] **Step 2:** In `README.md`'s Seinhuis TMS section, add a bullet: `Plans: trains drive to blocks, wait and reverse on their own, with routes, block reservation and switch setting, positioned by times you measure once per train.`
-- [ ] **Step 3:** Spec status line → `Status: built on branch tms-part3; hand check pending`.
-- [ ] **Step 4:** `npm test && npx tsc -p server && npx tsc -p web && npm run build:web` → all pass; `git ls-files | grep -i lego` → nothing.
+- [x] **Step 2:** In `README.md`'s Seinhuis TMS section, add a bullet: `Plans: trains drive to blocks, wait and reverse on their own, with routes, block reservation and switch setting, positioned by times you measure once per train.`
+- [x] **Step 3:** Spec status line → `Status: built on branch tms-part3; hand check pending`.
+- [x] **Step 4:** `npm test && npx tsc -p server && npx tsc -p web && npm run build:web` → all pass; `git ls-files | grep -i lego` → nothing.
 - [ ] **Step 5:** Hand check (user, at home): the three checks in the spec's "Hand checks".
-- [ ] **Step 6: Commit** `Docs: part 3 plans`.
+- [x] **Step 6: Commit** `Docs: part 3 plans`.
