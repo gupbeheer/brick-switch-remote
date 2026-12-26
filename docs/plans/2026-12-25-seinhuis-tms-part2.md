@@ -184,16 +184,16 @@ controller/
 
 **Does NOT cover:** compression of large states.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `parseClientMessage` accepts both new messages; refuses `saveLayout` without a number `baseVersion`, and `setManualSwitch` with a non-integer `x` or a `position` other than straight/turn.
   - A `saveLayout` message holding a full 64 × 64 layout (build it in the test) is accepted; a message of 1 MiB + 1 byte is refused with "message too large".
   - Server: an authorised client's `saveLayout` leads to the new `state` with version 1 on two clients; a stale `baseVersion` gives that client `{type:"error", message: "the layout was changed elsewhere"}`; `setManualSwitch` from a client without the PIN is refused like other commands.
   - Update the existing test that sends a message just over 16 KB so it now uses just over 1 MiB.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/protocol.test.ts server/src/server.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement.** In `main.ts`: `const layoutPath = join(dir, 'layout.json')`; `const { layout, warning } = await loadLayout(layoutPath)`; pass `layout`, `layoutWarning: warning` and `saveLayout: (l) => saveLayout(layoutPath, l)` to the Controller.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Run the whole suite** (shared contract and wiring changed): `cd controller && npm test` and `npx tsc -p server && npx tsc -p web` — Expected: all pass.
-- [ ] **Step 6: Commit** `git commit -m "Carry the track layout over the TMS WebSocket"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/protocol.test.ts server/src/server.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement.** In `main.ts`: `const layoutPath = join(dir, 'layout.json')`; `const { layout, warning } = await loadLayout(layoutPath)`; pass `layout`, `layoutWarning: warning` and `saveLayout: (l) => saveLayout(layoutPath, l)` to the Controller.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Run the whole suite** (shared contract and wiring changed): `cd controller && npm test` and `npx tsc -p server && npx tsc -p web` — Expected: all pass.
+- [x] **Step 6: Commit** `git commit -m "Carry the track layout over the TMS WebSocket"`
 
 ### Task 5: Track drawing and zoom
 
