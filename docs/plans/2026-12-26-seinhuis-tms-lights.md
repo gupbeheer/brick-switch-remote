@@ -227,26 +227,26 @@ git commit -m "Lights on A Series outputs"
 
 **Does NOT cover:** block occupancy conditions (reserved).
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 - `followWanted`: switch w1 `onWhen: 'turn'` → `true` when position `turn`, `false` when `straight`, `false` when `null` or missing; train t1 `onWhen: 'moving'` → `true` at speed -20, `false` at 0 and when missing; `onWhen: 'stopped'` the opposite; manual → `null`.
 - `signalAspect`: rules `[go when w1 straight and t1 stopped, caution when w1 turn]` → `go` for straight + 0, `stop` for straight + 30, `caution` for turn, `stop` for `null` position; first matching rule wins when two match; no rules → `stop`; a rule with empty `when` always matches.
 - `aspectLights`: `{ stop: 'r', go: 'g' }` with `go` → `{ r: false, g: true }`; with `caution` (no light) → `{ r: false, g: false }`.
 - `nextAspect`: lights stop + go → stop→go→stop; stop + go + caution → stop→go→caution→stop; only a stop light → stop→go→stop (go turns it off); only a go light → stop→go→stop.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run server/src/lights.test.ts`
 Expected: FAIL (module not found)
 
-- [ ] **Step 3: Implement** the four functions in `lights.ts`.
+- [x] **Step 3: Implement** the four functions in `lights.ts`.
 
-- [ ] **Step 4: Run**
+- [x] **Step 4: Run**
 
 Run: `npx vitest run server/src/lights.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/server/src/lights.ts controller/server/src/lights.test.ts
@@ -334,7 +334,7 @@ git commit -m "Lamps and signals in the layout"
 - `stopAll sets manual signals to stop` and leaves auto signals and plain lights as they were.
 - Refusals (nothing saved): delete a switch a light follows → `light <name> follows this`; delete a switch or train a signal rule uses, or a light a signal uses → `signal <name> uses this`; delete a light shown by a lamp → `light is used in the track layout`; delete a signal placed in the layout → `signal is used in the track layout`.
 - `saveLayout` with an unknown `lightId` or `signalId` → refused.
-- Config change: a light deleted while on → removed from state; a light whose follow changes is synced right away.
+- Config change: a light deleted, or moved to another device or output, while on → the driver gets `setLight(<old config>, false)` before `configure` (as trains get speed 0), and the light is off in state; a light whose follow changes is synced right away; a change of power alone keeps it on and sends nothing from the controller.
 - `lightsOff`: two lights on → both get `false`; a hanging driver → returns within about 1.2 s.
 
 In `shutdown.test.ts`: `turns lights off after stop all` — call order `stopAll`, then `lightsOff`, then `close`.
