@@ -242,7 +242,7 @@ controller/
 
 **Does NOT cover:** editing (Task 8).
 
-- [ ] **Step 1: Failing tests** (with a fake `send` and fake `localStorage`):
+- [x] **Step 1: Failing tests** (with a fake `send` and fake `localStorage`):
   - A linked switch at `"straight"` whose box is paired: a tap sends exactly `{type:"throwSwitch", switchId, position:"turn"}`.
   - Position unknown: a tap opens a choice with Straight and Turn (Dutch: Rechtdoor / Afbuigen); choosing Turn sends one `throwSwitch` with `"turn"`; closing the choice sends nothing.
   - Box not paired: the cell is outlined red and a tap shows "Pair the box first" and sends nothing.
@@ -250,10 +250,10 @@ controller/
   - A manual switch at `"straight"`: a tap sends `{type:"setManualSwitch", x, y, position:"turn"}`; its label includes "by hand"; unknown → the same choice as above, ending in `setManualSwitch`.
   - The zoom buttons −, + and Fit change the cell size by the steps in Task 5 and store the zoom; a stored `'fit'` is used on the next render.
   - The Drive page shows switch cards only for switches not linked to any cell.
-- [ ] **Step 2: Run** `cd controller && npx vitest run web/src/track/DriveTrack.test.tsx` — Expected: FAIL.
-- [ ] **Step 3: Implement.** `DriveTrack` sits above the train cards. The drawing area scrolls when larger than its width; Fit measures the area's width (`ResizeObserver`, with a fallback of `window.innerWidth`). Buttons at least 44 px with labels (`aria-label`). New text in both `en.json` and `nl.json`. Pass a translated `labelOf` and `positionOf` to `TrackDrawing`; it already draws the "by hand" ring on manual switches. Its SVG cells are not disabled by the App's `<fieldset disabled>`, so ignore taps yourself when not connected. Cells react to click and Enter only (Space is the emergency stop).
-- [ ] **Step 4: Run** `cd controller && npx vitest run web/src` — Expected: PASS (includes the i18n key test). Then `npx tsc -p web`.
-- [ ] **Step 5: Commit** `git commit -m "Show the track on the TMS Drive page"`
+- [x] **Step 2: Run** `cd controller && npx vitest run web/src/track/DriveTrack.test.tsx` — Expected: FAIL.
+- [x] **Step 3: Implement.** `DriveTrack` sits above the train cards. The drawing area scrolls when larger than its width; Fit measures the area's width (`ResizeObserver`, with a fallback of `window.innerWidth`). Buttons at least 44 px with labels (`aria-label`). New text in both `en.json` and `nl.json`. Pass a translated `labelOf` and `positionOf` to `TrackDrawing`; it already draws the "by hand" ring on manual switches. Its SVG cells are not disabled by the App's `<fieldset disabled>`, so ignore taps yourself when not connected. Cells react to click and Enter only (Space is the emergency stop).
+- [x] **Step 4: Run** `cd controller && npx vitest run web/src` — Expected: PASS (includes the i18n key test). Then `npx tsc -p web`.
+- [x] **Step 5: Commit** `git commit -m "Show the track on the TMS Drive page"`
 
 ### Task 7: Editor draft
 
