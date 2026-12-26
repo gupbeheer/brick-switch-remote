@@ -195,7 +195,7 @@ Behaviour:
 - `layoutChanged()`: stops (as in `stopAll`, per train) any train whose route contains a block that no longer exists, and unplaces trains whose block or stop point is gone. `trainDeleted` stops and forgets the train.
 - Every state change calls `host.changed()`. A timer callback never throws: errors go to `host.report`.
 
-- [ ] **Step 1: Write failing tests** with `FakeClock`, a fake host recording `drive`/`throwSwitch` calls, and an oval layout of four blocks with timings:
+- [x] **Step 1: Write failing tests** with `FakeClock`, a fake host recording `drive`/`throwSwitch` calls, and an oval layout of four blocks with timings:
   - `place reserves the block`; `place refuses a non-stop-point` and `a block of another train`.
   - `drive throws switches before departure, in route order, then ramps up`: the first `drive` call with a non-zero percent comes after the last `throwSwitch` resolves; percents ramp 0→speed in 5 steps 200 ms apart.
   - `drive follows the schedule`: speed changes to each block's class speed at its `enterAt`; arrives at `stopAt` with place = route end and speed 0.
@@ -206,10 +206,10 @@ Behaviour:
   - `missing timing` → `drive` rejects with `"calibrate <block>"`, nothing reserved, no speed sent.
   - `routeOf` returns the train for a switch on its reserved route.
   - `layoutChanged` with a removed block stops the train.
-- [ ] **Step 2:** `npx vitest run server/src/engine/engine.test.ts` → FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4:** → PASS.
-- [ ] **Step 5: Commit** `Engine: place trains, reserve blocks and drive legs`.
+- [x] **Step 2:** `npx vitest run server/src/engine/engine.test.ts` → FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4:** → PASS.
+- [x] **Step 5: Commit** `Engine: place trains, reserve blocks and drive legs`.
 
 ### Task 6: Plans
 
