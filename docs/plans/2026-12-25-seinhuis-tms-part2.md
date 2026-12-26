@@ -121,17 +121,17 @@ controller/
 
 **Does NOT cover:** the version check against concurrent saves (Task 3).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - A missing file gives `emptyLayout()` and `warning: null`.
   - Corrupt JSON, and valid JSON that fails `parseLayout`, give `emptyLayout()`, the file renamed to `layout.json.bak`, and a `warning` that names the reason.
   - `parseLayout` refuses, naming the field: width 3 or 65; a cell outside the grid; two cells on one position; unknown `kind`; rotation 8 or 1.5; `hand` on a straight; a switch kind without `hand`; `switchId` on a `manualSwitch`; `manualPosition` on a `switch`; `manualPosition` not `straight`, `turn` or `null`; a block name empty after trimming; duplicate block ids; a cell in two blocks; a block cell with no track cell there; unknown `speedClass`; a third stop point in a block; a stop point on a cell outside its block; a stop point whose `toward` is not one of its cell's points; two stop points on the same cell and point; the same `switchId` on two cells; with `switchIds`, a `switchId` not in it; `version` not a whole number ≥ 0.
   - Block names are trimmed and cut to 40 characters; extra fields are dropped from the result.
   - A full 64 × 64 layout of straights parses.
   - `saveLayout` then `loadLayout` round-trips. The save writes a temporary file and renames it; `saveLayout` runs `parseLayout` first and writes nothing for an invalid layout.
-- [ ] **Step 2: Run** `cd controller && npx vitest run server/src/layout/layout.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement** with hand-written checks, in the same style as `controller/server/src/config.ts` (read it: temporary file + rename, `.bak`, file mode 0600).
-- [ ] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p server`.
-- [ ] **Step 5: Commit** `git commit -m "Add TMS layout parsing, load and save"`
+- [x] **Step 2: Run** `cd controller && npx vitest run server/src/layout/layout.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement** with hand-written checks, in the same style as `controller/server/src/config.ts` (read it: temporary file + rename, `.bak`, file mode 0600).
+- [x] **Step 4: Run** the same command — Expected: PASS. Then `npx tsc -p server`.
+- [x] **Step 5: Commit** `git commit -m "Add TMS layout parsing, load and save"`
 
 ### Task 3: Controller owns the layout
 
