@@ -182,8 +182,7 @@ export function TrackEditor({ state, send, serverError }: { state: State; send: 
 
   function save(): void {
     setSession({ ...session, sent: layout });
-    // The protocol gets this message type with the server side of saving.
-    send({ type: 'saveLayout', layout, baseVersion: base.version } as unknown as Parameters<Send>[0]);
+    send({ type: 'saveLayout', layout, baseVersion: base.version });
   }
 
   function load(): void {
