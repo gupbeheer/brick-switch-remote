@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import type { DeviceConfig } from '../../../server/src/drivers/types.ts';
 import { DeviceActions, DeviceStatusLine } from '../components/Device.tsx';
+import { ASPECTS } from '../../../server/src/lights.ts';
 import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
 import { DriveTrack } from '../track/DriveTrack.tsx';
@@ -93,6 +94,79 @@ function TrainCard({ train, state, send, stops }: { train: Train; state: State; 
   );
 }
 
+type Light = State['lights'][number];
+type Signal = State['signals'][number];
+
+/** A toggle for a manual light; otherwise what switches it: a signal, a switch or a train. */
+function LightRow({ light, state, send }: { light: Light; state: State; send: Send }) {
+  const name = light.name || t('light');
+  const signal = state.config.signals.find((item) => Object.values(item.lights).includes(light.id));
+  const { follow } = light;
+
+  function control() {
+    if (signal) return <p>{t('inSignal', { name: signal.name || t('signal') })}</p>;
+    if (follow.kind !== 'manual') {
+      const followed =
+        follow.kind === 'switch'
+          ? state.config.switches.find((item) => item.id === follow.switchId)
+          : state.config.trains.find((item) => item.id === follow.trainId);
+      return <p>{t('follows', { name: followed?.name || t('unnamed') })}</p>;
+    }
+    return (
+      <div className="row">
+        <button
+          type="button"
+          aria-pressed={light.on}
+          disabled={!light.ready}
+          onClick={() => send({ type: 'setLight', lightId: light.id, on: !light.on })}
+        >
+          {t('on')}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="row" role="group" aria-label={name}>
+      <h3>{name}</h3>
+      {control()}
+    </div>
+  );
+}
+
+/** The aspect of a signal, with a button per aspect it offers when it is manual. */
+function SignalRow({ signal, state, send }: { signal: Signal; state: State; send: Send }) {
+  const name = signal.name || t('signal');
+  const { lights } = state.config.signals.find((item) => item.id === signal.id)!;
+  // Stop and go always, caution only with a light, as in nextAspect.
+  const offered = ASPECTS.filter((aspect) => aspect !== 'caution' || lights.caution !== undefined);
+
+  return (
+    <div role="group" aria-label={name}>
+      <div className="row">
+        <h3>{name}</h3>
+        <p>
+          {t('aspect')}: {t(`aspect.${signal.aspect}`)}
+        </p>
+      </div>
+      {signal.mode === 'manual' && (
+        <div className="row">
+          {offered.map((aspect) => (
+            <button
+              key={aspect}
+              type="button"
+              aria-pressed={signal.aspect === aspect}
+              onClick={() => send({ type: 'setSignal', signalId: signal.id, aspect })}
+            >
+              {t(`aspect.${aspect}`)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function Drive({ state, send, stops }: { state: State; send: Send; stops: number }) {
   const { devices, switches, trains } = state.config;
   // Drivers that have to look for a train's device before it can be connected.
@@ -156,6 +230,28 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
           </div>
         );
       })}
+
+      {state.lights.length > 0 && (
+        <>
+          <h2>{t('lights')}</h2>
+          <div className="card">
+            {state.lights.map((light) => (
+              <LightRow key={light.id} light={light} state={state} send={send} />
+            ))}
+          </div>
+        </>
+      )}
+
+      {state.signals.length > 0 && (
+        <>
+          <h2>{t('signals')}</h2>
+          <div className="card">
+            {state.signals.map((signal) => (
+              <SignalRow key={signal.id} signal={signal} state={state} send={send} />
+            ))}
+          </div>
+        </>
+      )}
 
       {switching.length > 0 && <h2>{t('devices')}</h2>}
       {switching.map((device) => (

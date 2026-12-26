@@ -121,6 +121,7 @@
   "light": "Light",
   "follow": "Follow",
   "follows": "follows {name}",
+  "inSignal": "in signal {name}",
   "followManual": "Manual",
   "followSwitch": "Switch",
   "followTrain": "Train",

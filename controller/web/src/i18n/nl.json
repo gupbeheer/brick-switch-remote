@@ -121,6 +121,7 @@
   "light": "Lamp",
   "follow": "Volgt",
   "follows": "volgt {name}",
+  "inSignal": "in sein {name}",
   "followManual": "Handmatig",
   "followSwitch": "Wissel",
   "followTrain": "Trein",

@@ -72,7 +72,7 @@ describe('App with unsaved track changes', () => {
     const state = {
       config: { version: 3, devices: [], drivers: {}, switches: [], trains: [], lights: [], signals: [], hasPin: false },
       layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
-      drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, busy: [], errors: [],
+      drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [], busy: [], errors: [],
     };
     render(<App />);
     act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));
