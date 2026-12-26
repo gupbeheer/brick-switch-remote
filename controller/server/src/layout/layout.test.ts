@@ -185,6 +185,17 @@ describe('loadLayout and saveLayout', () => {
     expect(await readFile(`${path}.bak`, 'utf8')).toBe(text);
   });
 
+  it('never overwrites an earlier backup', async () => {
+    const contents = ['first', 'second', 'third'];
+    const names = ['layout.json.bak', 'layout.json.bak.1', 'layout.json.bak.2'];
+    for (const [i, content] of contents.entries()) {
+      await writeFile(path, content);
+      expect((await loadLayout(path)).warning).toContain(`moved to ${join(dir, names[i]!)} (`);
+    }
+    expect((await readdir(dir)).sort()).toEqual(names);
+    for (const [i, content] of contents.entries()) expect(await readFile(join(dir, names[i]!), 'utf8')).toBe(content);
+  });
+
   it('round-trips, leaving only the file, readable by the owner', async () => {
     await saveLayout(path, sample());
     await saveLayout(path, sample());

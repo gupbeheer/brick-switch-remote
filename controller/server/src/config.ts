@@ -1,5 +1,6 @@
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { backupPath } from './backup.ts';
 import { parseSettings } from './drivers/fields.ts';
 import type { DeviceConfig, DriverInfo, Role, Settings, SwitchConfig, TrainConfig } from './drivers/types.ts';
 
@@ -197,7 +198,8 @@ async function replace(path: string, content: string | Buffer): Promise<void> {
 
 /**
  * A missing file gives an empty config. A part 1 file is converted and saved, after a copy of
- * it goes to `config.v1.json.bak`. An unusable file is moved to `<path>.bak`, with a warning.
+ * it goes to `config.v1.json.bak`. An unusable file is moved aside (see
+ * `backupPath`), with a warning.
  */
 export async function loadConfig(
   path: string,
@@ -219,9 +221,10 @@ export async function loadConfig(
   } catch (error) {
     // A JSON syntax error quotes the file, which holds the PIN.
     const reason = error instanceof SyntaxError ? 'not valid JSON' : (error as Error).message;
-    const warning = `Unusable config, moved to ${path}.bak (${reason})`;
+    const backup = await backupPath(path);
+    const warning = `Unusable config, moved to ${backup} (${reason})`;
     console.error(warning);
-    await rename(path, `${path}.bak`);
+    await rename(path, backup);
     return { config: emptyConfig(), warning };
   }
   // Outside the try: a disk that cannot be written must not get a good file moved away.

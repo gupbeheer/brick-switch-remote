@@ -1,5 +1,6 @@
 // Checks, reads and writes the layout file.
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { backupPath } from '../backup.ts';
 import {
   BLOCK_COLORS, GRID_DEFAULT, GRID_MAX, GRID_MIN, SPEED_CLASSES, SYMBOL_KINDS, points,
   type Block, type Cell, type Layout, type Point, type StopPoint,
@@ -159,7 +160,7 @@ export function parseLayout(json: unknown, switchIds?: ReadonlySet<string>): Lay
   return { version, width, height, cells, blocks };
 }
 
-/** A missing file gives an empty layout; an unusable one is moved to `<path>.bak` first, with a warning. */
+/** A missing file gives an empty layout; an unusable one is moved aside first, with a warning. */
 export async function loadLayout(path: string): Promise<{ layout: Layout; warning: string | null }> {
   let content: string;
   try {
@@ -173,9 +174,10 @@ export async function loadLayout(path: string): Promise<{ layout: Layout; warnin
   } catch (error) {
     // A JSON syntax error quotes the file, which is of no use to the user.
     const reason = error instanceof SyntaxError ? 'not valid JSON' : (error as Error).message;
-    const warning = `Unusable layout, moved to ${path}.bak (${reason})`;
+    const backup = await backupPath(path);
+    const warning = `Unusable layout, moved to ${backup} (${reason})`;
     console.error(warning);
-    await rename(path, `${path}.bak`);
+    await rename(path, backup);
     return { layout: emptyLayout(), warning };
   }
 }
