@@ -531,11 +531,6 @@ describe('other trains during calibration', () => {
     expect(state.reserved).toEqual({ north: 't1', south: 't2' });
     expect(ctx.sent(0, 10, 't2')).toEqual([]);
 
-    // Still held once Train 1 is in East; free once it stopped there.
-    await ctx.engine.calibrate('t1', 'passing');
-    await ctx.advance(10);
-    expect(ctx.engine.state().reserved.east).toBe('t1');
-    expect(ctx.engine.state().trains.t2.waiting).toBe('waiting for East (Train 1)');
     await ctx.engine.calibrate('t1', 'stop');
     await ctx.advance(10);
     expect(ctx.engine.state().reserved.east).toBe('t2');
@@ -544,34 +539,96 @@ describe('other trains during calibration', () => {
     expect(ctx.reports).toEqual([]);
   });
 
-  it('a leg does not throw a switch on the path of a calibrating train', async () => {
+  /** Train 2's leg from Home to East holds Home, Main and East while w1 is being thrown. */
+  async function legHolding() {
     const layout = siding();
-    const home = place('home', 4, 4, 6);
-    const ctx = setup(layout, [train('t1', 'Train 1'), train('t2', 'Train 2', timingsFor(layout, home, 'east'))],
+    const ctx = setup(layout, [train('t1', 'Train 1'), train('t2', 'Train 2', timingsFor(layout, place('home', 4, 4, 6), 'east'))],
       [], { w1: 'turn', w2: 'turn' });
     let open = (): void => {};
     ctx.gate = new Promise<void>((resolve) => (open = resolve));
     ctx.engine.place('t2', 'home', 4, 4, 6);
-    // Train 2 reserves Home, Main and East, then throws w1 (held up by the gate).
     const leg = ctx.engine.drive('t2', 'east');
     await ctx.advance(1);
-    expect(ctx.thrown).toEqual(['w1 straight']);
-    // Train 1 calibrates out of the siding, over w2 into East.
+    expect(ctx.engine.state().reserved).toEqual({ home: 't2', main: 't2', east: 't2' });
+    return { ctx, leg, open };
+  }
+
+  it('refuses to start toward a block another train has reserved; nothing is sent', async () => {
+    const { ctx, leg, open } = await legHolding();
+    ctx.engine.place('t1', 'siding', 4, 2, 2);
+    await expect(ctx.engine.calibrate('t1', 'start')).rejects.toThrow('East is reserved by Train 2');
+    expect(ctx.sent(0, 10)).toEqual([]);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ run: 'idle', place: place('siding', 4, 2, 2) });
+    open();
+    await ctx.advance(10_000);
+    expect(await leg).toBe('arrived');
+  });
+
+  it('at Passing, stops at once when the block after is reserved, keeping the block entered', async () => {
+    const layout = siding();
+    const ctx = setup(layout, [train('t1', 'Train 1'), train('t2', 'Train 2')], [], { w1: 'turn', w2: 'turn' });
+    // Train 2 stands in Home, the block after East.
+    ctx.engine.place('t2', 'home', 4, 4, 6);
     ctx.engine.place('t1', 'siding', 4, 2, 2);
     await ctx.engine.calibrate('t1', 'start');
-    open();
-    await ctx.advance(10);
-    expect(ctx.thrown).toEqual(['w1 straight']);
+    await ctx.advance(1000);
+    const before = ctx.drives.length;
+    await ctx.engine.calibrate('t1', 'passing');
+    // Speed 0 is the only command after the mark.
+    expect(ctx.drives.slice(before).map((d) => [d.trainId, d.percent])).toEqual([['t1', 0]]);
+    await ctx.advance(5000);
+    expect(ctx.drives.slice(before).map((d) => [d.trainId, d.percent])).toEqual([['t1', 0]]);
+    expect(ctx.reports).toEqual(['Train 1: Home is reserved by Train 2']);
+    // The time out of the siding is saved.
+    expect(ctx.saved).toEqual([{ trainId: 't1', timings: [expect.objectContaining({ blockId: 'siding', kind: 'start', ms: 1000 })] }]);
+    // It stands just inside East, facing on, and holds it; Siding is released after the margin.
+    expect(ctx.engine.state().trains.t1).toMatchObject({ run: 'idle', place: place('east', 6, 1, 2) });
+    expect(ctx.engine.state().reserved).toEqual({ home: 't2', east: 't1' });
+  });
+
+  it('a leg does not throw a switch on the path of a calibrating train', async () => {
+    const { ctx, leg } = await waitingAtW2();
+    expect(ctx.thrown).toEqual([]);
     expect(ctx.positions.w2).toBe('turn');
     expect(ctx.engine.state().trains.t2.waiting).toBe('waiting for w2 (Train 1)');
     expect(ctx.sent(0, 20, 't2')).toEqual([]);
 
     await ctx.engine.calibrate('t1', 'stop');
     await ctx.advance(10);
-    expect(ctx.thrown).toEqual(['w1 straight', 'w2 straight']);
+    expect(ctx.thrown).toEqual(['w2 straight']);
     expect(ctx.engine.state().trains.t2.waiting).toBeNull();
     expect(ctx.sent(0, 40, 't2').length).toBeGreaterThan(0);
     void ctx.engine.stopPlan('t2');
     await leg;
   });
+
+  it('stopAll while a leg waits for such a switch throws nothing, sends only 0 and keeps the place', async () => {
+    const { ctx, leg } = await waitingAtW2();
+    await ctx.engine.stopAll();
+    await ctx.advance(10);
+    expect(await leg).toBe('stopped');
+    expect(ctx.thrown).toEqual([]);
+    expect(ctx.sent(0, 30, 't2').map(([, percent]) => percent)).toEqual([0]);
+    expect(ctx.engine.state().trains.t2).toMatchObject({ place: EAST, waiting: null });
+    expect(ctx.engine.state().trains.t1.run).toBe('idle');
+  });
 });
+
+const EAST = place('east', 8, 2, 4);
+
+/**
+ * Train 1 calibrates out of the siding toward East, over w2. Train 2, placed in East by hand
+ * after that, drives round to East again: its leg holds East, Home and Main, and waits at w2.
+ */
+async function waitingAtW2() {
+  const layout = siding();
+  const ctx = setup(layout, [train('t1', 'Train 1'), train('t2', 'Train 2', timingsFor(layout, EAST, 'east'))],
+    [], { w1: 'straight', w2: 'turn' });
+  ctx.engine.place('t1', 'siding', 4, 2, 2);
+  await ctx.engine.calibrate('t1', 'start');
+  ctx.engine.place('t2', 'east', 8, 2, 4);
+  const leg = ctx.engine.drive('t2', 'east');
+  await ctx.advance(10);
+  expect(ctx.engine.state().reserved).toMatchObject({ siding: 't1', east: 't2', home: 't2', main: 't2' });
+  return { ctx, leg };
+}

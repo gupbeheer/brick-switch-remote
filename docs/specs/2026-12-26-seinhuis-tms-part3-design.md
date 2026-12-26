@@ -109,6 +109,12 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   3. "At stop point": records the stop time for the current block and way in.
   4. Stop: brakes. The train is no longer placed.
   A track end or a cell in no block ahead ends the run with a message; the train brakes.
+  Calibration never drives toward a block another train has reserved. Calibrate is refused
+  with "<block> is reserved by <train>" when the predicted next block is, and nothing is
+  sent. At "Passing", when the block after the one just entered is reserved by another
+  train, the train stops at once (speed 0 first) and the run ends with that message,
+  saving what was measured. Unlike the other endings the train stays placed, in the
+  cell where it entered that block and facing on, and keeps holding it.
   Measured times are saved in one go when the run ends by Stop, by such a message or by a
   failed speed command. Saving replaces older entries with the same key. `timingsStale` is
   cleared when a calibration run saves at least one entry.

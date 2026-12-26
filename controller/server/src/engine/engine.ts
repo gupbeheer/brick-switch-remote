@@ -537,6 +537,10 @@ export class Engine {
       this.host.report(`${train.name}: ${next.error}`);
       return;
     }
+    const holder = this.reserved.get(next.blockId);
+    if (holder !== undefined && holder !== trainId) {
+      throw new Error(`${this.blockName(next.blockId)} is reserved by ${this.trainName(holder)}`);
+    }
     const run: Calibration = {
       blockId: place.blockId, from: placeKey(place), start: true, enteredAt: this.clock.now(), next,
       path: this.pathTo(place, next.wayIn), left: [], timings: [], speed: 0, ramp: [],
@@ -582,6 +586,17 @@ export class Engine {
     const following = nextBlock(this.host.layout(), { entered: next.wayIn }, this.host.positions());
     if ('error' in following) {
       void this.endCalibration(trainId, record, true, following.error);
+      return;
+    }
+    const ahead = this.reserved.get(following.blockId);
+    if (ahead !== undefined && ahead !== trainId) {
+      // Stop before driving on: the train stays in the block it just entered, which it holds.
+      const facing = reversed(this.host.layout(), { blockId: next.blockId, ...next.wayIn, toward: next.wayIn.point },
+        this.host.positions());
+      const { point: _point, ...cell } = next.wayIn;
+      void this.endCalibration(trainId, record, true,
+        `${this.blockName(following.blockId)} is reserved by ${this.trainName(ahead)}`,
+        { ...cell, blockId: next.blockId, toward: facing.toward });
       return;
     }
     run.next = following;
@@ -638,10 +653,13 @@ export class Engine {
   }
 
   /**
-   * Ends the calibration run, if any: speed 0 first, then the train is unplaced and, with
-   * `save`, the timings measured are saved in one go. Never rejects.
+   * Ends the calibration run, if any: speed 0 first, then the train is unplaced (or, with
+   * `keep`, stays there holding its blocks) and, with `save`, the timings measured are saved
+   * in one go. Never rejects.
    */
-  private endCalibration(trainId: string, record: TrainRecord, save: boolean, error?: string): Promise<void> {
+  private endCalibration(
+    trainId: string, record: TrainRecord, save: boolean, error?: string, keep?: Place,
+  ): Promise<void> {
     const run = record.calibration;
     if (!run) return Promise.resolve();
     // No ramp step may follow the 0.
@@ -652,8 +670,14 @@ export class Engine {
     const stopped = this.callDrive(trainId, 0).catch((e: unknown) => report(messageOf(e)));
     record.calibration = null;
     record.run = 'idle';
-    this.releaseAll(trainId, record);
-    record.place = null;
+    if (keep) {
+      // Blocks left keep their release margin.
+      record.place = keep;
+      this.reserved.set(keep.blockId, trainId);
+    } else {
+      this.releaseAll(trainId, record);
+      record.place = null;
+    }
     record.arrival = null;
     this.reservationsChanged();
     if (error !== undefined) report(error);
