@@ -262,14 +262,14 @@ controller/web/src/
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `FieldsForm`: number input with min/max/step and the unit shown; checkbox; select with translated option labels; text input; a secret as a password input showing "set"/"not set" and a Clear button that sends `null`; a found field as a select from `found` that also shows a current value missing from the list.
   - `Settings`: "Add device" asks for the driver, then sends `saveDevice` with the driver's default settings plus what was typed; each device shows its translated status and its action buttons (`deviceAction`); Scan sends `driverAction('poweredUp', 'scan')`; the switch form lists only devices whose driver has `switch`; changing the device of a switch to another driver resets its settings to that driver's defaults; the MQTT board password section sends `saveDriverSettings`.
   - `drivers.test.ts`: for every info in `DRIVER_INFOS`, every label key in the spec's list (`drivers.<id>.name`, `.fields.<key>`, `.status.<status>`, `.actions.<action>`, `.options.<key>.<value>`) exists in `en.json` and `nl.json`. Statuses per driver: aseries `paired`, `notPaired`; poweredUp `connected`, `disconnected`; mqtt `online`, `offline`.
-- [ ] **Step 2: Run** `cd controller && npx vitest run web/src/components/FieldsForm.test.tsx web/src/pages/Settings.test.tsx web/src/i18n/drivers.test.ts` — Expected: FAIL.
-- [ ] **Step 3: Implement.** A missing label falls back to the key. Track tab and PIN section unchanged.
-- [ ] **Step 4: Run** the same command — Expected: PASS.
-- [ ] **Step 5: Commit** `git commit -m "Build the TMS hardware settings from driver fields"`
+- [x] **Step 2: Run** `cd controller && npx vitest run web/src/components/FieldsForm.test.tsx web/src/pages/Settings.test.tsx web/src/i18n/drivers.test.ts` — Expected: FAIL.
+- [x] **Step 3: Implement.** A missing label falls back to the key. Track tab and PIN section unchanged.
+- [x] **Step 4: Run** the same command — Expected: PASS.
+- [x] **Step 5: Commit** `git commit -m "Build the TMS hardware settings from driver fields"`
 
 ### Task 8: Drive page and the rest of the web page on device status
 
