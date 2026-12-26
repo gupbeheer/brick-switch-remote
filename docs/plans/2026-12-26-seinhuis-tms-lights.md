@@ -170,7 +170,7 @@ git commit -m "Config version 3 with lights and signals"
 
 **Does NOT cover:** per-box channels (box addresses do not exist yet); a negative light level.
 
-- [ ] **Step 1: Write failing tests** in `driver.test.ts` (FakeAdvertiser, as the existing tests)
+- [x] **Step 1: Write failing tests** in `driver.test.ts` (FakeAdvertiser, as the existing tests)
 
 - `lights a light on its output`: paired box, light on B at power 30 → `setLight(light, true)` resolves; last packet is `packet(0, 30)`; `setLight(light, false)` → `packet(0, 0)`.
 - `keeps a light lit during a pulse on the other output`: light on B on (100) → `throwSwitch` on A straight, power 60 → packets sent are `packet(60, 100)` then `packet(0, 100)`.
@@ -184,21 +184,21 @@ git commit -m "Config version 3 with lights and signals"
 - `check`: light and switch on B → `A Series output B is used by a light and a switch`; light and train on B → `… by a light and a train`; two lights on B → `… by two lights`; light on A, switch on B → `null`. Each written with `channelOf`, so a per-box case can be added next to it later.
 - Pairing with a light on → allowed; after pairing the idle packet carries the light again.
 
-- [ ] **Step 2: Run to verify they fail**
+- [x] **Step 2: Run to verify they fail**
 
 Run: `npx vitest run server/src/drivers/aseries`
 Expected: FAIL
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 The driver keeps `#lights: LightConfig[]` from `configure` and `#lit: Set<string>` (light ids that are on; ids no longer configured are dropped). The level of an output is the power of its lit light, else 0. Each output of a packet takes, in order: the running pulse, the train speed (if not 0), the light level, 0. `#idle()` uses the same rule, and `stopAll` calls `this.#queue.cancel(this.#idle())` after zeroing the speeds instead of `STOP`. `setLight` checks paired, updates `#lit`, then sends exactly as `setSpeed` does (run with `[]`, refresh); on failure it reverts `#lit`. `channelOf` returns `String(item.settings.output)`. Existing train / switch rules move onto `channelOf` too.
 
-- [ ] **Step 4: Run**
+- [x] **Step 4: Run**
 
 Run: `npx vitest run server/src/drivers`
 Expected: PASS (contract included)
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add controller/server/src/drivers/aseries
@@ -346,7 +346,7 @@ Expected: FAIL
 
 - [ ] **Step 3: Implement**
 
-The controller keeps `#lightOn: Map<string, boolean>` (actual) and `#aspects: Map<string, Aspect>` (signals; manual ones set by `setSignal`, start `stop`). `#syncLights()` runs after every `#changed()` cause that can matter (position set or reported, speed set, `stopAll`, config applied, driver `onChange`): it works out each light's wanted state — signal lights from `aspectLights` of their signal's aspect (auto aspect from `signalAspect`), following lights from `followWanted`, manual lights keep their actual state — and for each light whose wanted differs from actual and whose device is ready, calls the driver. Per signal, the lights that go off are sent and awaited before the ones that go on. Calls for one light are serialised so results arrive in order. `lightsOff` sets every light wanted off, sends them in parallel, and races a 1 s limit as `#stop` does. Delete refusals go into the existing `#edit` change functions. `saveLayout` passes the light and signal ids to `parseLayout`.
+The controller keeps `#lightOn: Map<string, boolean>` (actual) and `#aspects: Map<string, Aspect>` (signals; manual ones set by `setSignal`, start `stop`). `#syncLights()` runs after every `#changed()` cause that can matter (position set or reported, speed set, `stopAll`, config applied, driver `onChange`): it works out each light's wanted state — signal lights from `aspectLights` of their signal's aspect (auto aspect from `signalAspect`), following lights from `followWanted`, manual lights keep their actual state — and for each light whose wanted differs from actual and whose device is ready, calls the driver. Per signal, the lights that go off are sent and awaited before the ones that go on. Calls for one light are serialised so results arrive in order. `lightsOff` sets every light wanted off, sends them in parallel, and races a 1 s limit as `#stop` does. A `setLight` that rejects with `cancelled` (a stop all came in) is not an error: the actual state stays as it was and the next sync tries again; any other rejection is reported once and not retried until the wanted state changes. Delete refusals go into the existing `#edit` change functions. `saveLayout` passes the light and signal ids to `parseLayout`.
 
 - [ ] **Step 4: Run**
 
