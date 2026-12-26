@@ -1,0 +1,19 @@
+docs/plans/2026-12-26-seinhuis-tms-drivers.md
+  s_904cad706d0095::t_ec1fa100254956 1-308
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8bae0643c54c22bb2e0bacf412e3aa33072c2aa2",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
