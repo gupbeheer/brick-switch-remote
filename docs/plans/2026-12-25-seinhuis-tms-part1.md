@@ -260,7 +260,7 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
 
 **Security flag:** `none`
 
-- [ ] **Step 1: Write the script.** (Written on branch `tms-drivers` as `controller/server/scripts/hardware-check.ts`, using the drivers, because the part 1 box code is replaced there.) `node scripts/hardware-check.ts [hubCount=3] [seconds=30]`:
+- [ ] **Step 1: Write the script.** (Written on branch `tms-drivers` as `controller/server/scripts/hardware-check.ts`, using the drivers, because the part 1 box code is replaced there.) `node server/scripts/hardware-check.ts [hubCount=3] [seconds=30]`:
   1. Scan and connect `hubCount` hubs, printing each one.
   2. Pair the box.
   3. Run every train at 30 %.
@@ -268,8 +268,8 @@ expect(packet(0, 100)[5].slice(0, 2)).toBe((0x94 ^ 0x0F).toString(16).toUpperCas
   5. Then stop all and exit. Ctrl-C also stops all.
 - [ ] **Step 2: Mac.** The user runs it in a terminal with Bluetooth access. Expected: all hubs stay connected, every pulse moves the switch, and the trains keep running.
 - [ ] **Step 3: Pi** (Pi 5, network cable, Node 24, `cd controller && npm install`). Try in order and stop at the first that passes Step 2's expectations:
-  - (1) `NOBLE_BINDINGS=dbus node scripts/hardware-check.ts`
-  - (2) `sudo systemctl stop bluetooth`, `sudo setcap cap_net_raw+eip $(readlink -f $(which node))`, then `NOBLE_MULTI_ROLE=1 SEINHUIS_ADVERTISER=bleno node scripts/hardware-check.ts`
+  - (1) `NOBLE_BINDINGS=dbus node server/scripts/hardware-check.ts`
+  - (2) `sudo systemctl stop bluetooth`, `sudo setcap cap_net_raw+eip $(readlink -f $(which node))`, then `NOBLE_MULTI_ROLE=1 SEINHUIS_ADVERTISER=bleno node server/scripts/hardware-check.ts`
   - (3) The same as (2), with a USB adapter and `BLENO_HCI_DEVICE_ID=1`
 - [ ] **Step 4: Record** the working option and the measured advertise times in `Seinhuis/session-log.md`, and as the default env in `deploy/seinhuis-tms.service` (Task 13).
 - [ ] **Step 5: Commit** `git commit -m "Add hardware check script"`
