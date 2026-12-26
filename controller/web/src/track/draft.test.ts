@@ -281,6 +281,10 @@ describe('lamps and signals', () => {
     expect(() => run(signal('g1'))).toThrow('no track there');
   });
 
+  test('refuses a signal outside the grid', () => {
+    expect(() => run(signal('g1', 24, 0))).toThrow('outside the grid');
+  });
+
   test('places, moves, replaces and removes signals', () => {
     const track = [tap(straight), tap(straight, 2, 1)];
     expect(run(...track, signal('g1'), signal('g1', 2, 1, 6)).layout.signals).toEqual([

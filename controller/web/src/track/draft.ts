@@ -181,6 +181,7 @@ function placeLamp(layout: Layout, x: number, y: number, lightId: string | null)
 
 /** One signal per square and each on one square; only beside track. */
 function placeSignal(layout: Layout, x: number, y: number, signalId: string | null, toward: Point): Layout {
+  inGrid(layout, x, y);
   const signals = layout.signals.filter((item) => !samePlace(item, { x, y }) && item.signalId !== signalId);
   if (signalId === null) return { ...layout, signals };
   if (!cellAt(layout, x, y)) throw new Error('no track there');

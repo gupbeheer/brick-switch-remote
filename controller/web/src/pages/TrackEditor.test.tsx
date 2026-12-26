@@ -460,6 +460,25 @@ describe('TrackEditor', () => {
     expect(document.querySelector('[data-signal]')).toBeNull();
   });
 
+  it.each([
+    ['lamp', { lamps: [{ x: 1, y: 1, lightId: 'gone' }] }, 'Missing lights: 1', 'Lamp', 'Light'],
+    ['signal', { signals: [{ x: 1, y: 1, signalId: 'gone', toward: 2 as const }] }, 'Missing signals: 1', 'Signal', 'Signal'],
+  ])('sends no save while a placed %s is missing, until it is removed', (_, placed, count, tool, list) => {
+    const { send } = editor({ ...layout([straight]), ...placed });
+    tap(0, 0);
+    expect(screen.getByText(count)).toBeTruthy();
+    expect(screen.getByText('Remove or replace the missing lamps and signals first')).toBeTruthy();
+    expect(button('Save').disabled).toBe(true);
+    click('Lights');
+    click(tool);
+    tap(1, 1);
+    pick(list, 'None');
+    expect(screen.queryByText(count)).toBeNull();
+    expect(screen.queryByText('Remove or replace the missing lamps and signals first')).toBeNull();
+    click('Save');
+    expect(send.mock.lastCall![0].type).toBe('saveLayout');
+  });
+
   it('resizes the grid, or says why not', () => {
     const { send } = editor(layout([straight]));
     const width = screen.getByLabelText('Width');

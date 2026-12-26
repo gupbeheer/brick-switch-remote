@@ -226,6 +226,9 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
   // The server refuses a layout that links to a switch it does not have.
   const isBroken = (cell: Cell) => cell.switchId !== undefined && !switchOf(cell.switchId);
   const broken = layout.cells.filter(isBroken).length;
+  // Lamps and signals likewise: theirs can be deleted in Settings while the draft is unsaved.
+  const brokenLamps = layout.lamps.filter((lamp) => !state.config.lights.some((l) => l.id === lamp.lightId)).length;
+  const brokenSignals = layout.signals.filter((item) => !state.config.signals.some((s) => s.id === item.signalId)).length;
   const hasStopPoint = layout.blocks.some((b) => b.stopPoints.some((s) => s.x === selected?.x && s.y === selected.y));
 
   const lampHere = layout.lamps.find((item) => item.x === selected?.x && item.y === selected.y);
@@ -335,7 +338,7 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
         <button type="button" disabled={!canRedo(draft)} onClick={() => setSession({ ...session, draft: redo(draft) })}>
           {t('redo')}
         </button>
-        <button type="button" disabled={!dirty || saving || broken > 0} onClick={save}>
+        <button type="button" disabled={!dirty || saving || broken + brokenLamps + brokenSignals > 0} onClick={save}>
           {t('save')}
         </button>
         <button
@@ -349,8 +352,11 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
         </button>
         <span>{t('openEnds', { count: openEnds(layout).length })}</span>
         {broken > 0 && <span>{t('missingSwitches', { count: broken })}</span>}
+        {brokenLamps > 0 && <span>{t('missingLights', { count: brokenLamps })}</span>}
+        {brokenSignals > 0 && <span>{t('missingSignals', { count: brokenSignals })}</span>}
       </Row>
       {broken > 0 && <p>{t('fixMissingFirst')}</p>}
+      {brokenLamps + brokenSignals > 0 && <p>{t('fixMissingLightsFirst')}</p>}
 
       {mode === 'track' && (
         <Row>
