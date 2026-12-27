@@ -137,18 +137,23 @@ interface Options {
   plan?: boolean;
   /** Runs inside the host's legStarted, after it is recorded. */
   onLegStarted?: (engine: Engine) => void;
+  /** More timings for t1. */
+  timings?: Timing[];
+  /** More plans. */
+  plans?: Config['plans'];
 }
 
 function setup({
   source, layout: base = oval(), from = NORTH, to = 'south', drawn, sensors = [gate], others = [], plan = false, onLegStarted,
+  timings = [], plans = [],
 }: Options = {}) {
   const layout: Layout = drawn ? { ...base, sensors: drawn } : base;
   const clock = new FakeClock();
   const config: Config = {
     ...emptyConfig(),
-    trains: [train('t1', 'Train 1', timingsFor(layout, from, to)), ...others],
+    trains: [train('t1', 'Train 1', [...timingsFor(layout, from, to), ...timings]), ...others],
     sensors,
-    plans: plan ? [{ trainId: 't1', steps: [{ kind: 'driveTo', blockId: to }], repeat: false }] : [],
+    plans: [...(plan ? [{ trainId: 't1', steps: [{ kind: 'driveTo' as const, blockId: to }], repeat: false }] : []), ...plans],
   };
   const positions: Record<string, Position | null> = {};
   const speeds: Record<string, number> = {};
@@ -160,7 +165,7 @@ function setup({
   const emergencies: string[] = [];
   const reports: string[] = [];
   const ctx = {
-    clock, started, ended, emergencies, reports, drives, speeds, hand,
+    config, clock, started, ended, emergencies, reports, drives, speeds, hand,
     engine: undefined as unknown as Engine,
     /** Held throws wait for this. */
     switchGate: Promise.resolve() as Promise<void>,
@@ -243,7 +248,9 @@ describe('leg hooks', () => {
     await ctx.advance(0);
     expect(ctx.started).toEqual([{ at: 0, trainId: 't1', passes: [{ sensorId: 's1', blockId: 'east', step: 1, at: 2000 }] }]);
     expect(ctx.ended).toEqual([]);
-    await ctx.advance(4500);
+    // On time: without the hit it would be lost.
+    await ctx.hit('s1', 2000);
+    await ctx.advance(2500);
     expect(await done).toBe('arrived');
     expect(ctx.ended).toEqual([{ at: 4500, trainId: 't1' }]);
   });
@@ -514,5 +521,189 @@ describe('sensor hits', () => {
     expect(ctx.ended).toHaveLength(1);
     expect(ctx.reports).toEqual([]);
     expect(ctx.emergencies).toEqual([]);
+  });
+});
+
+const WEST: Place = { blockId: 'west', x: 0, y: 2, toward: 0 };
+const EAST_STOP: Place = { blockId: 'east', x: 4, y: 2, toward: 4 };
+const LOST = 'Train 1 did not pass sensor Gate';
+
+/** The blocks t1 holds. */
+const heldBy = (engine: Engine, trainId = 't1'): string[] =>
+  Object.entries(engine.state().reserved).filter(([, holder]) => holder === trainId).map(([blockId]) => blockId).sort();
+
+/** t1 runs its plan north to south; t2 stands at West with the plan [driveTo east]. */
+function lostSetup() {
+  const layout = oval();
+  const ctx = setup({
+    plan: true,
+    timings: timingsFor(layout, EAST_STOP, 'south'),
+    others: [train('t2', 'Train 2', timingsFor(layout, WEST, 'east'))],
+    plans: [{ trainId: 't2', steps: [{ kind: 'driveTo', blockId: 'east' }], repeat: false }],
+  });
+  ctx.engine.place('t2', WEST.blockId, WEST.x, WEST.y, WEST.toward);
+  return ctx;
+}
+
+/** Runs t1's plan without a hit until it is lost at 3501. */
+async function lose(ctx: ReturnType<typeof lostSetup>): Promise<void> {
+  ctx.engine.startPlan('t1');
+  await ctx.advance(3501);
+}
+
+describe('lost trains', () => {
+  it('a missed window makes the train lost', async () => {
+    const ctx = lostSetup();
+    ctx.engine.startPlan('t1');
+    await ctx.advance(3500);
+    expect(ctx.engine.state().trains.t1.lost).toBeNull();
+    const before = ctx.drives.length;
+    await ctx.advance(1);
+    expect(ctx.drives.slice(before)).toEqual([[3501, 0]]);
+    const t1 = ctx.engine.state().trains.t1;
+    expect(t1).toMatchObject({ place: null, lost: { sensorId: 's1' }, run: 'paused' });
+    // North was released at 3000, after its margin.
+    expect(heldBy(ctx.engine)).toEqual(['east', 'south']);
+    expect(ctx.ended).toEqual([{ at: 3501, trainId: 't1' }]);
+    await ctx.advance(5000);
+    // No ramp step follows the 0, and nothing else is sent.
+    expect(ctx.drives.at(-1)).toEqual([3501, 0]);
+    expect(ctx.drives.filter(([at]) => at >= 3501)).toEqual([[3501, 0]]);
+    expect(ctx.reports.filter((r) => r === LOST)).toHaveLength(1);
+    expect(ctx.ended).toHaveLength(1);
+
+    ctx.engine.startPlan('t2');
+    await ctx.advance(100);
+    expect(ctx.engine.state().trains.t2.waiting).toBe('waiting for East (Train 1)');
+    expect(ctx.started.some((s) => s.trainId === 't2')).toBe(false);
+    expect(ctx.reports.some((r) => r.includes('waiting for each other'))).toBe(false);
+    expect(ctx.emergencies).toEqual([]);
+  });
+
+  it('Place on a held block releases the rest and Resume reruns the step', async () => {
+    const ctx = lostSetup();
+    await lose(ctx);
+    ctx.engine.place('t1', 'east', 4, 2, 4);
+    expect(heldBy(ctx.engine)).toEqual(['east']);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ lost: null, run: 'paused', place: EAST_STOP });
+    ctx.engine.resumePlan('t1');
+    await ctx.advance(0);
+    expect(ctx.started.filter((s) => s.trainId === 't1')).toHaveLength(2);
+    await ctx.advance(2500);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, run: 'idle', lost: null });
+    expect(ctx.reports.filter((r) => r === LOST)).toHaveLength(1);
+  });
+
+  it('Place on a block the lost train does not hold is refused', async () => {
+    const ctx = lostSetup();
+    await lose(ctx);
+    expect(() => ctx.engine.place('t1', 'north', 2, 0, 2)).toThrow('North is not held by Train 1');
+    expect(() => ctx.engine.resumePlan('t1')).toThrow('Train 1 is not placed');
+    expect(ctx.engine.state().trains.t1.lost).toEqual({ sensorId: 's1' });
+  });
+
+  it('Remove releases the blocks and ends the plan', async () => {
+    const ctx = lostSetup();
+    await lose(ctx);
+    ctx.engine.unplace('t1');
+    expect(heldBy(ctx.engine)).toEqual([]);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ run: 'idle', lost: null, place: null });
+  });
+
+  it('Stop plan and emergency stop keep a lost train\'s blocks', async () => {
+    const ctx = lostSetup();
+    await lose(ctx);
+    await ctx.engine.stopPlan('t1');
+    expect(heldBy(ctx.engine)).toEqual(['east', 'south']);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ run: 'idle', lost: { sensorId: 's1' } });
+    await ctx.engine.stopAll();
+    expect(heldBy(ctx.engine)).toEqual(['east', 'south']);
+    expect(ctx.engine.state().trains.t1.lost).toEqual({ sensorId: 's1' });
+    expect(ctx.ended).toHaveLength(1);
+  });
+
+  it('a leg that ends inside a shift leaves no window timer behind', async () => {
+    const ctx = setup({
+      plan: true,
+      drawn: [{ x: 4, y: 2, sensorId: 's1' }, { x: 2, y: 4, sensorId: 's3' }],
+      sensors: [gate, { id: 's3', name: 'Gate 3', deviceId: 'd-sensors', settings: { debounceMs: 2000 } }],
+    });
+    ctx.engine.startPlan('t1');
+    // s3 passes at 4500; a hit at 3000 is in its window and skips s1.
+    await ctx.hit('s3', 3000);
+    expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
+    await ctx.advance(10_000);
+    expect(ctx.engine.state().trains.t1.lost).toBeNull();
+    expect(ctx.reports).toEqual([]);
+    expect(ctx.ended).toHaveLength(1);
+  });
+});
+
+describe('timing check', () => {
+  const two = (): ReturnType<typeof setup> => setup({
+    plan: true,
+    drawn: [{ x: 4, y: 1, sensorId: 's1' }, { x: 4, y: 3, sensorId: 's2' }],
+    sensors: [gate, { id: 's2', name: 'Exit', deviceId: 'd-sensors', settings: { debounceMs: 2000 } }],
+  });
+
+  it('ratio 1.10 gives no suggestion and 1.20 does', async () => {
+    const slow = two();
+    slow.engine.startPlan('t1');
+    await slow.advance(0);
+    expect(slow.started[0].passes.map((p) => [p.sensorId, Math.round(p.at)])).toEqual([['s1', 1333], ['s2', 2667]]);
+    await slow.hit('s1', 1333);
+    await slow.hit('s2', 2800);
+    expect(slow.engine.state().trains.t1.suggestion).toBeNull();
+    await slow.advance(5000);
+    expect(slow.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, suggestion: null, lost: null });
+
+    const slower = two();
+    slower.engine.startPlan('t1');
+    await slower.hit('s1', 1333);
+    await slower.hit('s2', 2933);
+    const suggestion = slower.engine.state().trains.t1.suggestion!;
+    expect(suggestion).toMatchObject({ from: 's1', to: 's2' });
+    expect(suggestion.ratio).toBeCloseTo(1.2, 3);
+    await slower.advance(5000);
+    expect(slower.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
+    const taken = slower.engine.takeSuggestion('t1');
+    expect(taken.blockIds).toEqual(['east']);
+    expect(taken.ratio).toBeCloseTo(1.2, 3);
+    expect(slower.engine.state().trains.t1.suggestion).toBeNull();
+    expect(() => slower.engine.takeSuggestion('t1')).toThrow('Train 1 has no suggestion');
+    expect(() => slower.engine.dismissSuggestion('t1')).toThrow('Train 1 has no suggestion');
+  });
+
+  it('two hits at the same time give no suggestion', async () => {
+    const ctx = two();
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 2000);
+    ctx.engine.sensorHit('s2', 2000);
+    expect(ctx.engine.state().trains.t1.suggestion).toBeNull();
+  });
+
+  async function suggested(): Promise<ReturnType<typeof setup>> {
+    const ctx = two();
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 1333);
+    await ctx.hit('s2', 2933);
+    await ctx.advance(5000);
+    expect(ctx.engine.state().trains.t1.suggestion).not.toBeNull();
+    return ctx;
+  }
+
+  it('a layout change and a calibration drop the suggestion; dismissSuggestion clears it', async () => {
+    const changed = await suggested();
+    changed.engine.layoutChanged();
+    expect(changed.engine.state().trains.t1.suggestion).toBeNull();
+
+    const calibrated = await suggested();
+    await calibrated.engine.calibrate('t1', 'start');
+    expect(calibrated.engine.state().trains.t1.suggestion).toBeNull();
+    await calibrated.engine.calibrate('t1', 'stop');
+
+    const dismissed = await suggested();
+    dismissed.engine.dismissSuggestion('t1');
+    expect(dismissed.engine.state().trains.t1.suggestion).toBeNull();
   });
 });

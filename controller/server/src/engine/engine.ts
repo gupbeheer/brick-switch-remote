@@ -8,7 +8,7 @@ import {
 } from './graph.ts';
 import { systemClock, TimingSource, type Clock, type PositionEvents, type PositionSource } from './positions.ts';
 import { SENSOR_FIELDS } from '../drivers/fields.ts';
-import { passTimes, pickTrain, type SensorPass } from './sensors.ts';
+import { passTimes, pickTrain, windowMs, type SensorPass } from './sensors.ts';
 import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
 
 /** What the engine needs from the controller. It never touches drivers itself. */
@@ -65,7 +65,7 @@ export interface EngineState {
   reserved: Record<string, string>;
 }
 
-type LegResult = 'arrived' | 'stopped';
+export type LegResult = 'arrived' | 'stopped' | 'lost';
 
 /** Something that ramps its speed: a leg or a calibration run. */
 interface Motion {
@@ -124,6 +124,8 @@ interface Leg {
   lastAnchor: { sensorId: string; at: number; pass: SensorPass } | null;
   /** When the train left its start block (its step-0 `left` event); null until then. */
   startLeftAt: number | null;
+  /** Fires when the window of the first pending pass has closed; cleared when the leg ends. */
+  windowTimer: unknown;
   finish(result: LegResult): void;
   fail(error: unknown): void;
 }
@@ -140,7 +142,16 @@ interface PlanRun {
   wake: (() => void) | null;
 }
 
-interface TrainRecord extends Omit<TrainEngineState, 'at' | 'speedError'> {
+/** Times between two sensors that were off: `ratio` = measured / predicted, for these blocks. */
+interface Suggestion {
+  ratio: number;
+  from: string;
+  to: string;
+  blockIds: string[];
+}
+
+interface TrainRecord extends Omit<TrainEngineState, 'at' | 'speedError' | 'suggestion'> {
+  suggestion: Suggestion | null;
   /** How the train reached its place, for leaving it again; null when placed by hand. */
   arrival: Arrival | null;
   leg: Leg | null;
@@ -197,7 +208,9 @@ export class Engine {
           manualSwitch: record.manualSwitch,
           backwards: record.place !== null && record.backwards,
           lost: record.lost,
-          suggestion: record.suggestion,
+          suggestion: record.suggestion && {
+            ratio: record.suggestion.ratio, from: record.suggestion.from, to: record.suggestion.to,
+          },
         }
         : {
           place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
@@ -214,14 +227,18 @@ export class Engine {
     if (!block.stopPoints.some((s) => s.x === x && s.y === y && s.toward === toward)) {
       throw new Error(`${x},${y} is no stop point of ${block.name} in that direction`);
     }
-    if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
+    const record = this.record(trainId);
+    // A lost train's plan is paused: it is placed again on a block it still holds.
+    if (record.lost) {
+      if (this.reserved.get(blockId) !== trainId) throw new Error(`${block.name} is not held by ${train.name}`);
+    } else if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
     // A calibrating train also holds the block it is heading into.
     const holder = this.reserved.get(blockId) ?? this.headingInto(blockId);
     if (holder !== undefined && holder !== trainId) {
       throw new Error(`${block.name} is reserved by ${this.trainName(holder)}`);
     }
-    const record = this.record(trainId);
     this.releaseAll(trainId, record);
+    record.lost = null;
     // Its forward faces `toward`.
     record.place = { blockId, x, y, toward };
     record.backwards = false;
@@ -232,8 +249,12 @@ export class Engine {
 
   unplace(trainId: string): void {
     const train = this.trainConfig(trainId);
-    if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
     const record = this.record(trainId);
+    if (record.lost) {
+      // Remove: its plan ends and every block it still holds is released.
+      this.endPlan(record);
+      record.lost = null;
+    } else if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
     this.releaseAll(trainId, record);
     record.place = null;
     record.arrival = null;
@@ -356,6 +377,7 @@ export class Engine {
         shift: 0,
         lastAnchor: null,
         startLeftAt: null,
+        windowTimer: undefined,
         finish: (result) => {
           if (leg.done) return;
           leg.done = true;
@@ -456,6 +478,7 @@ export class Engine {
     const record = this.trains.get(trainId);
     const run = record?.plan;
     if (!record || !run || record.run !== 'paused') throw new Error(`${train.name} is not paused`);
+    if (record.lost) throw new Error(`${train.name} is not placed`);
     run.pause = false;
     record.run = 'plan';
     this.notify();
@@ -486,6 +509,14 @@ export class Engine {
           // Stopped from outside (a driver failure, a layout save): the plan ends too.
           this.endPlan(record);
           return;
+        }
+        if (result === 'lost') {
+          // Held until the train is placed again and resumed; then this step runs again.
+          record.run = 'paused';
+          this.notify();
+          await new Promise<void>((resume) => (run.wake = resume));
+          if (record.plan !== run) return;
+          continue;
         }
       } else if (step.kind === 'wait') {
         await new Promise<void>((done) => {
@@ -565,6 +596,19 @@ export class Engine {
     this.undrawnReported.clear();
     const layout = this.host.layout();
     const blocks = new Map(layout.blocks.map((b) => [b.id, b]));
+    let dropped = false;
+    for (const record of this.trains.values()) {
+      if (record.suggestion) dropped = true;
+      record.suggestion = null;
+    }
+    // A lost train keeps only the blocks that are still drawn.
+    for (const [blockId, holder] of this.reserved) {
+      if (!blocks.has(blockId) && this.trains.get(holder)?.lost) {
+        this.reserved.delete(blockId);
+        dropped = true;
+      }
+    }
+    if (dropped) this.notify();
     const removed = new Set<string>();
     // A planned train that stood waiting or switching keeps its place: only its plan ends.
     const stopped = new Set<string>();
@@ -661,6 +705,8 @@ export class Engine {
     if (holder !== undefined && holder !== trainId) {
       throw new Error(`${this.blockName(next.blockId)} is reserved by ${this.trainName(holder)}`);
     }
+    // Its times are about to be measured afresh.
+    record.suggestion = null;
     const run: Calibration = {
       blockId: place.blockId, from: placeKey(place), start: true, enteredAt: this.clock.now(), next,
       path: this.pathTo(place, next.wayIn), left: [], timings: [], speed: 0, ramp: [],
@@ -1021,6 +1067,87 @@ export class Engine {
     if (record.leg !== leg || leg.done) return;
     this.source.follow(trainId, leg.schedule, events);
     this.ramp(trainId, record, leg, leg.schedule.entries[0].speed);
+    this.setWindowTimer(trainId, record, leg);
+  }
+
+  /**
+   * One timer for the first pass still pending: once its window has closed (a hit exactly at
+   * its edge still counts) and the pass is still pending, the train is lost.
+   */
+  private setWindowTimer(trainId: string, record: TrainRecord, leg: Leg): void {
+    this.clockClear(leg.windowTimer);
+    leg.windowTimer = undefined;
+    const pass = leg.pending[0];
+    if (!pass || leg.departedAt === null || record.leg !== leg || leg.done) return;
+    const passAt = leg.departedAt + pass.at + leg.shift;
+    const closes = passAt + windowMs(passAt, leg.lastAnchor?.at ?? leg.departedAt);
+    leg.windowTimer = this.clock.setTimeout(() => this.guard(() => {
+      leg.windowTimer = undefined;
+      if (record.leg !== leg || leg.done || leg.pending[0] !== pass) return;
+      this.lose(trainId, record, leg, pass.sensorId);
+    }), closes + 1 - this.clock.now());
+  }
+
+  /**
+   * The train did not pass the sensor in time: speed 0 first, as `stopTrain` does, then it is
+   * unplaced but keeps every block it holds, and its leg ends as lost.
+   */
+  private lose(trainId: string, record: TrainRecord, leg: Leg, sensorId: string): void {
+    // No ramp step may follow the 0.
+    this.clearRamp(leg);
+    leg.speed = 0;
+    this.callDrive(trainId, 0).catch((error: unknown) => this.guard(() => {
+      this.host.report(`${this.trainName(trainId)}: ${messageOf(error)}`);
+    }));
+    this.guard(() => this.source.cancel(trainId));
+    // Blocks it left stay held too, until it is placed again or removed.
+    for (const { handle } of record.releases.values()) this.clockClear(handle);
+    record.releases.clear();
+    record.place = null;
+    record.arrival = null;
+    record.lost = { sensorId };
+    record.leg = null;
+    this.stopWaiting(record, false);
+    record.manualSwitch = null;
+    leg.finish('lost');
+    this.legEnded(trainId, leg);
+    const name = this.host.config().sensors.find((s) => s.id === sensorId)?.name ?? sensorId;
+    this.guard(() => this.host.report(`${this.trainName(trainId)} did not pass sensor ${name}`));
+    this.reservationsChanged();
+  }
+
+  /** Removes and returns the train's suggestion. */
+  takeSuggestion(trainId: string): { ratio: number; blockIds: string[] } {
+    const train = this.trainConfig(trainId);
+    const record = this.trains.get(trainId);
+    const suggestion = record?.suggestion;
+    if (!record || !suggestion) throw new Error(`${train.name} has no suggestion`);
+    record.suggestion = null;
+    this.notify();
+    return { ratio: suggestion.ratio, blockIds: [...suggestion.blockIds] };
+  }
+
+  dismissSuggestion(trainId: string): void {
+    this.takeSuggestion(trainId);
+  }
+
+  /**
+   * Two anchors in a row in one leg: keeps a suggestion when the time between their hits is
+   * more than 15% off the time between their pass times.
+   */
+  private checkTiming(
+    trainId: string, record: TrainRecord, leg: Leg, from: { sensorId: string; at: number; pass: SensorPass },
+    to: SensorPass, at: number,
+  ): void {
+    const measured = at - from.at;
+    const predicted = to.at - from.pass.at;
+    // Neither may be 0: a ratio of 0, or from a zero prediction, means nothing.
+    if (!(predicted > 0) || !(measured > 0)) return;
+    const ratio = measured / predicted;
+    if (!Number.isFinite(ratio) || Math.abs(ratio - 1) <= 0.15) return;
+    const blockIds = [...new Set(leg.route.steps.slice(from.pass.step, to.step + 1).map((s) => s.blockId))];
+    record.suggestion = { ratio, from: from.sensorId, to: to.sensorId, blockIds };
+    this.notify();
   }
 
   /** A sensor saw a train at `at` on the engine's clock. */
@@ -1067,17 +1194,22 @@ export class Engine {
 
   /** The hit belongs to this train's leg: its events still to come move by the difference. */
   private anchor(trainId: string, sensorId: string, at: number): void {
-    const leg = this.trains.get(trainId)!.leg!;
+    const record = this.trains.get(trainId)!;
+    const leg = record.leg!;
     const index = leg.pending.findIndex((p) => p.sensorId === sensorId);
     const pass = leg.pending[index];
     const delta = at - (leg.departedAt! + pass.at + leg.shift);
+    const previous = leg.lastAnchor;
     leg.shift += delta;
     leg.pending = leg.pending.slice(index + 1);
     leg.lastAnchor = { sensorId, at, pass };
     this.blockHits.set(pass.blockId, at);
+    if (previous) this.checkTiming(trainId, record, leg, previous, pass, at);
     // Events now in the past fire inside the shift: the leg may have ended there, so touch
     // nothing of it after this without checking `record.leg === leg` first.
     this.source.shift(trainId, delta);
+    // The next window counts from this anchor; a leg that ended has no timer left.
+    if (record.leg === leg && !leg.done) this.setWindowTimer(trainId, record, leg);
   }
 
   /** A train calibrates, or moves without a leg: where trains are is not known well enough. */
@@ -1115,6 +1247,8 @@ export class Engine {
 
   /** Tells the host a leg that departed is over; call once per leg, wherever it ends. */
   private legEnded(trainId: string, leg: Leg): void {
+    this.clockClear(leg.windowTimer);
+    leg.windowTimer = undefined;
     if (leg.departedAt === null) return;
     this.guard(() => this.host.legEnded?.(trainId));
   }
@@ -1148,6 +1282,8 @@ export class Engine {
     record.place = leg.route.end;
     record.arrival = { wayIn: portKey(last.wayIn!), stopMs: leg.schedule.stopAt - entry.enterAt };
     record.leg = null;
+    // Sensors it did not pass any more do not count.
+    leg.pending = [];
     leg.finish('arrived');
     this.legEnded(trainId, leg);
     this.notify();
