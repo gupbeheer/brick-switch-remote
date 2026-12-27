@@ -509,14 +509,14 @@ describe('TrackEditor', () => {
     const { send } = editor({ ...layout([straight]), ...placed });
     tap(0, 0);
     expect(screen.getByText(count)).toBeTruthy();
-    expect(screen.getByText('Remove or replace the missing lamps and signals first')).toBeTruthy();
+    expect(screen.getByText('Remove or replace the missing lamps, signals and sensors first')).toBeTruthy();
     expect(button('Save').disabled).toBe(true);
     click('Lights');
     click(tool);
     tap(1, 1);
     pick(list, 'None');
     expect(screen.queryByText(count)).toBeNull();
-    expect(screen.queryByText('Remove or replace the missing lamps and signals first')).toBeNull();
+    expect(screen.queryByText('Remove or replace the missing lamps, signals and sensors first')).toBeNull();
     click('Save');
     expect(send.mock.lastCall![0].type).toBe('saveLayout');
   });
@@ -562,7 +562,7 @@ describe('TrackEditor', () => {
     const { send } = editor({ ...layout([straight], 3, [{ ...yard, cells: [{ x: 1, y: 1 }] }]), sensors: [{ x: 1, y: 1, sensorId: 'gone' }] });
     tap(0, 0);
     expect(screen.getByText('Missing sensors: 1')).toBeTruthy();
-    expect(screen.getByText('Remove or replace the missing lamps and signals first')).toBeTruthy();
+    expect(screen.getByText('Remove or replace the missing lamps, signals and sensors first')).toBeTruthy();
     expect(button('Save').disabled).toBe(true);
     click('Lights');
     click('Sensor');

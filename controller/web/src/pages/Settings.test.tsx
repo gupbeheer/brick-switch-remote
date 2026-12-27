@@ -145,7 +145,7 @@ describe('Settings hardware', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scan for hubs' }));
     expect(send.mock.calls).toEqual([[{ type: 'driverAction', driver: 'poweredUp', action: 'scan' }]]);
     expect(screen.getByText('Found: Red hub')).toBeTruthy();
-    expect(screen.getAllByText('Add a device first.')).toHaveLength(3);
+    expect(screen.getAllByText('Add a device first.')).toHaveLength(4);
   });
 
   const devicesOf = (name: string) =>
@@ -156,6 +156,33 @@ describe('Settings hardware', () => {
     expect(devicesOf('New switch')).toEqual(['Yard box', 'Station board']);
     expect(devicesOf('Yard entry')).toEqual(['Yard box', 'Station board']);
     expect(devicesOf('New train')).toEqual(['Loco hub', 'Yard box']);
+  });
+
+  it('adds a sensor on a device whose driver has the role', () => {
+    const send = settings();
+    expect(devicesOf('New sensor')).toEqual(['Station board']);
+    expect(field('New sensor', 'Ignore repeats within (ms)').value).toBe('2000');
+    expect(field('New sensor', 'Sensor number').value).toBe('0');
+    change(form('New sensor'), 'Name', 'Gate');
+    submit('New sensor');
+    expect(send.mock.calls).toEqual([
+      [{
+        type: 'saveSensor',
+        sensor: { id: expect.any(String), name: 'Gate', deviceId: 'd3', settings: { debounceMs: 2000, index: 0 } },
+      }],
+    ]);
+    expect(field('New sensor', 'Name').value).toBe('');
+  });
+
+  it('deletes a sensor', () => {
+    const gate = { id: 'n1', name: 'Gate', deviceId: 'd3', settings: { debounceMs: 2000, index: 3 } };
+    const send = settings({ config: { ...state().config, sensors: [gate] } });
+    submit('Gate');
+    fireEvent.click(form('Gate').getByRole('button', { name: 'Delete' }));
+    expect(send.mock.calls).toEqual([
+      [{ type: 'saveSensor', sensor: gate }],
+      [{ type: 'deleteSensor', id: 'n1' }],
+    ]);
   });
 
   it('adds a train with the defaults of its driver', () => {
@@ -689,6 +716,38 @@ describe('Settings in test mode', () => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  const SPEED_ERROR = 'Cargo: Speed error (%)';
+  const withSpeedError = (speedError: number) => ({
+    ...testMode,
+    engine: {
+      reserved: {},
+      trains: {
+        t1: {
+          place: null, at: null, run: 'idle' as const, step: null, waiting: null, manualSwitch: null,
+          backwards: false, lost: null, suggestion: null, speedError,
+        },
+      },
+    },
+  });
+
+  it('shows the speed error only in test mode and sends setSpeedError', () => {
+    settings({ config: testMode.config });
+    expect(screen.queryByLabelText('Speed error (%)')).toBeNull();
+    cleanup();
+
+    const send = vi.fn();
+    const before = state(withSpeedError(-10));
+    const { rerender } = render(<Settings state={before} send={send} serverError={null} />);
+    expect(form(SPEED_ERROR).getByRole('heading').textContent).toBe('Runs -10% slower or faster than its times');
+    const input = field(SPEED_ERROR, 'Speed error (%)');
+    expect([input.value, input.min, input.max, input.step]).toEqual(['-10', '-50', '50', '5']);
+    change(form(SPEED_ERROR), 'Speed error (%)', '20');
+    submit(SPEED_ERROR);
+    expect(send.mock.calls).toEqual([[{ type: 'setSpeedError', trainId: 't1', percent: 20 }]]);
+    rerender(<Settings state={before} send={send} serverError="only in test mode" />);
+    expect(form(SPEED_ERROR).getByRole('alert').textContent).toBe('Error: only in test mode');
   });
 
   it('offers no estimate on real hardware', () => {

@@ -1,10 +1,10 @@
 import { createContext, useContext, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
-import { defaults } from '../../../server/src/drivers/fields.ts';
+import { defaults, sensorFieldsOf } from '../../../server/src/drivers/fields.ts';
 import type {
   Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, PlanConfig, Settings as Values, SignalConfig, Step,
-  SwitchConfig, TrainConfig,
+  SensorConfig, SwitchConfig, TrainConfig,
 } from '../../../server/src/drivers/types.ts';
 import { estimateTimings, timingKey, withEstimate } from '../../../server/src/engine/estimate.ts';
 import { DEFAULT_CLASS_SPEEDS, SPEED_CLASSES } from '../../../server/src/layout/geometry.ts';
@@ -348,9 +348,10 @@ function FollowField({ follow, state, onChange }: { follow: Follow; state: State
 }
 
 const ITEMS = {
-  train: { fields: 'trainFields', list: 'trains', title: 'newTrain', unnamed: 'unnamed' },
-  switch: { fields: 'switchFields', list: 'switches', title: 'newSwitch', unnamed: 'switch' },
-  light: { fields: 'lightFields', list: 'lights', title: 'newLight', unnamed: 'light' },
+  train: { fields: (driver: DriverInfo) => driver.trainFields, list: 'trains', title: 'newTrain', unnamed: 'unnamed' },
+  switch: { fields: (driver: DriverInfo) => driver.switchFields, list: 'switches', title: 'newSwitch', unnamed: 'switch' },
+  light: { fields: (driver: DriverInfo) => driver.lightFields, list: 'lights', title: 'newLight', unnamed: 'light' },
+  sensor: { fields: sensorFieldsOf, list: 'sensors', title: 'newSensor', unnamed: 'sensor' },
 } as const;
 
 /** The roles that have a list on this page. */
@@ -361,14 +362,14 @@ const SPEED_LABELS = { fast: 'speedFast', normal: 'speedNormal', slow: 'speedSlo
 interface ItemProps {
   role: ItemRole;
   /** Absent for the form that adds one. */
-  item?: TrainConfig | SwitchConfig | LightConfig;
+  item?: TrainConfig | SwitchConfig | LightConfig | SensorConfig;
   state: State;
   send: Send;
   /** Shown after the form, told whether the class speeds have unsaved edits. */
   after?: (speedsEdited: boolean) => ReactNode;
 }
 
-/** A train, switch or light: a device whose driver has the role, and that driver's fields. */
+/** A train, switch, light or sensor: a device whose driver has the role, and that driver's fields. */
 function ItemForm({ role, item, state, send, after }: ItemProps) {
   const [name, setName] = useState(item?.name ?? '');
   const [deviceId, setDeviceId] = useState(item?.deviceId);
@@ -389,7 +390,7 @@ function ItemForm({ role, item, state, send, after }: ItemProps) {
   // The estimate needs no device: it stays for a train whose device fits no driver here.
   if (!device) return item ? <>{after?.(false)}</> : <p>{t('needDevice')}</p>;
   const driver = state.drivers.find((other) => other.id === device.driver)!;
-  const fields = driver[ITEMS[role].fields];
+  const fields = ITEMS[role].fields(driver);
   // Another driver has other settings, so they start at its defaults.
   const settings = edited?.driver === driver.id ? edited.settings : defaults(fields);
 
@@ -400,7 +401,8 @@ function ItemForm({ role, item, state, send, after }: ItemProps) {
       const { timings, timingsStale } = item && 'timings' in item ? item : { timings: [], timingsStale: false };
       send({ type: 'saveTrain', train: { ...next, classSpeeds: speeds, timings, timingsStale } });
     } else if (role === 'switch') send({ type: 'saveSwitch', switch: next });
-    else send({ type: 'saveLight', light: { ...next, follow } });
+    else if (role === 'light') send({ type: 'saveLight', light: { ...next, follow } });
+    else send({ type: 'saveSensor', sensor: next });
     sentSave();
     if (item) return;
     setName('');
@@ -410,7 +412,9 @@ function ItemForm({ role, item, state, send, after }: ItemProps) {
     setSpeeds(DEFAULT_CLASS_SPEEDS);
   };
   const remove = () => {
-    const type = ({ train: 'deleteTrain', switch: 'deleteSwitch', light: 'deleteLight' } as const)[role];
+    const type = (
+      { train: 'deleteTrain', switch: 'deleteSwitch', light: 'deleteLight', sensor: 'deleteSensor' } as const
+    )[role];
     send({ type, id: item!.id });
   };
   const { title, unnamed } = ITEMS[role];
@@ -436,6 +440,7 @@ function ItemForm({ role, item, state, send, after }: ItemProps) {
         </label>
         <FieldsForm
           driver={driver.id}
+          labels={role === 'sensor' ? 'sensorFields' : 'fields'}
           fields={fields}
           value={settings}
           found={state.found[driver.id]}
@@ -560,11 +565,47 @@ function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig
   );
 }
 
+/** Test mode only: how much slower or faster the simulated train runs than its times. */
+function SpeedErrorForm({ train, state, send }: { train: TrainConfig; state: State; send: Send }) {
+  const current = state.engine.trains[train.id]?.speedError ?? 0;
+  const [percent, setPercent] = useState(String(current));
+  const [refusal, sentSave] = useRefusal();
+  const save = () => {
+    send({ type: 'setSpeedError', trainId: train.id, percent: Number(percent) });
+    sentSave();
+  };
+  return (
+    <form
+      className="card"
+      aria-label={`${train.name || t('unnamed')}: ${t('speedErrorPercent')}`}
+      onSubmit={submit(save)}
+    >
+      <h3>{t('speedError', { n: current })}</h3>
+      <label>
+        {t('speedErrorPercent')}
+        <input
+          type="number"
+          min={-50}
+          max={50}
+          step={5}
+          required
+          value={percent}
+          onChange={({ target }) => setPercent(target.value)}
+        />
+      </label>
+      <div className="row">
+        <button type="submit">{t('apply')}</button>
+      </div>
+      {refusal}
+    </form>
+  );
+}
+
 /**
  * A form starts again when its item changes on the server, but not for new times: an estimate
  * must not throw away unsaved edits.
  */
-function formKey(item: TrainConfig | SwitchConfig | LightConfig): string {
+function formKey(item: TrainConfig | SwitchConfig | LightConfig | SensorConfig): string {
   if (!('timings' in item)) return JSON.stringify(item);
   const { timings: _timings, timingsStale: _stale, ...rest } = item;
   return JSON.stringify(rest);
@@ -583,7 +624,12 @@ function Items({ role, title, state, send }: { role: ItemRole; title: ReactNode;
           state={state}
           send={send}
           after={state.simulation && role === 'train'
-            ? (speedsEdited) => <EstimateForm train={item as TrainConfig} state={state} send={send} speedsEdited={speedsEdited} />
+            ? (speedsEdited) => (
+              <>
+                <EstimateForm train={item as TrainConfig} state={state} send={send} speedsEdited={speedsEdited} />
+                <SpeedErrorForm train={item as TrainConfig} state={state} send={send} />
+              </>
+            )
             : undefined}
         />
       ))}
@@ -1011,6 +1057,7 @@ function Hardware({ state, send, serverError, connected = true }: Props) {
       <Items role="switch" title={t('switches')} state={state} send={counted} />
       <Items role="train" title={t('trains')} state={state} send={counted} />
       <Items role="light" title={t('lights')} state={state} send={counted} />
+      <Items role="sensor" title={t('sensors')} state={state} send={counted} />
       <Signals state={state} send={counted} />
       <Plans state={state} send={counted} />
 

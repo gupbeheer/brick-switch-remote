@@ -4,6 +4,8 @@ import { t } from '../i18n/i18n.ts';
 interface Props {
   /** Driver id, for the labels. */
   driver: string;
+  /** Which of the driver's label groups the keys are in. */
+  labels?: 'fields' | 'sensorFields';
   fields: readonly Field[];
   value: Settings;
   /** The driver's found items, for `found` fields. */
@@ -21,14 +23,14 @@ function mayClear(label: string): boolean {
 }
 
 /** The inputs for one field list of a driver. A secret that is cleared gets null. */
-export function FieldsForm({ driver, fields, value, found = [], secretsSet = [], onChange }: Props) {
+export function FieldsForm({ driver, labels = 'fields', fields, value, found = [], secretsSet = [], onChange }: Props) {
   const set = (key: string, next: Settings[string] | null) => onChange({ ...value, [key]: next } as Settings);
 
   return (
     <>
       {fields.map((field) => {
         const { key } = field;
-        const label = t(`drivers.${driver}.fields.${key}`);
+        const label = t(`drivers.${driver}.${labels}.${key}`);
         const current = value[key];
         switch (field.type) {
           case 'number':
