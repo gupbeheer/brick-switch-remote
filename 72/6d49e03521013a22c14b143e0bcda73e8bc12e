@@ -1,0 +1,19 @@
+docs/plans/2026-12-27-seinhuis-tms-part4-sensors.md
+  s_904cad706d0095::t_5afc8ec1399172 103,109-112,181,186-189,327,332-335,361,364-367
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "726d49e03521013a22c14b143e0bcda73e8bc12e",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
