@@ -35,7 +35,7 @@ Try a track, its switches, signals and plans before building it, with no real ha
   - `start` for each stop point → each way out ahead of it,
   with the same keys `schedule` looks up (see timing.ts). `ms = max(1, round(cells × 1000 / (cellsPerSecond × speed / 100)))`, where `cells` is the number of cells along that path inside the block (a stop or start counts the stop point's cell as half) and `speed` is the block's class speed for that train.
 - Command `estimateTimings {trainId, cellsPerSecond}` (PIN, test mode only, else refused with "only in test mode"; cellsPerSecond 0.1–20): estimates with the given cellsPerSecond and the train's current class speeds, replaces all of the train's earlier estimated times with them, keeps every measured time and adds no estimate for its key. Afterwards `timingsStale` is true only if it was true and the train still has measured times. Saves, broadcasts.
-- A calibrated time for a key replaces an estimated one and has no `estimated`.
+- A calibrated time for a key replaces an estimated one and has no `estimated`. Calibrate by hand at 1×: the Passing presses are timed on the sped-up clock, so presses at 10× give times 10 times too long, and the train then runs 10 times too slowly for them.
 
 ## State and messages
 - `State.simulation: { speedUp: 1 | 2 | 5 | 10 } | null` (null outside test mode).
