@@ -400,7 +400,7 @@ Rules:
 - In test mode with `hit` given, a `SensorSimulation(clock, hit)` gets `legStarted` → `departed` and `legEnded` → `ended` through the engine host.
 - `main.ts`: in test mode keep the `SimulatedDriver` in a variable and pass `simulation: { clock, hit: (id) => simulated.hit(id) }`.
 
-- [ ] **Step 1: Write failing tests**:
+- [x] **Step 1: Write failing tests**:
   - `controller.test.ts` `debounces sensor hits`: a fake driver with the sensor role (a `FakeDriver` on an info with `roles: ['switch', 'sensor']`, `sensorFields: []`, with an `onSensor` that stores the callback), sensor `g1` with `debounceMs` 2000, FakeClock; hits at 0, 500, 2100 → `sensorHits.g1` is 0 then 2100, and the engine got two hits (spy on `sensorHit`). A hit for an unknown id or for another driver's sensor changes nothing.
   - `reports a driver that throws in configureSensors` → errors contain `mqtt: boom`.
   - `saves and deletes sensors`; `refuses to delete a drawn sensor`; `refuses to delete a device with sensors`.
@@ -409,10 +409,10 @@ Rules:
   - `test mode fires simulated hits`: simulation with a `hit` spy, a planned leg with a drawn sensor and error 20 → `hit` called at 1.2 × pass time; stopping the leg cancels the rest.
   - `protocol.test.ts`: the five new messages are accepted; `setSpeedError` with a string percent and `saveSensor` without id are refused.
   - `server.test.ts`: the new commands need the PIN.
-- [ ] **Step 2:** `npx vitest run server/src/controller.test.ts server/src/protocol.test.ts server/src/server.test.ts` → FAIL.
-- [ ] **Step 3: Implement** as above; `server.ts` dispatches each new message to its controller method. Update the existing `deleteDevice` test to the new message.
-- [ ] **Step 4:** the Step 2 command → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` (shared contract `State` changed; `main.test.ts` must stay green).
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/controller.test.ts server/src/protocol.test.ts server/src/server.test.ts` → FAIL.
+- [x] **Step 3: Implement** as above; `server.ts` dispatches each new message to its controller method. Update the existing `deleteDevice` test to the new message.
+- [x] **Step 4:** the Step 2 command → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` (shared contract `State` changed; `main.test.ts` must stay green).
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src controller/web/src
 git commit -m "Server: sensor hits, suggestions and simulated sensors
@@ -438,14 +438,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 Rules: `placeSensor` refuses `empty cell`, `not plain track` (a kind outside `PLAIN_TRACK`) and `not in a block`; one sensor per cell, each sensor on one cell (it moves); `null` removes. After every other edit, sensors whose cell is no longer plain track in a block are dropped (undo brings them back). The editor's Lights mode gets a third tool `sensor` (label `toolSensor`); tapping a cell selects it and shows `Choices` of `state.config.sensors` (label `sensor`); tapping the selected cell again when it has a sensor removes it; "None" removes too. Missing sensors (not in Settings) are counted like lamps (`missingSensors`) and block Save (`fixMissingLightsFirst` covers them). New keys (en / nl): `toolSensor` Sensor / Sensor; `sensor` Sensor / Sensor; `chooseSensor` "Tap plain track in a block, then choose a sensor." / "Tik op recht of gebogen spoor in een blok en kies een sensor."; `refusedPlainTrack` "A sensor goes on straight or curved track." / "Een sensor komt op recht of gebogen spoor."; `missingSensors` "Missing sensors: {count}" / "Ontbrekende sensoren: {count}".
 
-- [ ] **Step 1: Write failing tests**:
+- [x] **Step 1: Write failing tests**:
   - `TrackDrawing.test.tsx` `draws a sensor dot in the sensor colour, lit when flashing`.
   - `draft.test.ts`: places, moves and removes a sensor; refuses on a switch (`not plain track`), on an empty cell, outside a block; erasing the cell drops its sensor and undo restores it.
   - `TrackEditor.test.tsx` `the Sensor tool places and removes a mark`: Lights mode → Sensor → tap (0,0) → choose `Gate` → `[data-sensor="g1"]` exists; tap (0,0) again → gone; tapping a switch shows `A sensor goes on straight or curved track.`.
-- [ ] **Step 2:** `npx vitest run web/src/track web/src/pages/TrackEditor.test.tsx` → FAIL.
-- [ ] **Step 3: Implement** as above, matching the lamp code's style.
-- [ ] **Step 4:** same command → PASS; `npx vitest run web/src/i18n`.
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run web/src/track web/src/pages/TrackEditor.test.tsx` → FAIL.
+- [x] **Step 3: Implement** as above, matching the lamp code's style.
+- [x] **Step 4:** same command → PASS; `npx vitest run web/src/i18n`.
+- [x] **Step 5: Commit**
 ```bash
 git add controller/web/src
 git commit -m "Web: sensor marks and the Sensor tool
@@ -469,14 +469,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 Rules: `ITEMS` gains `sensor: { list: 'sensors', title: 'newSensor', unnamed: 'sensor' }`; its fields are `sensorFieldsOf(driver)` with `labels="sensorFields"`; save sends `saveSensor`, delete `deleteSensor`. `<Items role="sensor" title={t('sensors')} …/>` goes after Lights. In test mode, under each train's estimate form, a `SpeedErrorForm` with a number input −50..50 step 5 labelled `speedError` sends `setSpeedError` and shows a refusal under it. The form's heading is `speedError` with `{n}` = the train's current `speedError`; its input is labelled `speedErrorPercent`. New keys (en / nl): `sensors` Sensors / Sensoren; `newSensor` New sensor / Nieuwe sensor; `speedError` "Runs {n}% slower or faster than its times" / "Rijdt {n}% langzamer of sneller dan zijn tijden"; `speedErrorPercent` "Speed error (%)" / "Snelheidsafwijking (%)"; `drivers.mqtt.sensorFields.debounceMs` / `drivers.simulated.sensorFields.debounceMs` "Ignore repeats within" / "Herhalingen negeren binnen"; `drivers.mqtt.sensorFields.index` "Sensor number" / "Sensornummer"; `drivers.simulated.sensorFields.broken` "Broken" / "Kapot".
 
-- [ ] **Step 1: Write failing tests**:
+- [x] **Step 1: Write failing tests**:
   - `Settings.test.tsx` `adds a sensor on a device whose driver has the role` (only MQTT devices offered; fields Ignore repeats within (ms) 2000 and Sensor number; sends `saveSensor` with `settings: { debounceMs: 2000, index: 0 }`); `deletes a sensor`; `shows the speed error only in test mode and sends setSpeedError`.
   - `FieldsForm.test.tsx` `takes labels from sensorFields`.
   - `drivers.test.ts`: every key `drivers.<id>.sensorFields.<key>` of `sensorFieldsOf(info)` exists in both languages.
-- [ ] **Step 2:** `npx vitest run web/src/pages/Settings.test.tsx web/src/components web/src/i18n` → FAIL.
-- [ ] **Step 3: Implement** as above.
-- [ ] **Step 4:** same command → PASS.
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run web/src/pages/Settings.test.tsx web/src/components web/src/i18n` → FAIL.
+- [x] **Step 3: Implement** as above.
+- [x] **Step 4:** same command → PASS.
+- [x] **Step 5: Commit**
 ```bash
 git add controller/web/src
 git commit -m "Web: sensors and speed error in Settings
@@ -505,13 +505,13 @@ Rules:
 - Under the timings line (`drive.recalibrate`), when `suggestion` is set: `drive.suggestion` with `{ n }` = `Math.round(|ratio − 1| × 100)` and `slower` when ratio > 1, else `faster`; buttons `drive.adjustTimes` (sends `acceptSuggestion`) and `dismiss` (sends `dismissSuggestion`).
 - New keys (en / nl): `drive.lost` "{name} did not pass sensor {sensor}" / "{name} is sensor {sensor} niet gepasseerd"; `drive.lostMarker` "{name} (lost)" / "{name} (kwijt)"; `drive.removeLostConfirm` "Release the blocks of {name}? Make sure it is off the track." / "De blokken van {name} vrijgeven? Zorg dat hij van het spoor is."; `drive.suggestionSlower` "{name} ran {n}% slower than its times between {from} and {to}" / "{name} reed {n}% langzamer dan zijn tijden tussen {from} en {to}"; `drive.suggestionFaster` "{name} ran {n}% faster than its times between {from} and {to}" / "{name} reed {n}% sneller dan zijn tijden tussen {from} en {to}"; `drive.adjustTimes` "Adjust times" / "Tijden aanpassen".
 
-- [ ] **Step 1: Write failing tests**:
+- [x] **Step 1: Write failing tests**:
   - `DriveTrack.test.tsx` `flashes a sensor for 1 s on a hit` (fake timers: a new `sensorHits` value lights `[data-sensor]`, 1000 ms later it is not lit; the first render does not flash); `marks the blocks of a lost train` (label `Train 1 (lost)`).
   - `Drive.test.tsx` `the lost card`: text `Train 1 did not pass sensor Gate`, Place and Remove; Remove asks `Release the blocks of Train 1? Make sure it is off the track.` and sends `unplaceTrain` only when confirmed. `the suggestion line and its buttons`: ratio 1.2 → `Train 1 ran 20% slower than its times between Gate and Exit`; Adjust times sends `acceptSuggestion`, Dismiss `dismissSuggestion`; ratio 0.8 → `20% faster`.
-- [ ] **Step 2:** `npx vitest run web/src/pages/Drive.test.tsx web/src/track/DriveTrack.test.tsx` → FAIL.
-- [ ] **Step 3: Implement** as above.
-- [ ] **Step 4:** same command → PASS; `npx vitest run web/src/i18n`.
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run web/src/pages/Drive.test.tsx web/src/track/DriveTrack.test.tsx` → FAIL.
+- [x] **Step 3: Implement** as above.
+- [x] **Step 4:** same command → PASS; `npx vitest run web/src/i18n`.
+- [x] **Step 5: Commit**
 ```bash
 git add controller/web/src
 git commit -m "Web: sensor flash, lost trains and suggested times on Drive
@@ -530,14 +530,14 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Security flag:** `none`
 
-- [ ] **Step 1:** `controller/CLAUDE.md`, after the Plans paragraph, add: `Sensors (part 4, [spec](../docs/specs/2026-12-27-seinhuis-tms-part4-sensors-design.md)): \`sensor\` is a driver role (\`sensorFields\`, \`configureSensors\`, \`onSensor\`); every sensor also has \`debounceMs\` (\`SENSOR_FIELDS\`). The controller debounces hits and passes them to \`Engine.sensorHit\`; pass times, windows and scaling are pure, in \`server/src/engine/sensors.ts\`. A hit anchors the expected train (\`PositionSource.shift\`), a missed window makes it lost, any other hit is an emergency stop. In test mode \`drivers/simulated/simulation.ts\` fires hits at the true pass times, with the train's speed error.` Also in the Test mode list: `- Sensors: a train's speed error (Settings, −50 to 50%) makes its simulated hits come late or early; a sensor marked broken sends none, so its train gets lost.`
-- [ ] **Step 2:** `README.md` feature list, after the Plans bullet: `- Sensors: hall sensors or light gates on ESP32 boards correct the timings of running trains, stop a train that went missing and suggest new times.` Spec: add `Status: built on branch tms-sensors` as the line after the title.
-- [ ] **Step 3:** `npm test && npx tsc -p server && npx tsc -p web && npm run build:web` → all pass; `git ls-files | grep -i lego` → nothing.
-- [ ] **Step 4: Commit**
+- [x] **Step 1:** `controller/CLAUDE.md`, after the Plans paragraph, add: `Sensors (part 4, [spec](../docs/specs/2026-12-27-seinhuis-tms-part4-sensors-design.md)): \`sensor\` is a driver role (\`sensorFields\`, \`configureSensors\`, \`onSensor\`); every sensor also has \`debounceMs\` (\`SENSOR_FIELDS\`). The controller debounces hits and passes them to \`Engine.sensorHit\`; pass times, windows and scaling are pure, in \`server/src/engine/sensors.ts\`. A hit anchors the expected train (\`PositionSource.shift\`), a missed window makes it lost, any other hit is an emergency stop. In test mode \`drivers/simulated/simulation.ts\` fires hits at the true pass times, with the train's speed error.` Also in the Test mode list: `- Sensors: a train's speed error (Settings, −50 to 50%) makes its simulated hits come late or early; a sensor marked broken sends none, so its train gets lost.`
+- [x] **Step 2:** `README.md` feature list, after the Plans bullet: `- Sensors: hall sensors or light gates on ESP32 boards correct the timings of running trains, stop a train that went missing and suggest new times.` Spec: add `Status: built on branch tms-sensors` as the line after the title.
+- [x] **Step 3:** `npm test && npx tsc -p server && npx tsc -p web && npm run build:web` → all pass; `git ls-files | grep -i lego` → nothing.
+- [x] **Step 4: Commit**
 ```bash
 git add controller/CLAUDE.md README.md docs/specs/2026-12-27-seinhuis-tms-part4-sensors-design.md
 git commit -m "Docs: sensors
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
-- [ ] **Step 5:** Browser check by the controller session in test mode (`npm run simulate`): draw an oval with two sensors, estimate times, run a plan at 5× with speed error +20%, see the marks flash and the arrival move; mark a sensor broken and see the train get lost; Place and Resume.
+- [x] **Step 5:** Browser check by the controller session in test mode (`npm run simulate`): draw an oval with two sensors, estimate times, run a plan at 5× with speed error +20%, see the marks flash and the arrival move; mark a sensor broken and see the train get lost; Place and Resume.
