@@ -839,15 +839,25 @@ export class Controller {
     return this.#config.trains.find((t) => t.id === trainId)?.name ?? trainId;
   }
 
-  /** Multiplies the train's block times between the suggestion's sensors by its ratio, and saves. */
+  /**
+   * Multiplies the train's block times between the suggestion's sensors by its ratio, and saves.
+   * The suggestion goes only once the save succeeded: after a failure it can be accepted again.
+   */
   async acceptSuggestion(trainId: unknown): Promise<void> {
+    let used: { ratio: number; blockIds: string[] } | null = null;
     await this.#edit((config) => {
-      const { ratio, blockIds } = this.#engine.takeSuggestion(trainId as string);
+      const { ratio, blockIds } = (used = this.#engine.suggestionOf(trainId as string));
       return {
         ...config,
         trains: config.trains.map((t) => (t.id === trainId ? { ...t, timings: scaleTimings(t.timings, blockIds, ratio) } : t)),
       };
     });
+    // A newer suggestion that came during the save is kept; so is anything if the train is gone.
+    try {
+      if (this.#engine.suggestionOf(trainId as string).ratio === used!.ratio) this.#engine.takeSuggestion(trainId as string);
+    } catch {
+      // No suggestion any more, or no such train: nothing to take.
+    }
   }
 
   async dismissSuggestion(trainId: unknown): Promise<void> {

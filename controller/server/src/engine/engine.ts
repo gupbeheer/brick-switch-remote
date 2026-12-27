@@ -1129,15 +1129,20 @@ export class Engine {
     this.reservationsChanged();
   }
 
+  /** The train's suggestion, which it keeps. */
+  suggestionOf(trainId: string): { ratio: number; blockIds: string[] } {
+    const train = this.trainConfig(trainId);
+    const suggestion = this.trains.get(trainId)?.suggestion;
+    if (!suggestion) throw new Error(`${train.name} has no suggestion`);
+    return { ratio: suggestion.ratio, blockIds: [...suggestion.blockIds] };
+  }
+
   /** Removes and returns the train's suggestion. */
   takeSuggestion(trainId: string): { ratio: number; blockIds: string[] } {
-    const train = this.trainConfig(trainId);
-    const record = this.trains.get(trainId);
-    const suggestion = record?.suggestion;
-    if (!record || !suggestion) throw new Error(`${train.name} has no suggestion`);
-    record.suggestion = null;
+    const suggestion = this.suggestionOf(trainId);
+    this.trains.get(trainId)!.suggestion = null;
     this.notify();
-    return { ratio: suggestion.ratio, blockIds: [...suggestion.blockIds] };
+    return suggestion;
   }
 
   dismissSuggestion(trainId: string): void {

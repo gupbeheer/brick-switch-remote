@@ -2377,8 +2377,10 @@ describe('sensors', () => {
       buildTimed();
       const before = controller.state().config.trains[0]!.timings;
       expect(before.some((t) => t.blockId === 'east' && t.kind === 'block')).toBe(true);
-      vi.spyOn(Engine.prototype, 'takeSuggestion').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      vi.spyOn(Engine.prototype, 'suggestionOf').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      const take = vi.spyOn(Engine.prototype, 'takeSuggestion').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
       await controller.acceptSuggestion('t1');
+      expect(take).toHaveBeenCalledExactlyOnceWith('t1');
       const after = saved.at(-1)!.trains[0]!.timings;
       expect(after).toEqual(before.map((t) => {
         if (t.blockId !== 'east' || t.kind !== 'block') return t;
@@ -2386,6 +2388,19 @@ describe('sensors', () => {
         return { ...rest, ms: 2400 };
       }));
       expect(after.find((t) => t.blockId === 'east' && t.kind === 'block')).not.toHaveProperty('estimated');
+    });
+
+    it('keeps the suggestion and the times when the save fails', async () => {
+      buildTimed();
+      const before = controller.state().config.trains[0]!.timings;
+      vi.spyOn(Engine.prototype, 'suggestionOf').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      const take = vi.spyOn(Engine.prototype, 'takeSuggestion');
+      save = async () => {
+        throw new Error('disk full');
+      };
+      await expect(controller.acceptSuggestion('t1')).rejects.toThrow('disk full');
+      expect(take).not.toHaveBeenCalled();
+      expect(controller.state().config.trains[0]!.timings).toEqual(before);
     });
 
     it('refuses a suggestion that is not there', async () => {
