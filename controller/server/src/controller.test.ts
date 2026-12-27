@@ -1561,6 +1561,37 @@ describe('engine', () => {
     await controller.calibrate('t1', 'stop');
   });
 
+  /** A layout with a second stop point in Home, on the cell of its switch, facing Main. */
+  const onSwitch = (layout: Layout): Layout => ({
+    ...layout,
+    blocks: layout.blocks.map((b) => (b.id === 'home' ? { ...b, stopPoints: [...b.stopPoints, { x: 2, y: 1, toward: 2 as Point }] } : b)),
+  });
+
+  it('locks the switch under a standing train in the position it has', async () => {
+    buildEngine(onSwitch(siding()));
+    boxes.positioned('s1', 'straight');
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    const before = boxes.commands.length;
+    await controller.throwSwitch('s1', 'turn');
+    expect(controller.state().errors).toContain('Yard is on the route of t1');
+    await controller.throwSwitch('s1', 'straight');
+    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'straight']]);
+    controller.unplaceTrain('t1');
+    await controller.throwSwitch('s1', 'turn');
+    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'straight'], ['throwSwitch', 's1', 'turn']]);
+  });
+
+  it('locks a manual switch under a standing train in its recorded position', async () => {
+    const base = onSwitch(manualSiding());
+    buildEngine({ ...base, cells: base.cells.map((c): Cell => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'straight' } : c)) });
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is on the route of t1');
+    await controller.setManualSwitch(2, 1, 'straight');
+    controller.unplaceTrain('t1');
+    await controller.setManualSwitch(2, 1, 'turn');
+    expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('turn');
+  });
+
   it('stops every plan on stopAll', async () => {
     buildEngine();
     await runPlan();

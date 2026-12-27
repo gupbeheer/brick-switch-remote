@@ -137,6 +137,11 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 - A calibrating train locks the switches on its path in the same way: those ahead of it,
   up to the next block, and those behind it until their block is released. It needs them
   in the position they had (as it follows them); one of unknown position cannot be thrown.
+- A placed train that does not move (no leg under way, not calibrating) locks the switch
+  or manual switch it stands on, in the position it has; one of unknown position cannot
+  be thrown. Its own leg may still throw it before departing. Another train's leg that
+  needs it waits ("waiting for <switch> (<train>)"); it is free once the train departs or
+  is unplaced (also by an emergency stop of a moving train).
 - A calibrating train also holds the block it is heading into: another train's leg waits
   for it as for a reserved block, and placing a train there is refused as for one. A leg waits too before throwing a switch that a
   calibrating train holds ("waiting for <switch> (<train>)").

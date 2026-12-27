@@ -221,15 +221,15 @@ export class Engine {
   }
 
   /**
-   * Every train whose route or calibration path holds the switch in the cell at x,y, with
-   * the position it needs (null: unknown).
+   * Every train whose route or calibration path holds the switch in the cell at x,y, or that
+   * stands on it, with the position it needs (null: unknown).
    */
   private holdersOf(x: number, y: number): Array<{ trainId: string; position: Position | null }> {
     const layout = this.host.layout();
     const cell = cellAt(layout, x, y);
     if (cell?.kind !== 'switch' && cell?.kind !== 'manualSwitch') return [];
     const holders: Array<{ trainId: string; position: Position | null }> = [];
-    for (const [trainId, { leg, calibration }] of this.trains) {
+    for (const [trainId, { leg, calibration, place }] of this.trains) {
       if (calibration) {
         const on = (path: Array<{ x: number; y: number }>): boolean => path.some((c) => c.x === x && c.y === y);
         const held = calibration.left.some((l) => this.reserved.get(l.blockId) === trainId && on(l.path));
@@ -239,10 +239,15 @@ export class Engine {
           continue;
         }
       }
-      if (!leg || leg.phase === 'waiting') continue;
-      const needed = leg.route.switches.find((s) =>
-        s.x === x && s.y === y && this.reserved.get(blockOf(layout, s.x, s.y) ?? '') === trainId);
+      const needed = leg && leg.phase !== 'waiting'
+        ? leg.route.switches.find((s) =>
+          s.x === x && s.y === y && this.reserved.get(blockOf(layout, s.x, s.y) ?? '') === trainId)
+        : undefined;
       if (needed) holders.push({ trainId, position: needed.position });
+      // A train that does not move holds the switch under it as it is; its own leg may throw it.
+      else if (!calibration && place?.x === x && place.y === y && leg?.phase !== 'moving') {
+        holders.push({ trainId, position: this.positionOf(cell) });
+      }
     }
     return holders;
   }
@@ -798,7 +803,8 @@ export class Engine {
 
   private depart(trainId: string, record: TrainRecord, leg: Leg): void {
     leg.phase = 'moving';
-    this.notify();
+    // The switch it stood on may be free now.
+    this.reservationsChanged();
     const events: PositionEvents = {
       entered: (_train, _block, index) => this.guard(() => {
         if (record.leg !== leg) return;

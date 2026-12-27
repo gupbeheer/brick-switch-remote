@@ -600,6 +600,8 @@ describe('other trains during calibration', () => {
     // It stands just inside East, facing on, and holds it; Siding is released after the margin.
     expect(ctx.engine.state().trains.t1).toMatchObject({ run: 'idle', place: place('east', 6, 1, 2) });
     expect(ctx.engine.state().reserved).toEqual({ home: 't2', east: 't1' });
+    // It stands on w2, which it holds as it is set.
+    expect(ctx.engine.neededPosition(6, 1)).toEqual({ trainId: 't1', position: 'turn' });
   });
 
   it('refuses a second calibration toward the free block another calibrating train heads into', async () => {

@@ -730,6 +730,72 @@ describe('routeOf', () => {
   });
 });
 
+/** The siding layout with a second stop point in Home: on w1, facing Main. */
+function onSwitch(): Layout {
+  const base = siding();
+  return {
+    ...base,
+    blocks: base.blocks.map((b) => (b.id === 'home' ? { ...b, stopPoints: [...b.stopPoints, { x: 2, y: 1, toward: 2 as Point }] } : b)),
+  };
+}
+const ON_W1 = place('home', 2, 1, 2);
+
+describe('a standing train', () => {
+  it('holds the switch under it in the position it has', () => {
+    const ctx = setup(onSwitch(), [train('t1', 'Train 1', [])], { w1: 'straight' });
+    ctx.engine.place('t1', 'home', 2, 1, 2);
+    expect(ctx.engine.routeOf('w1')).toBe('t1');
+    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
+    expect(ctx.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'straight' });
+    expect(ctx.engine.routeOf('w2')).toBeNull();
+    // Unknown: held, but no position may be thrown.
+    ctx.positions.w1 = null;
+    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
+    expect(ctx.engine.neededPosition(2, 1)).toBeNull();
+    ctx.engine.unplace('t1');
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+  });
+
+  it('holds a manual switch under it in its recorded position', () => {
+    const base = onSwitch();
+    const layout = { ...base, cells: manual().cells.map((c): Cell => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'turn' } : c)) };
+    const ctx = setup(layout, [train('t1', 'Train 1', [])]);
+    ctx.engine.place('t1', 'home', 2, 1, 2);
+    expect(ctx.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'turn' });
+  });
+
+  it('holds it while its leg waits, lets its own leg throw it, and frees it once it has left', async () => {
+    const layout = onSwitch();
+    const ctx = setup(layout, [
+      train('t1', 'Train 1', timingsFor(layout, ON_W1, 'main')),
+      train('t2', 'Train 2', []),
+    ], { w1: 'turn', w2: 'straight' });
+    ctx.engine.place('t2', 'main', 4, 1, 2);
+    ctx.engine.place('t1', 'home', 2, 1, 2);
+    const result = ctx.engine.drive('t1', 'main');
+    await ctx.advance(10);
+    expect(ctx.engine.state().trains.t1.waiting).toBe('waiting for Main (Train 2)');
+    expect(ctx.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'turn' });
+    ctx.engine.unplace('t2');
+    await ctx.advance(10);
+    expect(ctx.log).toContain('throw w1 straight');
+    await ctx.advance(10_000);
+    expect(await result).toBe('arrived');
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+  });
+
+  it('a train stopped while moving holds nothing', async () => {
+    const layout = onSwitch();
+    const ctx = setup(layout, [train('t1', 'Train 1', timingsFor(layout, ON_W1, 'main'))], { w1: 'straight' });
+    ctx.engine.place('t1', 'home', 2, 1, 2);
+    void ctx.engine.drive('t1', 'main');
+    await ctx.advance(500);
+    await ctx.engine.stopAll();
+    expect(ctx.engine.state().trains.t1.place).toBeNull();
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+  });
+});
+
 describe('layout and trains changing', () => {
   it('layoutChanged with a removed block stops the train', async () => {
     const ctx = ovalSetup();
