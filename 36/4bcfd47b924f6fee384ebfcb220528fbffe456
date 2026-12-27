@@ -1,0 +1,31 @@
+controller/web/src/i18n/en.json
+  s_904cad706d0095::t_b3556376b0bd4c 22-27
+controller/web/src/i18n/nl.json
+  s_904cad706d0095::t_aae855d0273038 22-27
+controller/web/src/pages/Drive.test.tsx
+  s_904cad706d0095::t_125a2c425d2266 268-324
+controller/web/src/pages/Drive.tsx
+  s_904cad706d0095::t_b8ce84fd03bc03 93,103-110,116,118-133,146,151
+controller/web/src/track/DriveTrack.test.tsx
+  s_904cad706d0095::t_630555362fba18 408-439,532-545
+controller/web/src/track/DriveTrack.tsx
+  s_904cad706d0095::t_6f0da2fe2d63b5 4-5,49-71,85,161-167,302
+controller/web/src/track/TrackDrawing.tsx
+  s_904cad706d0095::t_7f0187fc2e5141 417-419
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "364bcfd47b924f6fee384ebfcb220528fbffe456",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
