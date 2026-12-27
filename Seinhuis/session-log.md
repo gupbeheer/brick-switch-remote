@@ -179,3 +179,44 @@ Decisions:
 Rejected:
 - Holding a light change until a running pulse ends: spec says the pulse is resent with the new level.
 Open: hand checks (brightness, plug direction, Ctrl-C vs kill -9, two-box test); merge stack.
+
+## 2026-12-26 23:59 [saved]
+Goal: Design and start building Seinhuis TMS part 3, the plan runner on timings.
+Decisions:
+- Trains placed by tapping a stop point; positions in memory only, re-placed after restart or emergency stop.
+- Plans step "reverse" only; routes never turn around by themselves.
+- Timings per train keyed by block plus ports: block, stop and start times, so switches inside blocks get own times.
+- Engine in server/src/engine/ reaches hardware only via EngineHost; pure graph/timing, injected clock.
+- Signal rules gain a block reserved/free condition.
+Rejected: half-block stop estimate; auto turning at buffers; fixed home blocks.
+Open: part 3 build on tms-part3 in progress; hand checks pending at home.
+
+## 2026-12-27 00:30 [saved]
+Goal: Part 3 build decisions taken while reviewing tasks 1–5.
+Decisions:
+- Routes needing one switch both ways (reversing loops) are refused; all switches are set before departure.
+- A motorised switch cell without a linked motor stops routing with a clear error, never treated as manual.
+- Train saves keep server-stored timings; only class-speed changes mark them stale.
+- Timing fallback refuses when stop time is not shorter than block time.
+Rejected: setting switches during a leg; trusting browser-sent timings.
+Open: tasks 5–13 of part 3 still running on tms-part3.
+
+## 2026-12-27 14:00 [saved]
+Goal: Finish part 3 safety rules and start a hardware-free test mode.
+Decisions:
+- Calibrating trains hold their next block; planned trains wait, placement and other calibrations are refused.
+- Held switches accept only their needed position; standing trains lock the switch under them unless its position is unknown.
+- Layout saves that drop a block used by a plan or signal are refused (user's choice).
+- Test mode: separate data folder, Simulated driver only, estimated plus hand times, 1/2/5/10× clock (user's choices).
+- ScaledClock uses one base timer so equal-time timers keep their set order.
+Rejected: mixing simulated devices into the real setup; per-timer base setTimeout in ScaledClock.
+Open: tms-part3 and tms-sim unmerged; hand checks at home.
+
+## 2026-12-27 16:00 [saved]
+Goal: Merge part 3 and test mode; detect plans that wait for each other.
+Decisions:
+- tms-part3 and tms-sim merged into main locally (user's OK); not pushed.
+- Estimated times carry an `estimated` flag; re-estimating replaces only those, measured times stay.
+- Circular waits are detected and reported only; trains stay put, the user resolves it (user's choice).
+Rejected: auto-stopping the later plan on a circular wait.
+Open: tms-deadlock in review; hand checks on real trains at home.
