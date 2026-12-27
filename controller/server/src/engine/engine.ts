@@ -1085,8 +1085,8 @@ export class Engine {
     for (const record of this.trains.values()) if (record.calibration) return true;
     return this.host.config().trains.some((train) => {
       const record = this.trains.get(train.id);
-      // A train the engine knows of is never driven by hand for this rule.
-      if (record?.place || record?.leg || record?.calibration) return false;
+      // A train on a leg or calibrating is driven by the engine; a placed one may be driven by hand.
+      if (record?.leg || record?.calibration) return false;
       return this.host.handDriven(train.id);
     });
   }

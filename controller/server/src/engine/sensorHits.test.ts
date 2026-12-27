@@ -403,17 +403,25 @@ describe('sensor hits', () => {
     expect(ctx.emergencies).toEqual([EMERGENCY]);
   });
 
-  it('a placed train never counts as driven by hand', async () => {
+  it('a train that arrived is not driven by hand, whatever its last confirmed speed', async () => {
     const ctx = setup({ plan: true });
     ctx.engine.startPlan('t1');
     await ctx.hit('s1', 2000);
     await ctx.advance(2500);
     expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
-    // Its 0 not confirmed yet, or failed; even a host that calls it hand-driven.
+    // Its 0 not confirmed yet, or failed: the engine's own 0 was its last command.
     ctx.speeds.t1 = 20;
-    ctx.hand.t1 = true;
     await ctx.hit('s1', 9000);
     expect(ctx.emergencies).toEqual([EMERGENCY]);
+  });
+
+  it('a placed train driven by hand hides a hit', async () => {
+    const ctx = setup();
+    ctx.hand.t1 = true;
+    ctx.speeds.t1 = 30;
+    await ctx.hit('s1', 1000);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.reports).toEqual([]);
   });
 
   it('a hit on the stop cell while the train drives off is ignored', async () => {
