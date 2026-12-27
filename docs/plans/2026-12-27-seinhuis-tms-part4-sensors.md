@@ -244,7 +244,7 @@ Rules (decided here):
 - Candidates: every train whose leg phase is `moving` and whose `pending` has this sensor id; `pickTrain` decides. The winner anchors: `source.shift(trainId, at − p)`, `leg.shift += at − p`, passes up to and including this one leave `pending`, `lastAnchor` is set, and `blockHits.set(blockId, at)`. After `shift` returns, stop if `record.leg !== leg` (it may have arrived).
 - No winner → ignored (no report) when any train calibrates, or any configured train has `speeds()[id] !== 0` and neither a leg nor a calibration; or when the sensor's block has a standing train (a train whose place is in that block and that has no moving leg and no calibration); or when `at − blockHits.get(block) < debounceMs` of the sensor. Otherwise `host.emergencyStop('Sensor <name> saw a train no plan expects. Every train is stopped.')`.
 
-- [ ] **Step 1: Write failing tests** (sensor `s1` named `Gate` at (4,2), `debounceMs` 2000; t1 at NORTH with a plan `[driveTo south]` and NORTH→south timings: east entered 1000, brake 4000, stop 4500, pass of s1 at 2000):
+- [x] **Step 1: Write failing tests** (sensor `s1` named `Gate` at (4,2), `debounceMs` 2000; t1 at NORTH with a plan `[driveTo south]` and NORTH→south timings: east entered 1000, brake 4000, stop 4500, pass of s1 at 2000):
   - `an expected hit anchors and moves the brake and stop`: hit at 2300 → t1's first drive toward 0 at 4300, the 0 at 4800, then place is south's stop point; an early hit at 1700 → brake 3700, stop 4200.
   - `a hit just outside the window stops everything`: hit at 499 (2000 − 1501) → `emergencyStop` called once with `Sensor Gate saw a train no plan expects. Every train is stopped.`.
   - `a hit while the train still switches is unexpected`: siding layout, sensor drawn at (3,2) in Siding, t1 at HOME driving to siding with a held throw (`switchGate`); a hit then → emergency stop.
@@ -253,10 +253,10 @@ Rules (decided here):
   - `a long train's second hit is ignored`: hit at 2000, again at 3000 → one anchor, no emergency stop; again at 4100 (past `debounceMs`, train in south) → emergency stop.
   - `a sensor that is not drawn is reported once`: config sensor `s2` named `Gate 2` without a layout entry; two hits → reports `['Sensor Gate 2 is not on the track drawing']`, no emergency stop.
   - `a shift into the past ends the leg inside sensorHit`: only sensor `s3` drawn, at (2,4) (pass 4500 = stopAt); a hit at 4400 anchors with shift −100, `atStop` fires inside `shift`, the leg arrives at 4400, no report, and nothing throws.
-- [ ] **Step 2:** `npx vitest run server/src/engine/sensorHits.test.ts` → FAIL.
-- [ ] **Step 3: Implement** as above.
-- [ ] **Step 4:** same command → PASS; then `npx vitest run server/src/engine`.
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/engine/sensorHits.test.ts` → FAIL.
+- [x] **Step 3: Implement** as above.
+- [x] **Step 4:** same command → PASS; then `npx vitest run server/src/engine`.
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src/engine/engine.ts controller/server/src/engine/sensorHits.test.ts
 git commit -m "Engine: sensor hits anchor the expected train
