@@ -1,0 +1,35 @@
+controller/CLAUDE.md
+  s_904cad706d0095::t_8b278dd91f88e1 34
+controller/server/src/config.test.ts
+  s_904cad706d0095::t_14c63bd9f8a5f6 345,371-375,408-409,607-613
+controller/server/src/config.ts
+  s_904cad706d0095::t_1c2efcfdb6af6e 224-228
+controller/server/src/controller.test.ts
+  s_904cad706d0095::t_cff2fad3518b22 2008,2012-2013,2018-2019,2033-2037,2039,2041-2042,2044-2115
+controller/server/src/controller.ts
+  s_904cad706d0095::t_b01aa7401d8ff4 614-616,630-631,633-634
+controller/server/src/drivers/types.ts
+  s_904cad706d0095::t_ad0baf3d95cbda 59-60
+controller/server/src/engine/estimate.test.ts
+  s_904cad706d0095::t_1772863945dd7a 135-140
+controller/server/src/engine/estimate.ts
+  s_904cad706d0095::t_048b19396cc41b 42,65,69,77
+docs/specs/2026-12-27-seinhuis-tms-simulation-design.md
+  s_904cad706d0095::t_f670c8368c498b 31-32,37-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4825b5e4670afb640b01cb70dfbfecf9af1b3c13",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
