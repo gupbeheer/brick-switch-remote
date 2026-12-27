@@ -1,0 +1,94 @@
+// Pure logic of the sensor board: no Arduino calls, so it can be tested on a computer.
+#pragma once
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+namespace sensorboard {
+
+// Turns the samples of one input into hits. A hit is the moment the input becomes active
+// after it was inactive, once the new level has held for `stableMs` (so a short spike on a
+// long wire is not a hit). After a hit the input stays quiet for `holdoffMs`, so a magnet
+// that flickers the sensor on its way past gives one hit. The server ignores repeats within
+// its own, longer time ("Ignore repeats within"); this only keeps the board from flooding it.
+class PassDetector {
+ public:
+  PassDetector(uint32_t stableMs, uint32_t holdoffMs) : stableMs_(stableMs), holdoffMs_(holdoffMs) {}
+
+  // Feed one sample. `active` is true while the magnet is there. `now` is in milliseconds and
+  // may wrap around. Returns true for exactly one sample per pass.
+  bool sample(bool active, uint32_t now) {
+    if (!started_) {
+      // Whatever the input shows at power-up is the starting level, never a hit: a train
+      // standing on a sensor when the board starts has not just passed it.
+      started_ = true;
+      raw_ = stable_ = active;
+      rawSince_ = now;
+      return false;
+    }
+    if (active != raw_) {
+      raw_ = active;
+      rawSince_ = now;
+    }
+    if (raw_ == stable_ || now - rawSince_ < stableMs_) return false;
+    stable_ = raw_;
+    if (!stable_) return false;
+    if (hasHit_ && now - lastHit_ < holdoffMs_) return false;
+    hasHit_ = true;
+    lastHit_ = now;
+    return true;
+  }
+
+ private:
+  uint32_t stableMs_;
+  uint32_t holdoffMs_;
+  bool started_ = false;
+  bool raw_ = false;
+  bool stable_ = false;
+  uint32_t rawSince_ = 0;
+  bool hasHit_ = false;
+  uint32_t lastHit_ = 0;
+};
+
+// The board name the server accepts: 1 to 32 of a-z, 0-9 and "-".
+inline bool validBoardName(const char* name) {
+  size_t length = strlen(name);
+  if (length < 1 || length > 32) return false;
+  for (size_t i = 0; i < length; i++) {
+    char c = name[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return false;
+  }
+  return true;
+}
+
+// Sensor numbers the server accepts: 0 to 31.
+inline bool validSensorNumber(int number) { return number >= 0 && number <= 31; }
+
+// Writes "seinhuis/<board>/sensor/<n>/hit". Returns false if it does not fit.
+inline bool hitTopic(char* out, size_t size, const char* board, int number) {
+  int written = snprintf(out, size, "seinhuis/%s/sensor/%d/hit", board, number);
+  return written > 0 && (size_t)written < size;
+}
+
+// Writes "seinhuis/<board>/status". Returns false if it does not fit.
+inline bool statusTopic(char* out, size_t size, const char* board) {
+  int written = snprintf(out, size, "seinhuis/%s/status", board);
+  return written > 0 && (size_t)written < size;
+}
+
+// "pi.local" -> "pi" in `out`, for an mDNS lookup. Returns false if the name does not end in
+// ".local" (then it is an IP address or a normal DNS name).
+inline bool mdnsName(char* out, size_t size, const char* host) {
+  const char* suffix = ".local";
+  size_t length = strlen(host);
+  size_t suffixLength = strlen(suffix);
+  if (length <= suffixLength || strcmp(host + length - suffixLength, suffix) != 0) return false;
+  size_t nameLength = length - suffixLength;
+  if (nameLength + 1 > size) return false;
+  memcpy(out, host, nameLength);
+  out[nameLength] = '\0';
+  return true;
+}
+
+}  // namespace sensorboard
