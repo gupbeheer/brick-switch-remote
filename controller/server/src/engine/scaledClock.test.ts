@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FakeClock } from './positions.ts';
+import { FakeClock, systemClock, type Clock } from './positions.ts';
 import { ScaledClock, SPEED_UPS, type SpeedUp } from './scaledClock.ts';
 
 function setup(factor?: SpeedUp) {
@@ -101,4 +101,40 @@ describe('ScaledClock', () => {
     base.advance(150);
     expect(fired).toEqual(['nested 150 300']);
   });
+
+  it('runs timers that are due together in the order they were set', () => {
+    for (const factor of SPEED_UPS) {
+      const { base, fired, timer } = setup(factor);
+      for (const name of ['a', 'b', 'c', 'd']) timer(name, 100);
+      base.advance(100);
+      expect(fired.map((line) => line.split(' ')[0])).toEqual(['a', 'b', 'c', 'd']);
+    }
+  });
+
+  it('keeps timers 1 ms apart in due order at 10x', () => {
+    const { base, fired, timer } = setup(10);
+    timer('second', 101);
+    timer('first', 100);
+    base.advance(20);
+    expect(fired.map((line) => line.split(' ')[0])).toEqual(['first', 'second']);
+  });
+
+  it('keeps the exact order on real timers', async () => {
+    // Time stands still while the timers are set, so their due order is known exactly.
+    let held: number | undefined = systemClock.now();
+    const base: Clock = { ...systemClock, now: () => held ?? systemClock.now() };
+    const clock = new ScaledClock(base, 10);
+    const delays = Array.from({ length: 200 }, (_, i) => 20 + ((i * 37) % 50) + (i % 3 === 0 ? 100 : 0));
+    const fired: number[] = [];
+    await new Promise<void>((done) => {
+      delays.forEach((ms, i) =>
+        clock.setTimeout(() => {
+          if (fired.push(i) === delays.length) done();
+        }, ms),
+      );
+      held = undefined;
+    });
+    const expected = delays.map((_, i) => i).sort((a, b) => delays[a]! - delays[b]! || a - b);
+    expect(fired).toEqual(expected);
+  }, 1000);
 });

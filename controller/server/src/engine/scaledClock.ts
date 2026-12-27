@@ -9,17 +9,24 @@ interface ScaledTimer {
   /** In this clock's time. */
   at: number;
   fn: () => void;
-  baseHandle: unknown;
 }
 
+/**
+ * Timers run strictly in the order of their due time, and those due together in the order
+ * they were set. One base timer waits for the earliest: separate ones can fire out of
+ * order, because the base clock only times them to the millisecond.
+ */
 export class ScaledClock implements Clock {
   private readonly base: Clock;
   private speed: SpeedUp;
   /** This clock and the base clock at the last change of speed. */
   private since: number;
   private baseSince: number;
-  /** Waiting timers, in the order they were set. */
-  private readonly timers = new Set<ScaledTimer>();
+  /** Waiting timers, the next one to run first. */
+  private readonly timers: ScaledTimer[] = [];
+  /** The base timer, and the due time it waits for. */
+  private armed: { handle: unknown; at: number } | undefined;
+  private firing = false;
 
   constructor(base: Clock, factor: SpeedUp = 1) {
     this.base = base;
@@ -37,11 +44,7 @@ export class ScaledClock implements Clock {
     this.since += (baseNow - this.baseSince) * this.speed;
     this.baseSince = baseNow;
     this.speed = factor;
-    // In the order they were set, so timers that are due together keep that order.
-    for (const timer of this.timers) {
-      this.base.clearTimeout(timer.baseHandle);
-      this.schedule(timer);
-    }
+    this.arm(this.since);
   }
 
   now(): number {
@@ -49,21 +52,43 @@ export class ScaledClock implements Clock {
   }
 
   setTimeout(fn: () => void, ms: number): unknown {
-    const timer: ScaledTimer = { at: this.now() + Math.max(0, ms), fn, baseHandle: undefined };
-    this.timers.add(timer);
-    this.schedule(timer);
+    const now = this.now();
+    const timer: ScaledTimer = { at: now + Math.max(0, ms), fn };
+    const later = this.timers.findIndex((other) => other.at > timer.at);
+    this.timers.splice(later < 0 ? this.timers.length : later, 0, timer);
+    if (this.timers[0] === timer) this.arm(now);
     return timer;
   }
 
   clearTimeout(handle: unknown): void {
-    const timer = handle as ScaledTimer;
-    if (this.timers.delete(timer)) this.base.clearTimeout(timer.baseHandle);
+    const index = this.timers.indexOf(handle as ScaledTimer);
+    if (index < 0) return;
+    this.timers.splice(index, 1);
+    if (index === 0) this.arm(this.now());
   }
 
-  private schedule(timer: ScaledTimer): void {
-    timer.baseHandle = this.base.setTimeout(() => {
-      this.timers.delete(timer);
-      timer.fn();
-    }, Math.max(0, timer.at - this.now()) / this.speed);
+  /** Waits for the first timer, instead of whatever was waited for before. */
+  private arm(now: number): void {
+    // While timers run, `fire` does this once they are done.
+    if (this.firing) return;
+    if (this.armed) this.base.clearTimeout(this.armed.handle);
+    this.armed = undefined;
+    const next = this.timers[0];
+    if (!next) return;
+    const handle = this.base.setTimeout(() => this.fire(next.at), Math.max(0, next.at - now) / this.speed);
+    this.armed = { handle, at: next.at };
+  }
+
+  private fire(armedAt: number): void {
+    this.armed = undefined;
+    // The base timer may be a little early; what it waited for is due all the same.
+    const due = Math.max(this.now(), armedAt);
+    this.firing = true;
+    try {
+      while (this.timers[0] && this.timers[0].at <= due) this.timers.shift()!.fn();
+    } finally {
+      this.firing = false;
+      this.arm(this.now());
+    }
   }
 }
