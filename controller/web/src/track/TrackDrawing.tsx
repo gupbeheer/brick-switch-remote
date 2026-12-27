@@ -11,6 +11,9 @@ const SIZE = BASE_CELL_PX;
 /** Wide enough to stay visible at 50 %. */
 const TRACK_WIDTH = 8;
 
+/** One per train, by its index in the configuration. */
+export const TRAIN_COLORS: readonly string[] = ['#1864ab', '#d9480f', '#2b8a3e', '#862e9c', '#c92a2a', '#0b7285'];
+
 /** The connection points within a cell: edge middles and corners, clockwise from the top. */
 const AT: ReadonlyArray<readonly [number, number]> = [
   [0.5, 0], [1, 0], [1, 0.5], [1, 1], [0.5, 1], [0, 1], [0, 0.5], [0, 0],
@@ -29,6 +32,13 @@ interface Props {
   labelOf?: (cell: Cell) => string;
   /** Drawn as arrows in the direction of travel. */
   stopPoints?: StopPoint[];
+  /** Turns the stop points into symbols on top of the cells, like lamps and signals. */
+  stopPointAction?: (stop: StopPoint) => SymbolAction;
+  /** Colour per reserved block id. */
+  shades?: Record<string, string>;
+  markers?: TrainMarker[];
+  /** Cells whose switch a train waits for, outlined in its colour. */
+  handSwitches?: HandSwitch[];
   onCellTap?: (x: number, y: number) => void;
   /** Whether each light is on; a lamp whose light is missing is drawn broken. */
   lights?: Record<string, boolean | undefined>;
@@ -39,7 +49,25 @@ interface Props {
   signalAction?: (signalId: string) => SymbolAction;
 }
 
-/** What a lamp or signal says, and what a tap on it does. */
+export interface HandSwitch {
+  trainId: string;
+  x: number;
+  y: number;
+  color: string;
+  label: string;
+}
+
+/** A train on the drawing, facing `toward`; without it, only the block it is in is known. */
+export interface TrainMarker {
+  trainId: string;
+  x: number;
+  y: number;
+  toward?: Point;
+  color: string;
+  label: string;
+}
+
+/** What a lamp, signal or stop point says, and what a tap on it does. */
 export interface SymbolAction {
   label: string;
   title: string;
@@ -129,7 +157,7 @@ function Track({ cell, position }: { cell: Cell; position: Position | null | und
   );
 }
 
-/** The group of a lamp or signal, on top of the cells so that a tap on it does not reach the cell. */
+/** The group of a lamp, signal or stop point, on top of the cells so that a tap on it does not reach the cell. */
 function symbolProps(action: SymbolAction | undefined) {
   if (!action) return { pointerEvents: 'none' };
   const { label, onTap } = action;
@@ -145,6 +173,64 @@ function symbolProps(action: SymbolAction | undefined) {
     },
     style: { cursor: 'pointer' },
   };
+}
+
+/** An arrow in the direction of travel, near the side of the cell it points to. */
+function StopArrow({ stop, action }: { stop: StopPoint; action?: SymbolAction }) {
+  const { x, y, toward } = stop;
+  const [cx, cy] = pointAt(x, y, toward, 0.3);
+  return (
+    <g
+      data-stop-point={`${x},${y},${toward}`}
+      transform={`translate(${cx} ${cy}) rotate(${toward * 45})`}
+      {...(action && symbolProps(action))}
+    >
+      {action && <title>{action.title}</title>}
+      {/* A larger target than the arrow, clear of one pointing the other way. */}
+      {action && <circle r={12} fill="transparent" />}
+      <path d="M 0 -9 L 8 7 L -8 7 Z" fill="#0b4f9c" stroke="#fff" strokeWidth={2} />
+    </g>
+  );
+}
+
+function Train({ marker }: { marker: TrainMarker }) {
+  const { trainId, x, y, toward, color, label } = marker;
+  return (
+    <g
+      data-train={trainId}
+      role="img"
+      aria-label={label}
+      transform={`translate(${(x + 0.5) * SIZE} ${(y + 0.5) * SIZE}) rotate(${(toward ?? 0) * 45})`}
+      pointerEvents="none"
+    >
+      <circle r={13} fill={color} stroke="#fff" strokeWidth={2} />
+      {toward !== undefined && (
+        <path data-arrow d="M 0 -9 L 7 1 L 2.5 1 L 2.5 8 L -2.5 8 L -2.5 1 L -7 1 Z" fill="#fff" />
+      )}
+    </g>
+  );
+}
+
+/** A thick, pulsing outline; taps go through to the cell. */
+function HandSwitchMark({ mark }: { mark: HandSwitch }) {
+  const { x, y, color, label } = mark;
+  return (
+    <rect
+      data-hand-switch={`${x},${y}`}
+      role="img"
+      aria-label={label}
+      x={x * SIZE + 3}
+      y={y * SIZE + 3}
+      width={SIZE - 6}
+      height={SIZE - 6}
+      fill="none"
+      stroke={color}
+      strokeWidth={6}
+      pointerEvents="none"
+    >
+      <animate attributeName="stroke-opacity" values="1;0.25;1" dur="1s" repeatCount="indefinite" />
+    </rect>
+  );
 }
 
 /** A light, in the top-left corner of its square. */
@@ -212,13 +298,16 @@ function SignalSymbol(props: {
 
 export function TrackDrawing(props: Props) {
   const { layout, cellPx, crop, positionOf, outlined, markOpenEnds, selected, labelOf, stopPoints, onCellTap } = props;
-  const { lights, aspects, lampAction, signalAction } = props;
+  const { lights, aspects, lampAction, signalAction, stopPointAction, shades, markers, handSwitches } = props;
   const { minX, minY, maxX, maxY } = view(layout, crop);
   const columns = maxX - minX + 1;
   const rows = maxY - minY + 1;
 
   const cells = new Map(layout.cells.map((cell) => [key(cell), cell]));
   const tints = new Map(layout.blocks.flatMap((block) => block.cells.map((at) => [key(at), block.color])));
+  const reserved = new Map(
+    layout.blocks.flatMap((block) => (shades?.[block.id] ? block.cells.map((at) => [key(at), block.id]) : [])),
+  );
   const open = markOpenEnds ? openEnds(layout) : [];
 
   // Not the space bar: that is the emergency stop, and may never also throw a switch.
@@ -242,6 +331,7 @@ export function TrackDrawing(props: Props) {
         const id = key({ x, y });
         const cell = cells.get(id);
         const tint = tints.get(id);
+        const holder = reserved.get(id);
         // A cropped drawing is for driving, where an empty cell has nothing to do.
         const tappable = onCellTap !== undefined && (cell !== undefined || !crop);
         const frame = { x: x * SIZE + 2, y: y * SIZE + 2, width: SIZE - 4, height: SIZE - 4, fill: 'none' };
@@ -259,7 +349,11 @@ export function TrackDrawing(props: Props) {
             })}
           >
             <rect x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill="#fff" stroke="#d0d0d0" />
-            {tint !== undefined && (
+            {holder !== undefined && (
+              <rect data-reserved={holder} x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill={shades![holder]} fillOpacity={0.45} />
+            )}
+            {/* A reservation takes the place of the block's own colour, so that the two do not mix. */}
+            {holder === undefined && tint !== undefined && (
               <rect data-tint x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill={tint} fillOpacity={0.25} />
             )}
             {cell && <Track cell={cell} position={positionOf ? positionOf(cell) : undefined} />}
@@ -271,22 +365,10 @@ export function TrackDrawing(props: Props) {
                   <circle key={point} data-open-end cx={cx} cy={cy} r={SIZE * 0.12} fill="#d9480f" stroke="#fff" strokeWidth={2} />
                 );
               })}
-            {stopPoints
-              ?.filter((stop) => stop.x === x && stop.y === y)
-              .map(({ toward }) => {
-                const [cx, cy] = pointAt(x, y, toward, 0.3);
-                return (
-                  <path
-                    key={toward}
-                    data-stop-point={`${x},${y},${toward}`}
-                    d="M 0 -9 L 8 7 L -8 7 Z"
-                    transform={`translate(${cx} ${cy}) rotate(${toward * 45})`}
-                    fill="#0b4f9c"
-                    stroke="#fff"
-                    strokeWidth={2}
-                  />
-                );
-              })}
+            {!stopPointAction &&
+              stopPoints
+                ?.filter((stop) => stop.x === x && stop.y === y)
+                .map((stop) => <StopArrow key={stop.toward} stop={stop} />)}
             {cell && outlined?.(cell) && <rect data-outline {...frame} stroke="#b00020" strokeWidth={4} />}
             {selected && selected.x === x && selected.y === y && (
               <rect data-selected {...frame} stroke="#0b4f9c" strokeWidth={4} strokeDasharray="8 4" />
@@ -305,6 +387,16 @@ export function TrackDrawing(props: Props) {
           action={signalAction?.(signal.signalId)}
         />
       ))}
+      {handSwitches?.map((mark) => (
+        <HandSwitchMark key={mark.trainId} mark={mark} />
+      ))}
+      {markers?.map((marker) => (
+        <Train key={marker.trainId} marker={marker} />
+      ))}
+      {stopPointAction &&
+        stopPoints?.map((stop) => (
+          <StopArrow key={`${key(stop)},${stop.toward}`} stop={stop} action={stopPointAction(stop)} />
+        ))}
     </svg>
   );
 }

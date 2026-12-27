@@ -2,7 +2,11 @@ import type { Position, State } from './controller.ts';
 import type {
   Aspect, DeviceConfig, LightConfig, Settings, SignalConfig, SwitchConfig, TrainConfig,
 } from './drivers/types.ts';
+import type { Point } from './layout/geometry.ts';
 import { ASPECTS } from './lights.ts';
+
+export const MARKS = ['start', 'passing', 'atStop', 'stop'] as const;
+export type Mark = (typeof MARKS)[number];
 
 export type ClientMessage =
   | { type: 'auth'; pin: string }
@@ -27,7 +31,18 @@ export type ClientMessage =
   | { type: 'saveLight'; light: LightConfig }
   | { type: 'deleteLight'; id: string }
   | { type: 'saveSignal'; signal: SignalConfig }
-  | { type: 'deleteSignal'; id: string };
+  | { type: 'deleteSignal'; id: string }
+  | { type: 'placeTrain'; trainId: string; blockId: string; x: number; y: number; toward: Point }
+  | { type: 'unplaceTrain'; trainId: string }
+  | { type: 'startPlan'; trainId: string }
+  | { type: 'pausePlan'; trainId: string }
+  | { type: 'resumePlan'; trainId: string }
+  | { type: 'stopPlan'; trainId: string }
+  | { type: 'savePlan'; plan: unknown }
+  | { type: 'deletePlan'; trainId: string }
+  | { type: 'calibrate'; trainId: string; mark: Mark }
+  | { type: 'confirmManualSwitch'; trainId: string }
+  | { type: 'saveEngineSettings'; marginMs: number };
 
 export type ServerMessage =
   | { type: 'state'; state: State }
@@ -53,6 +68,9 @@ const pin: Check = (value) => value === null || typeof value === 'string';
 const object: Check = (value) => typeof value === 'object' && value !== null;
 // The id is all that is needed here; the controller checks the rest before it saves.
 const item: Check = (value) => typeof (value as { id?: unknown } | null | undefined)?.id === 'string';
+const plan: Check = (value) => object(value) && typeof (value as { trainId?: unknown }).trainId === 'string';
+const point: Check = (value) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 7;
+const mark: Check = (value) => (MARKS as readonly unknown[]).includes(value);
 
 const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   auth: { pin: string },
@@ -78,6 +96,17 @@ const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   deleteLight: { id: string },
   saveSignal: { signal: item },
   deleteSignal: { id: string },
+  placeTrain: { trainId: string, blockId: string, x: integer, y: integer, toward: point },
+  unplaceTrain: { trainId: string },
+  startPlan: { trainId: string },
+  pausePlan: { trainId: string },
+  resumePlan: { trainId: string },
+  stopPlan: { trainId: string },
+  savePlan: { plan },
+  deletePlan: { trainId: string },
+  calibrate: { trainId: string, mark },
+  confirmManualSwitch: { trainId: string },
+  saveEngineSettings: { marginMs: number },
 };
 
 /** Throws an `Error` with the reason. The reason never quotes the message, which may hold the PIN. */

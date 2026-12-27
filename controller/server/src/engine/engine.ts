@@ -1,0 +1,1055 @@
+// Runs trains over the drawn layout: where they stand, which blocks they hold, and their legs.
+import type { Config } from '../config.ts';
+import type { Position } from '../controller.ts';
+import type { Step, Timing } from '../drivers/types.ts';
+import { cellAt, neighbour, opposite, paths, points, type Cell, type Layout, type Point } from '../layout/geometry.ts';
+import {
+  blockOf, findRoute, nextBlock, placeKey, portKey, reversed, type Place, type Port, type Route,
+} from './graph.ts';
+import { systemClock, TimingSource, type Clock, type PositionEvents, type PositionSource } from './positions.ts';
+import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
+
+/** What the engine needs from the controller. It never touches drivers itself. */
+export interface EngineHost {
+  config(): Config;
+  layout(): Layout;
+  positions(): Record<string, Position | null>;
+  /** Sets the speed without the slider lock; applies the train's own `reverse`. */
+  drive(trainId: string, percent: number): Promise<void>;
+  throwSwitch(switchId: string, position: Position): Promise<void>;
+  setManualSwitch(x: number, y: number, position: Position): Promise<void>;
+  /** Merges by blockId+kind+from+to, replacing older entries, and clears `timingsStale`. */
+  saveTimings(trainId: string, timings: Timing[]): Promise<void>;
+  changed(): void;
+  report(message: string): void;
+}
+
+export type Run = 'idle' | 'plan' | 'paused' | 'calibrating';
+
+export interface TrainEngineState {
+  place: Place | null;
+  /** The block the train is in; differs from the place's while it moves. Null when unplaced. */
+  at: string | null;
+  run: Run;
+  step: number | null;
+  waiting: string | null;
+  manualSwitch: { x: number; y: number; position: Position } | null;
+  /** The motor runs backwards: flipped by each `reverse` step, false when placed. */
+  backwards: boolean;
+}
+
+export interface EngineState {
+  trains: Record<string, TrainEngineState>;
+  /** Train id per block id. */
+  reserved: Record<string, string>;
+}
+
+type LegResult = 'arrived' | 'stopped';
+
+/** Something that ramps its speed: a leg or a calibration run. */
+interface Motion {
+  /** The last speed sent. */
+  speed: number;
+  ramp: unknown[];
+}
+
+/** A calibration run: the train drives on by the switches, the user marks what it passes. */
+interface Calibration extends Motion {
+  /** The block the train is in. */
+  blockId: string;
+  /** Its place key in the starting block, else the way in of the current block. */
+  from: string;
+  /** Still in the starting block. */
+  start: boolean;
+  enteredAt: number;
+  /** The block the engine predicts next. */
+  next: { wayOut: Port; blockId: string; wayIn: Port };
+  /** The cells from the current place or way in to the next block's way in: its switches are locked. */
+  path: Array<{ x: number; y: number }>;
+  /** Paths through blocks left: their switches stay held until the block is released. */
+  left: Array<{ blockId: string; path: Array<{ x: number; y: number }> }>;
+  timings: Timing[];
+}
+
+/** One run from a place to the stop point of another block. */
+interface Leg {
+  route: Route;
+  /** The block the train is in. */
+  blockId: string;
+  schedule: Schedule;
+  /** The blocks of the route, once each. */
+  blocks: string[];
+  /** Waiting for blocks, then setting switches, then moving. */
+  phase: 'waiting' | 'switching' | 'moving';
+  done: boolean;
+  /** The last speed sent. */
+  speed: number;
+  ramp: unknown[];
+  /** Blocks taken over from a release margin still running, with the time it ends. */
+  takenOver: Map<string, number>;
+  /** Retries the reservation; set while waiting for blocks. */
+  wake: (() => void) | null;
+  /** Goes on after a manual switch is confirmed. */
+  resume: (() => void) | null;
+  finish(result: LegResult): void;
+  fail(error: unknown): void;
+}
+
+/** A plan being run: the steps as they were at the start. */
+interface PlanRun {
+  steps: Step[];
+  repeat: boolean;
+  /** Hold after the current step. */
+  pause: boolean;
+  /** The timer of a running wait step. */
+  timer: unknown;
+  /** Ends the current wait or hold early, when the plan ends. */
+  wake: (() => void) | null;
+}
+
+interface TrainRecord extends Omit<TrainEngineState, 'at'> {
+  /** How the train reached its place, for leaving it again; null when placed by hand. */
+  arrival: Arrival | null;
+  leg: Leg | null;
+  plan: PlanRun | null;
+  calibration: Calibration | null;
+  /** Release timers of blocks the train has left. */
+  releases: Map<string, { handle: unknown; at: number }>;
+}
+
+/** A train holding a switch, the position it needs it in (null: unknown), and whether it stands on it. */
+interface Holder {
+  trainId: string;
+  position: Position | null;
+  standing: boolean;
+}
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+export class Engine {
+  private readonly host: EngineHost;
+  private readonly clock: Clock;
+  private readonly source: PositionSource;
+  private readonly trains = new Map<string, TrainRecord>();
+  private readonly reserved = new Map<string, string>();
+
+  constructor(host: EngineHost, clock: Clock = systemClock, source?: PositionSource) {
+    this.host = host;
+    this.clock = clock;
+    this.source = source ?? new TimingSource(clock);
+  }
+
+  state(): EngineState {
+    const trains: Record<string, TrainEngineState> = {};
+    for (const { id } of this.host.config().trains) {
+      const record = this.trains.get(id);
+      trains[id] = record
+        ? {
+          place: record.place,
+          at: record.calibration?.blockId
+            ?? (record.leg?.phase === 'moving' ? record.leg.blockId : record.place?.blockId)
+            ?? null,
+          run: record.run,
+          step: record.step,
+          waiting: record.waiting,
+          manualSwitch: record.manualSwitch,
+          backwards: record.place !== null && record.backwards,
+        }
+        : { place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
+    }
+    return { trains, reserved: Object.fromEntries(this.reserved) };
+  }
+
+  place(trainId: string, blockId: string, x: number, y: number, toward: Point): void {
+    const train = this.trainConfig(trainId);
+    const block = this.host.layout().blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error('no such block');
+    if (!block.stopPoints.some((s) => s.x === x && s.y === y && s.toward === toward)) {
+      throw new Error(`${x},${y} is no stop point of ${block.name} in that direction`);
+    }
+    if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
+    // A calibrating train also holds the block it is heading into.
+    const holder = this.reserved.get(blockId) ?? this.headingInto(blockId);
+    if (holder !== undefined && holder !== trainId) {
+      throw new Error(`${block.name} is reserved by ${this.trainName(holder)}`);
+    }
+    const record = this.record(trainId);
+    this.releaseAll(trainId, record);
+    // Its forward faces `toward`.
+    record.place = { blockId, x, y, toward };
+    record.backwards = false;
+    record.arrival = null;
+    this.reserved.set(blockId, trainId);
+    this.reservationsChanged();
+  }
+
+  unplace(trainId: string): void {
+    const train = this.trainConfig(trainId);
+    if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
+    const record = this.record(trainId);
+    this.releaseAll(trainId, record);
+    record.place = null;
+    record.arrival = null;
+    this.reservationsChanged();
+  }
+
+  isRunning(trainId: string): boolean {
+    const record = this.trains.get(trainId);
+    return record !== undefined && (record.run !== 'idle' || record.leg !== null);
+  }
+
+  /**
+   * The train whose reserved route still needs this switch, else null. A calibrating train
+   * holds the switches on its way to the next block.
+   */
+  routeOf(switchId: string): string | null {
+    const cells = this.host.layout().cells.filter((c) => c.kind === 'switch' && c.switchId === switchId);
+    for (const cell of cells) {
+      const trainId = this.routeOfCell(cell.x, cell.y);
+      if (trainId !== null) return trainId;
+    }
+    return null;
+  }
+
+  /** As `routeOf`, for the switch (motorised or manual) in the cell at x,y. */
+  routeOfCell(x: number, y: number): string | null {
+    return this.holdersOf(x, y)[0]?.trainId ?? null;
+  }
+
+  /**
+   * The position the trains holding the switch in the cell at x,y need it in: null when none
+   * holds it, or when they do not agree on one known position.
+   */
+  neededPosition(x: number, y: number): { trainId: string; position: Position } | null {
+    const holders = this.holdersOf(x, y);
+    const position = holders[0]?.position ?? null;
+    if (position === null || holders.some((h) => h.position !== position)) return null;
+    return { trainId: holders[0].trainId, position };
+  }
+
+  /** The train that stands on the switch in the cell at x,y and holds it there, else null. */
+  standsOn(x: number, y: number): string | null {
+    return this.holdersOf(x, y).find((h) => h.standing)?.trainId ?? null;
+  }
+
+  /**
+   * Every train whose route or calibration path holds the switch in the cell at x,y, or that
+   * stands on it, with the position it needs (null: unknown).
+   */
+  private holdersOf(x: number, y: number): Holder[] {
+    const layout = this.host.layout();
+    const cell = cellAt(layout, x, y);
+    if (cell?.kind !== 'switch' && cell?.kind !== 'manualSwitch') return [];
+    const holders: Holder[] = [];
+    for (const [trainId, { leg, calibration, place }] of this.trains) {
+      if (calibration) {
+        const on = (path: Array<{ x: number; y: number }>): boolean => path.some((c) => c.x === x && c.y === y);
+        const held = calibration.left.some((l) => this.reserved.get(l.blockId) === trainId && on(l.path));
+        // The path follows the switches as they are, and nobody else may throw them.
+        if (on(calibration.path) || held) {
+          holders.push({ trainId, position: this.positionOf(cell), standing: false });
+          continue;
+        }
+      }
+      const needed = leg && leg.phase !== 'waiting'
+        ? leg.route.switches.find((s) =>
+          s.x === x && s.y === y && this.reserved.get(blockOf(layout, s.x, s.y) ?? '') === trainId)
+        : undefined;
+      if (needed) {
+        holders.push({ trainId, position: needed.position, standing: false });
+        continue;
+      }
+      // A train that does not move holds the switch under it as it is, once that is known; its
+      // own leg may throw it.
+      const position = this.positionOf(cell);
+      if (!calibration && place?.x === x && place.y === y && leg?.phase !== 'moving' && position !== null) {
+        holders.push({ trainId, position, standing: true });
+      }
+    }
+    return holders;
+  }
+
+  /** How the switch in the cell is set now; null = unknown. */
+  private positionOf(cell: Cell): Position | null {
+    if (cell.kind === 'manualSwitch') return cell.manualPosition ?? null;
+    return (cell.switchId === undefined ? null : this.host.positions()[cell.switchId]) ?? null;
+  }
+
+  /**
+   * Drives the train from its place to the stop point of `toBlockId`: reserves the route
+   * (waiting for other trains), sets the switches, then follows the schedule.
+   */
+  async drive(trainId: string, toBlockId: string): Promise<LegResult> {
+    const train = this.trainConfig(trainId);
+    const record = this.record(trainId);
+    if (record.leg) throw new Error(`${train.name} is driving`);
+    if (!record.place) throw new Error(`${train.name} is not placed`);
+    const layout = this.host.layout();
+    const route = findRoute(layout, record.place, toBlockId);
+    if ('error' in route) throw new Error(route.error);
+    const timed = schedule(layout, route, record.place, record.arrival, train.timings, train.classSpeeds);
+    if ('error' in timed) throw new Error(timed.error);
+
+    return new Promise<LegResult>((resolve, reject) => {
+      const leg: Leg = {
+        route,
+        blockId: route.steps[0].blockId,
+        schedule: timed,
+        blocks: [...new Set(route.steps.map((step) => step.blockId))],
+        phase: 'waiting',
+        done: false,
+        speed: 0,
+        ramp: [],
+        takenOver: new Map(),
+        wake: null,
+        resume: null,
+        finish: (result) => {
+          if (leg.done) return;
+          leg.done = true;
+          resolve(result);
+        },
+        fail: (error) => {
+          if (leg.done) return;
+          leg.done = true;
+          reject(error instanceof Error ? error : new Error(messageOf(error)));
+        },
+      };
+      record.leg = leg;
+      this.runLeg(trainId, record, leg)
+        .catch((error: unknown) => this.guard(() => this.legFailed(trainId, record, leg, error)));
+    });
+  }
+
+  /** Records the manual switch the train waits for, and goes on. */
+  async confirmManualSwitch(trainId: string): Promise<void> {
+    const train = this.trainConfig(trainId);
+    const record = this.record(trainId);
+    const prompt = record.manualSwitch;
+    const leg = record.leg;
+    if (!prompt || !leg) throw new Error(`${train.name} waits for no switch`);
+    await this.host.setManualSwitch(prompt.x, prompt.y, prompt.position);
+    if (record.leg !== leg || leg.done || record.manualSwitch !== prompt) return;
+    record.manualSwitch = null;
+    this.notify();
+    const resume = leg.resume;
+    leg.resume = null;
+    resume?.();
+  }
+
+  /** Stops every train that is moving or waiting to depart. */
+  async stopAll(): Promise<void> {
+    await Promise.all([...this.trains.keys()].map((trainId) => this.stopTrainAndPlan(trainId)));
+  }
+
+  // --- plans ---
+
+  /** Runs the train's plan from the first step. */
+  startPlan(trainId: string): void {
+    const train = this.trainConfig(trainId);
+    const plan = this.host.config().plans.find((p) => p.trainId === trainId);
+    if (!plan) throw new Error(`${train.name} has no plan`);
+    const record = this.record(trainId);
+    if (record.run === 'calibrating') throw new Error(`${train.name} is calibrating`);
+    if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
+    if (!record.place) throw new Error(`${train.name} is not placed`);
+    if (plan.steps.length === 0) throw new Error('plan is empty');
+    if (!plan.steps.some((step) => step.kind === 'driveTo' || step.kind === 'wait')) {
+      throw new Error('plan needs a drive or wait step');
+    }
+    const run: PlanRun = {
+      steps: plan.steps.map((step) => ({ ...step })), repeat: plan.repeat, pause: false, timer: undefined, wake: null,
+    };
+    record.plan = run;
+    record.run = 'plan';
+    record.step = 0;
+    this.notify();
+    this.runPlan(trainId, record, run)
+      .catch((error: unknown) => this.guard(() => this.planFailed(trainId, record, run, error)));
+  }
+
+  /** The current step finishes, then the plan holds. */
+  pausePlan(trainId: string): void {
+    const train = this.trainConfig(trainId);
+    const record = this.trains.get(trainId);
+    if (record?.run === 'paused') throw new Error(`${train.name} is paused`);
+    if (record?.run !== 'plan' || !record.plan) throw new Error(`${train.name} runs no plan`);
+    record.plan.pause = true;
+  }
+
+  /** Goes on with the step after the one the plan held at. */
+  resumePlan(trainId: string): void {
+    const train = this.trainConfig(trainId);
+    const record = this.trains.get(trainId);
+    const run = record?.plan;
+    if (!record || !run || record.run !== 'paused') throw new Error(`${train.name} is not paused`);
+    run.pause = false;
+    record.run = 'plan';
+    this.notify();
+    const wake = run.wake;
+    run.wake = null;
+    wake?.();
+  }
+
+  /** Brakes now and ends the plan, as the emergency stop does for this one train. */
+  async stopPlan(trainId: string): Promise<void> {
+    this.trainConfig(trainId);
+    await this.stopTrainAndPlan(trainId);
+  }
+
+  private async runPlan(trainId: string, record: TrainRecord, run: PlanRun): Promise<void> {
+    let index = 0;
+    for (;;) {
+      if (record.plan !== run) return;
+      if (record.step !== index) {
+        record.step = index;
+        this.notify();
+      }
+      const step = run.steps[index];
+      if (step.kind === 'driveTo') {
+        const result = await this.drive(trainId, step.blockId);
+        if (record.plan !== run) return;
+        if (result === 'stopped') {
+          // Stopped from outside (a driver failure, a layout save): the plan ends too.
+          this.endPlan(record);
+          return;
+        }
+      } else if (step.kind === 'wait') {
+        await new Promise<void>((done) => {
+          run.wake = done;
+          run.timer = this.clock.setTimeout(done, step.seconds * 1000);
+        });
+        run.wake = null;
+        run.timer = undefined;
+        if (record.plan !== run) return;
+      } else {
+        if (!record.place) throw new Error(`${this.trainName(trainId)} is not placed`);
+        const turned = reversed(this.host.layout(), record.place, this.host.positions());
+        // Flipping the motor without turning the place would drive against the route.
+        if (turned.toward === record.place.toward) {
+          throw new Error(`cannot turn round at ${record.place.x},${record.place.y}`);
+        }
+        // The arrival stays: leaving again uses the stop time of the way in.
+        record.place = turned;
+        record.backwards = !record.backwards;
+        this.notify();
+      }
+
+      index++;
+      if (index >= run.steps.length) {
+        if (!run.repeat) {
+          this.endPlan(record);
+          return;
+        }
+        index = 0;
+      }
+      if (run.pause) {
+        record.run = 'paused';
+        this.notify();
+        await new Promise<void>((resume) => (run.wake = resume));
+        if (record.plan !== run) return;
+      }
+    }
+  }
+
+  /** A step failed: the plan ends, the train stands where it is. */
+  private planFailed(trainId: string, record: TrainRecord, run: PlanRun, error: unknown): void {
+    if (record.plan !== run) return;
+    this.endPlan(record);
+    this.host.report(`${this.trainName(trainId)}: ${messageOf(error)}`);
+  }
+
+  /** Forgets the plan; a wait or hold still pending lets its flow see that. */
+  private endPlan(record: TrainRecord): void {
+    const run = record.plan;
+    if (!run) return;
+    record.plan = null;
+    record.run = 'idle';
+    record.step = null;
+    this.clockClear(run.timer);
+    run.timer = undefined;
+    const wake = run.wake;
+    run.wake = null;
+    wake?.();
+    this.notify();
+  }
+
+  /**
+   * Speed 0 first (from `stopTrain`), then the plan ends; a calibration run ends without
+   * saving. Never rejects.
+   */
+  private stopTrainAndPlan(trainId: string): Promise<void> {
+    const stopped = this.stopTrain(trainId);
+    const record = this.trains.get(trainId);
+    if (!record) return stopped;
+    this.guard(() => this.endPlan(record));
+    const calibrated = this.endCalibration(trainId, record, false);
+    return Promise.all([stopped, calibrated]).then(() => undefined);
+  }
+
+  /** Stops trains whose route lost a block; unplaces trains whose block or stop point is gone. */
+  layoutChanged(): void {
+    const layout = this.host.layout();
+    const blocks = new Map(layout.blocks.map((b) => [b.id, b]));
+    const removed = new Set<string>();
+    // A planned train that stood waiting or switching keeps its place: only its plan ends.
+    const stopped = new Set<string>();
+    for (const [trainId, record] of this.trains) {
+      const run = record.calibration;
+      if (!run || (blocks.has(run.blockId) && blocks.has(run.next.blockId))) continue;
+      void this.endCalibration(trainId, record, false);
+      removed.add(trainId);
+    }
+    for (const [trainId, record] of this.trains) {
+      const { leg } = record;
+      if (!leg || !leg.blocks.some((id) => !blocks.has(id))) continue;
+      const planned = record.plan !== null;
+      void this.stopTrainAndPlan(trainId);
+      if (!record.place) removed.add(trainId);
+      else if (planned) stopped.add(trainId);
+    }
+    let unplaced = false;
+    for (const [trainId, record] of this.trains) {
+      const { place } = record;
+      if (!place || record.leg || record.calibration) continue;
+      // A reversed train stands at no stop point: its cell and facing are enough.
+      const block = blocks.get(place.blockId);
+      const cell = cellAt(layout, place.x, place.y);
+      const stands = block?.cells.some((c) => c.x === place.x && c.y === place.y)
+        && cell !== undefined && points(cell).includes(place.toward);
+      if (stands) continue;
+      this.endPlan(record);
+      this.releaseAll(trainId, record);
+      record.place = null;
+      record.arrival = null;
+      unplaced = true;
+      removed.add(trainId);
+    }
+    if (unplaced) this.reservationsChanged();
+    for (const trainId of removed) {
+      this.guard(() => this.host.report(`${this.trainName(trainId)}: removed from the drawing by a layout change`));
+    }
+    for (const trainId of stopped) {
+      if (removed.has(trainId)) continue;
+      this.guard(() => this.host.report(`${this.trainName(trainId)}: plan stopped by a layout change`));
+    }
+  }
+
+  /** Stops the train and forgets it. */
+  trainDeleted(trainId: string): void {
+    const record = this.trains.get(trainId);
+    if (!record) return;
+    void this.stopTrainAndPlan(trainId);
+    this.releaseAll(trainId, record);
+    this.trains.delete(trainId);
+    this.reservationsChanged();
+  }
+
+  // --- calibration ---
+
+  /**
+   * One mark of a calibration run: `start` drives off from the train's place, `passing` says
+   * it just entered the next block, `atStop` that it reached the current block's stop point,
+   * `stop` brakes and saves what was measured.
+   */
+  async calibrate(trainId: string, mark: 'start' | 'passing' | 'atStop' | 'stop'): Promise<void> {
+    const train = this.trainConfig(trainId);
+    const record = this.record(trainId);
+    if (mark === 'start') {
+      this.startCalibration(trainId, train, record);
+      return;
+    }
+    const run = record.calibration;
+    if (!run) throw new Error(`${train.name} is not calibrating`);
+    if (mark === 'passing') this.passing(trainId, train, record, run);
+    else if (mark === 'atStop') {
+      if (run.start) throw new Error(`${train.name} has not left its starting block`);
+      const ms = this.clock.now() - run.enteredAt;
+      this.keepTiming(run, { blockId: run.blockId, kind: 'stop', from: run.from, to: null, ms });
+    } else await this.endCalibration(trainId, record, true);
+  }
+
+  private startCalibration(trainId: string, train: Config['trains'][number], record: TrainRecord): void {
+    if (record.run === 'calibrating') throw new Error(`${train.name} is calibrating`);
+    if (record.plan) throw new Error(`${train.name} runs a plan`);
+    if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
+    const place = record.place;
+    if (!place) throw new Error(`${train.name} is not placed`);
+    const speed = this.classSpeed(train, place.blockId);
+    const next = nextBlock(this.host.layout(), place, this.host.positions());
+    if ('error' in next) {
+      // The train never moves.
+      this.host.report(`${train.name}: ${next.error}`);
+      return;
+    }
+    // Another calibrating train heading into it holds it too.
+    const holder = this.reserved.get(next.blockId) ?? this.headingInto(next.blockId, trainId);
+    if (holder !== undefined && holder !== trainId) {
+      throw new Error(`${this.blockName(next.blockId)} is reserved by ${this.trainName(holder)}`);
+    }
+    const run: Calibration = {
+      blockId: place.blockId, from: placeKey(place), start: true, enteredAt: this.clock.now(), next,
+      path: this.pathTo(place, next.wayIn), left: [], timings: [], speed: 0, ramp: [],
+    };
+    record.calibration = run;
+    record.run = 'calibrating';
+    this.notify();
+    this.rampCalibration(trainId, record, run, speed);
+  }
+
+  /** The train entered the predicted block: time the one it left and drive on. */
+  private passing(trainId: string, train: Config['trains'][number], record: TrainRecord, run: Calibration): void {
+    const now = this.clock.now();
+    const { next } = run;
+    const to = portKey(next.wayOut);
+    this.keepTiming(run, run.start
+      ? { blockId: run.blockId, kind: 'start', from: run.from, to, ms: now - run.enteredAt }
+      : { blockId: run.blockId, kind: 'block', from: run.from, to, ms: now - run.enteredAt });
+
+    const holder = this.reserved.get(next.blockId);
+    if (holder !== undefined && holder !== trainId) {
+      void this.endCalibration(trainId, record, true,
+        `${this.blockName(next.blockId)} is reserved by ${this.trainName(holder)}`);
+      return;
+    }
+    const left = run.blockId;
+    run.left = run.left.filter((l) => this.reserved.get(l.blockId) === trainId);
+    run.left.push({ blockId: left, path: run.path });
+    run.blockId = next.blockId;
+    run.from = portKey(next.wayIn);
+    run.start = false;
+    run.enteredAt = now;
+    // Back into a block left earlier: it is held again.
+    const pending = record.releases.get(next.blockId);
+    if (pending) {
+      this.clockClear(pending.handle);
+      record.releases.delete(next.blockId);
+    }
+    this.reserved.set(next.blockId, trainId);
+    this.releaseLater(trainId, record, left, this.host.config().engine.marginMs);
+    this.reservationsChanged();
+
+    const following = nextBlock(this.host.layout(), { entered: next.wayIn }, this.host.positions());
+    if ('error' in following) {
+      void this.endCalibration(trainId, record, true, following.error);
+      return;
+    }
+    const ahead = this.reserved.get(following.blockId) ?? this.headingInto(following.blockId, trainId);
+    if (ahead !== undefined && ahead !== trainId) {
+      // Stop before driving on: the train stays in the block it just entered, which it holds.
+      const facing = reversed(this.host.layout(), { blockId: next.blockId, ...next.wayIn, toward: next.wayIn.point },
+        this.host.positions());
+      const { point: _point, ...cell } = next.wayIn;
+      void this.endCalibration(trainId, record, true,
+        `${this.blockName(following.blockId)} is reserved by ${this.trainName(ahead)}`,
+        { ...cell, blockId: next.blockId, toward: facing.toward });
+      return;
+    }
+    run.next = following;
+    run.path = this.pathTo({ entered: next.wayIn }, following.wayIn);
+    this.rampCalibration(trainId, record, run, this.classSpeed(train, run.blockId));
+  }
+
+  /**
+   * The cells from a place or way in up to and including `wayIn`, following the switches as
+   * they are now, as `nextBlock` does.
+   */
+  private pathTo(from: Place | { entered: Port }, wayIn: Port): Array<{ x: number; y: number }> {
+    const layout = this.host.layout();
+    const positions = this.host.positions();
+    const through = (cell: Cell | undefined, entry: Point): Point | null => {
+      if (!cell) return null;
+      const ways = paths(cell).flatMap(({ from: a, to: b, role }) =>
+        a === entry ? [{ exit: b, role }] : b === entry ? [{ exit: a, role }] : []);
+      if (ways.length === 1) return ways[0].exit;
+      const position = cell.kind === 'manualSwitch'
+        ? cell.manualPosition
+        : cell.switchId === undefined ? undefined : positions[cell.switchId];
+      return ways.find((w) => w.role === position)?.exit ?? null;
+    };
+    let { x, y } = 'entered' in from ? from.entered : from;
+    const cells = [{ x, y }];
+    let exit = 'entered' in from ? through(cellAt(layout, x, y), from.entered.point) : from.toward;
+    for (let i = 0; exit !== null && i <= layout.cells.length; i++) {
+      ({ x, y } = neighbour(x, y, exit));
+      cells.push({ x, y });
+      if (x === wayIn.x && y === wayIn.y) break;
+      exit = through(cellAt(layout, x, y), opposite(exit));
+    }
+    return cells;
+  }
+
+  /** Keeps the newest timing per key, in whole milliseconds of at least 1 as the config wants. */
+  private keepTiming(run: Calibration, measured: Timing): void {
+    // The system clock gives fractions, and two quick marks give 0.
+    const timing = { ...measured, ms: Math.max(1, Math.round(measured.ms)) };
+    run.timings = run.timings.filter((t) =>
+      !(t.blockId === timing.blockId && t.kind === timing.kind && t.from === timing.from && t.to === timing.to));
+    run.timings.push(timing);
+  }
+
+  private rampCalibration(trainId: string, record: TrainRecord, run: Calibration, target: number): void {
+    this.rampMotion(run, target, (percent) => {
+      if (record.calibration !== run) return;
+      this.callDrive(trainId, percent).catch((error: unknown) => this.guard(() => {
+        if (record.calibration !== run) return;
+        void this.endCalibration(trainId, record, true, messageOf(error));
+      }));
+    });
+  }
+
+  /**
+   * Ends the calibration run, if any: speed 0 first, then the train is unplaced (or, with
+   * `keep`, stays there holding its blocks) and, with `save`, the timings measured are saved
+   * in one go. Never rejects.
+   */
+  private endCalibration(
+    trainId: string, record: TrainRecord, save: boolean, error?: string, keep?: Place,
+  ): Promise<void> {
+    const run = record.calibration;
+    if (!run) return Promise.resolve();
+    // No ramp step may follow the 0.
+    this.clearRamp(run);
+    run.speed = 0;
+    const report = (message: string): void =>
+      this.guard(() => this.host.report(`${this.trainName(trainId)}: ${message}`));
+    const stopped = this.callDrive(trainId, 0).catch((e: unknown) => report(messageOf(e)));
+    record.calibration = null;
+    record.run = 'idle';
+    if (keep) {
+      // Blocks left keep their release margin.
+      record.place = keep;
+      this.reserved.set(keep.blockId, trainId);
+    } else {
+      this.releaseAll(trainId, record);
+      record.place = null;
+    }
+    record.arrival = null;
+    this.reservationsChanged();
+    if (error !== undefined) report(error);
+    if (!save || run.timings.length === 0) return stopped;
+    const saved = new Promise<void>((resolve) => resolve(this.host.saveTimings(trainId, run.timings)))
+      .catch((e: unknown) => report(messageOf(e)));
+    return Promise.all([stopped, saved]).then(() => undefined);
+  }
+
+  private classSpeed(train: Config['trains'][number], blockId: string): number {
+    const block = this.host.layout().blocks.find((b) => b.id === blockId);
+    if (!block) throw new Error('no such block');
+    return train.classSpeeds[block.speedClass];
+  }
+
+  // --- legs ---
+
+  private async runLeg(trainId: string, record: TrainRecord, leg: Leg): Promise<void> {
+    while (!this.tryReserve(trainId, record, leg)) {
+      await new Promise<void>((wake) => (leg.wake = wake));
+      if (leg.done) return;
+    }
+    leg.phase = 'switching';
+    this.notify();
+
+    for (const needed of leg.route.switches) {
+      // A calibrating train may be driving over it: wait, as for a reserved block.
+      for (;;) {
+        const holder = this.holdersOf(needed.x, needed.y).find((h) => h.trainId !== trainId)?.trainId;
+        if (holder === undefined) break;
+        this.setWaiting(record, `waiting for ${this.switchName(needed)} (${this.trainName(holder)})`);
+        await new Promise<void>((wake) => (leg.wake = wake));
+        if (leg.done) return;
+      }
+      this.setWaiting(record, null);
+      if (needed.switchId !== null) {
+        if (this.host.positions()[needed.switchId] === needed.position) continue;
+        await this.host.throwSwitch(needed.switchId, needed.position);
+      } else {
+        const cell = this.host.layout().cells.find((c) => c.x === needed.x && c.y === needed.y);
+        if (cell?.manualPosition === needed.position) continue;
+        record.manualSwitch = { x: needed.x, y: needed.y, position: needed.position };
+        this.notify();
+        await new Promise<void>((resume) => (leg.resume = resume));
+      }
+      if (leg.done) return;
+    }
+    this.depart(trainId, record, leg);
+  }
+
+  /** Reserves every block of the route at once, or says what the train waits for. */
+  private tryReserve(trainId: string, record: TrainRecord, leg: Leg): boolean {
+    for (const blockId of leg.blocks) {
+      // A calibrating train also holds the block it is heading into.
+      const holder = this.reserved.get(blockId) ?? this.headingInto(blockId);
+      if (holder === undefined || holder === trainId) continue;
+      this.setWaiting(record, `waiting for ${this.blockName(blockId)} (${this.trainName(holder)})`);
+      return false;
+    }
+    for (const blockId of leg.blocks) {
+      // A block left on an earlier leg is needed again.
+      const pending = record.releases.get(blockId);
+      if (pending) {
+        this.clockClear(pending.handle);
+        record.releases.delete(blockId);
+        leg.takenOver.set(blockId, pending.at);
+      }
+      this.reserved.set(blockId, trainId);
+    }
+    record.waiting = null;
+    return true;
+  }
+
+  /** The calibrating train (other than `except`) predicted to enter the block next, if any. */
+  private headingInto(blockId: string, except?: string): string | undefined {
+    for (const [trainId, { calibration }] of this.trains) {
+      if (trainId !== except && calibration?.next.blockId === blockId) return trainId;
+    }
+    return undefined;
+  }
+
+  private setWaiting(record: TrainRecord, waiting: string | null): void {
+    if (record.waiting === waiting) return;
+    record.waiting = waiting;
+    this.notify();
+  }
+
+  /** The switch's name from the config, or its cell for a manual one. */
+  private switchName(needed: { x: number; y: number; switchId: string | null }): string {
+    const named = needed.switchId === null
+      ? undefined
+      : this.host.config().switches.find((s) => s.id === needed.switchId)?.name;
+    return named ?? (needed.switchId ?? `switch at ${needed.x},${needed.y}`);
+  }
+
+  private depart(trainId: string, record: TrainRecord, leg: Leg): void {
+    leg.phase = 'moving';
+    // The switch it stood on may be free now.
+    this.reservationsChanged();
+    const events: PositionEvents = {
+      entered: (_train, _block, index) => this.guard(() => {
+        if (record.leg !== leg) return;
+        const entry = leg.schedule.entries[index];
+        leg.blockId = entry.blockId;
+        this.notify();
+        this.ramp(trainId, record, leg, entry.speed);
+      }),
+      left: (_train, blockId, index) => this.guard(() => {
+        if (record.leg !== leg) return;
+        // A loop back into this block keeps it.
+        if (leg.route.steps.slice(index + 1).some((step) => step.blockId === blockId)) return;
+        this.releaseLater(trainId, record, blockId, this.host.config().engine.marginMs);
+      }),
+      brake: () => this.guard(() => {
+        if (record.leg === leg) this.ramp(trainId, record, leg, 0);
+      }),
+      atStop: () => this.guard(() => {
+        if (record.leg === leg) this.arrive(trainId, record, leg);
+      }),
+    };
+    this.source.follow(trainId, leg.schedule, events);
+    this.ramp(trainId, record, leg, leg.schedule.entries[0].speed);
+  }
+
+  private ramp(trainId: string, record: TrainRecord, leg: Leg, target: number): void {
+    this.rampMotion(leg, target, (percent) => this.send(trainId, record, leg, percent));
+  }
+
+  /** From the last speed sent to `target` in steps, the first one now. */
+  private rampMotion(motion: Motion, target: number, send: (percent: number) => void): void {
+    this.clearRamp(motion);
+    const from = motion.speed;
+    const steps = RAMP_MS / RAMP_STEP_MS;
+    for (let k = 1; k <= steps; k++) {
+      const percent = Math.round(from + ((target - from) * k) / steps);
+      const step = (): void => {
+        motion.speed = percent;
+        send(percent);
+      };
+      if (k === 1) step();
+      else motion.ramp.push(this.clock.setTimeout(() => this.guard(step), (k - 1) * RAMP_STEP_MS));
+    }
+  }
+
+  private arrive(trainId: string, record: TrainRecord, leg: Leg): void {
+    this.clearRamp(leg);
+    leg.speed = 0;
+    this.send(trainId, record, leg, 0);
+    const last = leg.route.steps[leg.route.steps.length - 1];
+    const entry = leg.schedule.entries[leg.schedule.entries.length - 1];
+    record.place = leg.route.end;
+    record.arrival = { wayIn: portKey(last.wayIn!), stopMs: leg.schedule.stopAt - entry.enterAt };
+    record.leg = null;
+    leg.finish('arrived');
+    this.notify();
+  }
+
+  /**
+   * Stops the train's leg, if any: a moving train is unplaced, a standing one keeps its block.
+   * Speed 0 goes out before anything else; the promise never rejects.
+   */
+  private stopTrain(trainId: string): Promise<void> {
+    const record = this.trains.get(trainId);
+    const leg = record?.leg;
+    if (!record || !leg) return Promise.resolve();
+    // No ramp step may follow the 0.
+    this.clearRamp(leg);
+    leg.speed = 0;
+    const stopped = this.callDrive(trainId, 0).catch((error: unknown) => this.guard(() => {
+      this.host.report(`${this.trainName(trainId)}: ${messageOf(error)}`);
+    }));
+    this.guard(() => this.source.cancel(trainId));
+    record.leg = null;
+    record.waiting = null;
+    record.manualSwitch = null;
+    if (leg.phase === 'moving') {
+      this.releaseAll(trainId, record);
+      record.place = null;
+      record.arrival = null;
+    } else {
+      this.releaseLeg(trainId, record, leg);
+    }
+    leg.finish('stopped');
+    // Let a paused flow see that the leg is done.
+    leg.wake?.();
+    leg.resume?.();
+    this.reservationsChanged();
+    return stopped;
+  }
+
+  /** A switch or the start failed: the train stands where it was. */
+  private legFailed(trainId: string, record: TrainRecord, leg: Leg, error: unknown): void {
+    if (leg.done) return;
+    this.clearRamp(leg);
+    this.guard(() => this.source.cancel(trainId));
+    const current = record.leg === leg;
+    if (current) {
+      record.leg = null;
+      record.waiting = null;
+      record.manualSwitch = null;
+      this.releaseLeg(trainId, record, leg);
+    }
+    leg.fail(error);
+    if (current) this.reservationsChanged();
+  }
+
+  private send(trainId: string, record: TrainRecord, leg: Leg, percent: number): void {
+    this.callDrive(trainId, percent).catch((error: unknown) => this.guard(() => {
+      this.host.report(`${this.trainName(trainId)}: ${messageOf(error)}`);
+      if (record.leg === leg) void this.stopTrain(trainId);
+    }));
+  }
+
+  /**
+   * `host.drive`, with a synchronous throw turned into a rejection. Every speed goes through
+   * here: negative while the train runs backwards.
+   */
+  private callDrive(trainId: string, percent: number): Promise<void> {
+    const signed = this.trains.get(trainId)?.backwards && percent !== 0 ? -percent : percent;
+    try {
+      return Promise.resolve(this.host.drive(trainId, signed));
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  // --- reservations ---
+
+  private release(trainId: string, record: TrainRecord, blockId: string): void {
+    record.releases.delete(blockId);
+    if (this.reserved.get(blockId) !== trainId) return;
+    this.reserved.delete(blockId);
+    this.reservationsChanged();
+  }
+
+  /** Releases `blockId` for the train after `ms`. */
+  private releaseLater(trainId: string, record: TrainRecord, blockId: string, ms: number): void {
+    this.clockClear(record.releases.get(blockId)?.handle);
+    const handle = this.clock.setTimeout(() => this.guard(() => this.release(trainId, record, blockId)), ms);
+    record.releases.set(blockId, { handle, at: this.clock.now() + ms });
+  }
+
+  /**
+   * The blocks the leg reserved, except the one the train stands in. A block whose release
+   * margin from an earlier leg was still running gets the rest of that margin back.
+   */
+  private releaseLeg(trainId: string, record: TrainRecord, leg: Leg): void {
+    if (leg.phase === 'waiting') return; // it reserved nothing yet
+    for (const blockId of leg.blocks) {
+      if (blockId === record.place?.blockId || this.reserved.get(blockId) !== trainId) continue;
+      const at = leg.takenOver.get(blockId);
+      if (at === undefined) this.reserved.delete(blockId);
+      else this.releaseLater(trainId, record, blockId, Math.max(0, at - this.clock.now()));
+    }
+  }
+
+  private releaseAll(trainId: string, record: TrainRecord): void {
+    for (const { handle } of record.releases.values()) this.clockClear(handle);
+    record.releases.clear();
+    for (const [blockId, holder] of this.reserved) {
+      if (holder === trainId) this.reserved.delete(blockId);
+    }
+  }
+
+  /** Tells the host, and lets waiting trains try again. */
+  private reservationsChanged(): void {
+    this.notify();
+    for (const { leg } of this.trains.values()) {
+      const wake = leg?.wake;
+      if (!leg || !wake) continue;
+      leg.wake = null;
+      wake();
+    }
+  }
+
+  // --- helpers ---
+
+  private clearRamp(motion: Motion): void {
+    for (const handle of motion.ramp) this.clock.clearTimeout(handle);
+    motion.ramp = [];
+  }
+
+  private clockClear(handle: unknown): void {
+    if (handle !== undefined) this.clock.clearTimeout(handle);
+  }
+
+  /** Timer callbacks never throw: errors go to the host. */
+  private guard(fn: () => void): void {
+    try {
+      fn();
+    } catch (error) {
+      try {
+        this.host.report(messageOf(error));
+      } catch {
+        // Nowhere left to tell.
+      }
+    }
+  }
+
+  /** `host.changed`, which must not break the engine's own bookkeeping. */
+  private notify(): void {
+    this.guard(() => this.host.changed());
+  }
+
+  private trainConfig(trainId: string): Config['trains'][number] {
+    const train = this.host.config().trains.find((t) => t.id === trainId);
+    if (!train) throw new Error('no such train');
+    return train;
+  }
+
+  private record(trainId: string): TrainRecord {
+    let record = this.trains.get(trainId);
+    if (!record) {
+      record = {
+        place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+        arrival: null, leg: null, plan: null, calibration: null, releases: new Map(),
+      };
+      this.trains.set(trainId, record);
+    }
+    return record;
+  }
+
+  private blockName(blockId: string): string {
+    return this.host.layout().blocks.find((b) => b.id === blockId)?.name ?? blockId;
+  }
+
+  private trainName(trainId: string): string {
+    return this.host.config().trains.find((t) => t.id === trainId)?.name ?? trainId;
+  }
+}

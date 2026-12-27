@@ -1,4 +1,5 @@
 import type { Position } from '../controller.ts';
+import type { SpeedClass } from '../layout/geometry.ts';
 
 export type Role = 'train' | 'switch' | 'light';
 
@@ -42,11 +43,40 @@ export interface DeviceConfig {
   settings: Settings;
 }
 
+/** Percent per speed class of a block, 1..100. */
+export type ClassSpeeds = Record<SpeedClass, number>;
+
+/**
+ * A measured time. `from` and `to` are port keys "x,y,point": the way into a block and the way out
+ * of it (`block`), the way in up to the stop point (`stop`), or a stop point to the way out (`start`).
+ */
+export interface Timing {
+  blockId: string;
+  kind: 'block' | 'stop' | 'start';
+  from: string;
+  to: string | null; // null only for `stop`
+  ms: number;
+}
+
 export interface TrainConfig {
   id: string;
   name: string;
   deviceId: string;
   settings: Settings;
+  classSpeeds: ClassSpeeds;
+  timings: Timing[];
+  timingsStale: boolean; // the class speeds changed since the timings were measured
+}
+
+export type Step =
+  | { kind: 'driveTo'; blockId: string }
+  | { kind: 'wait'; seconds: number }
+  | { kind: 'reverse' };
+
+export interface PlanConfig {
+  trainId: string;
+  steps: Step[];
+  repeat: boolean;
 }
 
 export interface SwitchConfig {
@@ -74,7 +104,8 @@ export type Aspect = 'stop' | 'go' | 'caution';
 
 export type Condition =
   | { kind: 'switch'; switchId: string; position: Position }
-  | { kind: 'train'; trainId: string; state: 'moving' | 'stopped' };
+  | { kind: 'train'; trainId: string; state: 'moving' | 'stopped' }
+  | { kind: 'block'; blockId: string; state: 'reserved' | 'free' };
 
 export interface SignalConfig {
   id: string;

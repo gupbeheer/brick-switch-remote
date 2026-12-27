@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Follow, SignalConfig } from './drivers/types.ts';
 import { ASPECTS, aspectLights, followWanted, nextAspect, signalAspect, type World } from './lights.ts';
 
-const world = (positions: World['positions'] = {}, speeds: World['speeds'] = {}): World => ({ positions, speeds });
+const world = (
+  positions: World['positions'] = {},
+  speeds: World['speeds'] = {},
+  reserved: World['reserved'] = {},
+): World => ({ positions, speeds, reserved });
 const signal = (over: Partial<SignalConfig> = {}): SignalConfig => ({
   id: 's1',
   name: 'Signal 1',
@@ -69,6 +73,16 @@ describe('signalAspect', () => {
       ],
     });
     expect(signalAspect(both, world({}, { t1: 10 }))).toBe('caution');
+  });
+
+  it('follows whether a block is reserved', () => {
+    const block = (state: 'reserved' | 'free') =>
+      signal({ rules: [{ aspect: 'go', when: [{ kind: 'block', blockId: 'b1', state }] }] });
+    const taken = world({}, {}, { b1: 't1' });
+    expect(signalAspect(block('reserved'), taken)).toBe('go');
+    expect(signalAspect(block('reserved'), world({}, {}, { b2: 't1' }))).toBe('stop');
+    expect(signalAspect(block('free'), taken)).toBe('stop');
+    expect(signalAspect(block('free'), world())).toBe('go');
   });
 
   it('shows stop without rules', () => {

@@ -4,9 +4,11 @@ import type { Config } from './config.ts';
 import { blankSecrets } from './drivers/fields.ts';
 import type {
   Aspect, Condition, DeviceConfig, DeviceStatus, Driver, DriverConfig, DriverInfo, Field, Follow, LightConfig,
-  Settings, SignalConfig, SwitchConfig, TrainConfig,
+  PlanConfig, Settings, SignalConfig, SwitchConfig, Timing, TrainConfig,
 } from './drivers/types.ts';
-import type { Cell, Layout } from './layout/geometry.ts';
+import { Engine, type EngineHost, type EngineState } from './engine/engine.ts';
+import { systemClock, type Clock } from './engine/positions.ts';
+import type { Cell, Layout, Point } from './layout/geometry.ts';
 import { parseLayout } from './layout/layout.ts';
 import { ASPECTS, aspectLights, followWanted, signalAspect } from './lights.ts';
 import type { World } from './lights.ts';
@@ -29,6 +31,8 @@ export interface State {
   /** `ready` comes from the light's device. */
   lights: Array<{ id: string; name: string; on: boolean; follow: Follow; ready: boolean }>;
   signals: Array<{ id: string; name: string; aspect: Aspect; mode: 'manual' | 'auto' }>;
+  /** Where trains stand, what they run, and which blocks they hold. */
+  engine: EngineState;
   /** Ids of the switches and devices with a command in progress. */
   busy: string[];
   errors: string[];
@@ -109,6 +113,49 @@ function signalOf(config: Config, lightId: string): SignalConfig | undefined {
   return config.signals.find((item) => Object.values(item.lights).includes(lightId));
 }
 
+/** The key under which a measured time replaces an older one. */
+function timingKey({ blockId, kind, from, to }: Timing): string {
+  return JSON.stringify([blockId, kind, from, to]);
+}
+
+/** Whether the class speeds a browser sent differ from the stored ones; unchecked input. */
+function speedsChanged(old: TrainConfig['classSpeeds'], next: unknown): boolean {
+  if (typeof next !== 'object' || next === null) return true;
+  return Object.entries(old).some(([key, value]) => (next as Record<string, unknown>)[key] !== value);
+}
+
+/** The block ids a plan's drive steps name; unchecked input, the config checks the rest. */
+function stepBlocks(plan: unknown): unknown[] {
+  const steps = (plan as { steps?: unknown }).steps;
+  if (!Array.isArray(steps)) return [];
+  return steps.flatMap((step) => {
+    const { kind, blockId } = (step ?? {}) as { kind?: unknown; blockId?: unknown };
+    return kind === 'driveTo' ? [blockId] : [];
+  });
+}
+
+/** The block ids a signal's conditions name; unchecked input, the config checks the rest. */
+function conditionBlocks(signal: unknown): unknown[] {
+  const rules = (signal as { rules?: unknown } | null)?.rules;
+  if (!Array.isArray(rules)) return [];
+  return rules.flatMap((rule) => {
+    const when = (rule as { when?: unknown } | null)?.when;
+    if (!Array.isArray(when)) return [];
+    return when.flatMap((condition) => {
+      const { kind, blockId } = (condition ?? {}) as { kind?: unknown; blockId?: unknown };
+      return kind === 'block' ? [blockId] : [];
+    });
+  });
+}
+
+/** Stands in for an empty name in a message. */
+const UNNAMED = '(unnamed)';
+
+interface Waiter {
+  resolve(): void;
+  reject(error: unknown): void;
+}
+
 function text(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -151,6 +198,12 @@ export class Controller {
   #signalJobs = new Map<string, Promise<void>>();
   /** Set by `lightsOff`: from then on every light stays off. */
   #dark = false;
+  #engine: Engine;
+  /**
+   * Per train with a speed in flight: the latest speed wanted after it. Speeds in between are
+   * dropped, so a slow driver never gets a backlog, and an older speed never overtakes a newer one.
+   */
+  #lanes = new Map<string, { next: { percent: number; waiters: Waiter[] } | null }>();
 
   constructor(deps: {
     config: Config;
@@ -160,6 +213,8 @@ export class Controller {
     saveLayout: (l: Layout) => Promise<void>;
     /** Why the saved layout could not be used. */
     layoutWarning?: string | null;
+    /** For the engine's timings; tests pass a `FakeClock`. */
+    clock?: Clock;
   }) {
     this.#drivers = deps.drivers;
     this.#infos = deps.drivers.map((driver) => driver.info);
@@ -169,6 +224,7 @@ export class Controller {
     this.#layout = deps.layout;
     this.#saveLayout = deps.saveLayout;
     if (deps.layoutWarning) this.#errors.push(deps.layoutWarning);
+    this.#engine = new Engine(this.#engineHost(), deps.clock ?? systemClock);
     this.#errors.push(...this.#problems(this.#config));
     for (const driver of this.#drivers) {
       driver.onChange(() => this.#changed());
@@ -247,6 +303,7 @@ export class Controller {
       signals: config.signals.map((item) => ({
         id: item.id, name: item.name, aspect: this.#aspectOf(item, world), mode: item.mode,
       })),
+      engine: this.#engine.state(),
       busy: [...new Set([...this.#busy].map(({ id }) => id))],
       errors: this.#errors,
     });
@@ -260,6 +317,16 @@ export class Controller {
     const train = this.#config.trains.find((t) => t.id === trainId);
     if (!train) return this.report('unknown train');
     if (!Number.isFinite(percent)) return this.report('invalid speed');
+    if (this.#engine.isRunning(trainId)) return this.report(`${train.name} runs a plan`);
+    // A speed still on its way (the 0 of a stop): this one waits behind it, and replaces any other.
+    if (this.#lanes.has(trainId)) {
+      try {
+        await this.#drive(trainId, percent);
+      } catch (error) {
+        this.#fail(error);
+      }
+      return;
+    }
     const { device, driver } = this.#deviceOf(this.#config, train.deviceId)!;
     if (!this.#ready(driver, device.id)) return this.report(`${device.name} is not ready`);
     const speed = Math.max(-100, Math.min(100, percent));
@@ -279,19 +346,39 @@ export class Controller {
     const item = this.#config.switches.find((s) => s.id === switchId);
     if (!item) return this.report('unknown switch');
     if (position !== 'straight' && position !== 'turn') return this.report('invalid position');
+    const cells = this.#layout.cells.filter((cell) => cell.kind === 'switch' && cell.switchId === switchId);
+    const against = this.#holderAgainst(cells, position);
+    if (against?.standing) return this.report(`${against.x},${against.y} is under ${this.#trainName(against.trainId)}`);
+    if (against) return this.report(`${item.name} is on the route of ${this.#trainName(against.trainId)}`);
+    // Held and already there: throwing again would only make its position unknown for a while.
+    const held = cells.some((cell) => this.#engine.routeOfCell(cell.x, cell.y) !== null);
+    if (held && this.#positions.get(switchId) === position) return;
     const { device, driver } = this.#deviceOf(this.#config, item.deviceId)!;
     if (!this.#ready(driver, device.id)) return this.report(`${device.name} is not ready`);
+    try {
+      await this.#throw(item, driver, position);
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  /** Throws the switch and rejects when that fails. */
+  async #throw(item: SwitchConfig, driver: Driver, position: Position): Promise<void> {
     // Unknown until the driver says the switch is there.
-    this.#positions.set(switchId, null);
-    await this.#whileBusy(switchId, async () => {
-      try {
-        await driver.throwSwitch(item, position);
-      } catch (error) {
-        this.#positions.set(switchId, null);
-        throw error;
-      }
-      this.#positions.set(switchId, position);
-    });
+    this.#positions.set(item.id, null);
+    const job = { id: item.id };
+    this.#busy.add(job);
+    this.#changed();
+    try {
+      await driver.throwSwitch(item, position);
+      this.#positions.set(item.id, position);
+    } catch (error) {
+      this.#positions.set(item.id, null);
+      throw error;
+    } finally {
+      this.#busy.delete(job);
+      this.#changed();
+    }
   }
 
   /** Switches a manual light that is in no signal. */
@@ -370,7 +457,11 @@ export class Controller {
 
   /** Stops everything that moves. Never rejects for a command that failed; that ends up in `errors`. */
   async stopAll(reason?: string): Promise<void> {
+    // Plans and calibration runs end first, so none sends a speed after the stop.
+    const plans = this.#engine.stopAll();
     for (const train of this.#config.trains) {
+      // Only a 0 may still follow the speed in flight.
+      this.#dropQueued(train.id);
       this.#supersede(train.id);
       this.#speeds.set(train.id, 0);
     }
@@ -381,7 +472,16 @@ export class Controller {
     this.#busy.clear();
     if (reason === undefined) this.#changed();
     else this.report(reason);
-    await Promise.all(stops);
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, STOP_LIMIT_MS);
+    });
+    try {
+      // The engine's 0 goes through the drivers too; a driver that does not answer is reported by #stop.
+      await Promise.all([...stops, Promise.race([plans, late])]);
+    } finally {
+      clearTimeout(timer);
+    }
     // Once more: a light command the stop cancelled was still in flight at the sync above.
     this.#changed();
   }
@@ -403,15 +503,214 @@ export class Controller {
     await this.#edit((config) => ({ ...config, drivers: { ...config.drivers, [driver]: settings } }));
   }
 
+  /**
+   * Measured times are the server's: the stored ones stay, whatever the browser sent. New class
+   * speeds make them stale.
+   */
   async saveTrain(t: TrainConfig): Promise<void> {
-    await this.#edit((config) => ({ ...config, trains: upsert(config.trains, t) }));
+    await this.#edit((config) => {
+      const old = config.trains.find((item) => item.id === t.id);
+      const next: TrainConfig = old
+        ? {
+          ...t,
+          classSpeeds: t.classSpeeds ?? old.classSpeeds,
+          timings: old.timings,
+          timingsStale: old.timingsStale || (t.classSpeeds !== undefined && speedsChanged(old.classSpeeds, t.classSpeeds)),
+        }
+        : { ...t, timings: [], timingsStale: false };
+      return { ...config, trains: upsert(config.trains, next) };
+    });
   }
 
+  /** Stops the train's plan and forgets it, then drops the train and its plan. */
   async deleteTrain(id: string): Promise<void> {
     await this.#edit((config) => {
       refuseInUse(config, 'train', id);
-      return { ...config, trains: without(config.trains, id) };
+      this.#engine.trainDeleted(id);
+      return { ...config, trains: without(config.trains, id), plans: config.plans.filter((p) => p.trainId !== id) };
     });
+  }
+
+  // --- the engine ---
+
+  placeTrain(trainId: string, blockId: string, x: number, y: number, toward: Point): void {
+    this.#engine.place(trainId, blockId, x, y, toward);
+  }
+
+  unplaceTrain(trainId: string): void {
+    this.#engine.unplace(trainId);
+  }
+
+  startPlan(trainId: string): void {
+    this.#engine.startPlan(trainId);
+  }
+
+  pausePlan(trainId: string): void {
+    this.#engine.pausePlan(trainId);
+  }
+
+  resumePlan(trainId: string): void {
+    this.#engine.resumePlan(trainId);
+  }
+
+  async stopPlan(trainId: string): Promise<void> {
+    await this.#engine.stopPlan(trainId);
+  }
+
+  async calibrate(trainId: string, mark: 'start' | 'passing' | 'atStop' | 'stop'): Promise<void> {
+    await this.#engine.calibrate(trainId, mark);
+  }
+
+  async confirmManualSwitch(trainId: string): Promise<void> {
+    await this.#engine.confirmManualSwitch(trainId);
+  }
+
+  /** Replaces the train's plan; the config checks the rest of it. */
+  async savePlan(plan: unknown): Promise<void> {
+    await this.#edit((config) => {
+      const trainId = (plan as { trainId?: unknown } | null)?.trainId;
+      if (typeof trainId !== 'string' || !config.trains.some((t) => t.id === trainId)) throw new Error('no such train');
+      this.#refusePlanRunning(trainId);
+      this.#refuseUnknownBlocks(stepBlocks(plan));
+      const plans = config.plans.some((p) => p.trainId === trainId)
+        ? config.plans.map((p) => (p.trainId === trainId ? plan as PlanConfig : p))
+        : [...config.plans, plan as PlanConfig];
+      return { ...config, plans };
+    });
+  }
+
+  async deletePlan(trainId: string): Promise<void> {
+    await this.#edit((config) => {
+      if (!config.trains.some((t) => t.id === trainId)) throw new Error('no such train');
+      this.#refusePlanRunning(trainId);
+      return { ...config, plans: config.plans.filter((p) => p.trainId !== trainId) };
+    });
+  }
+
+  /** The config checks the range. */
+  async saveEngineSettings(marginMs: unknown): Promise<void> {
+    await this.#edit((config) => ({ ...config, engine: { ...config.engine, marginMs: marginMs as number } }));
+  }
+
+  #refusePlanRunning(trainId: string): void {
+    const run = this.#engine.state().trains[trainId]?.run;
+    if (run === 'plan' || run === 'paused') throw new Error('stop the plan first');
+  }
+
+  #refuseUnknownBlocks(blockIds: unknown[]): void {
+    const known = new Set(this.#layout.blocks.map((b) => b.id));
+    // Other values are left to the config, which names the field.
+    if (blockIds.some((id) => typeof id === 'string' && !known.has(id))) throw new Error('no such block');
+  }
+
+  /** What the engine may do: drive without the slider lock, set switches, save timings. */
+  #engineHost(): EngineHost {
+    return {
+      config: () => this.#config,
+      layout: () => this.#layout,
+      positions: () => Object.fromEntries(this.#positions),
+      drive: (trainId, percent) => this.#drive(trainId, percent),
+      throwSwitch: async (switchId, position) => {
+        const item = this.#config.switches.find((s) => s.id === switchId);
+        if (!item) throw new Error('unknown switch');
+        const { device, driver } = this.#deviceOf(this.#config, item.deviceId)!;
+        if (!this.#ready(driver, device.id)) throw new Error(`${device.name} is not ready`);
+        try {
+          await this.#throw(item, driver, position);
+        } catch (error) {
+          // Cancelled by a stop all, which also ended the leg: no failure.
+          if (text(error) !== 'cancelled') throw error;
+        }
+      },
+      setManualSwitch: (x, y, position) => this.#recordManualSwitch(x, y, position),
+      saveTimings: (trainId, timings) => this.#edit((config) => {
+        if (!config.trains.some((t) => t.id === trainId)) throw new Error('no such train');
+        const keys = new Set(timings.map(timingKey));
+        return {
+          ...config,
+          trains: config.trains.map((t) => (t.id === trainId
+            ? { ...t, timings: [...t.timings.filter((old) => !keys.has(timingKey(old))), ...timings], timingsStale: false }
+            : t)),
+        };
+      }),
+      changed: () => {
+        try {
+          this.#changed();
+        } catch (error) {
+          console.error('Broadcast failed', error);
+        }
+      },
+      report: (message) => this.report(message),
+    };
+  }
+
+  /**
+   * A speed for the train, sent once the one in flight settles. A newer speed given before then
+   * replaces it: the replaced one resolves without being sent. Rejects when the driver fails.
+   */
+  #drive(trainId: string, percent: number): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const waiter = { resolve, reject };
+      const lane = this.#lanes.get(trainId);
+      if (lane) {
+        const replaced = lane.next;
+        lane.next = { percent, waiters: [waiter] };
+        for (const old of replaced?.waiters ?? []) old.resolve();
+        return;
+      }
+      this.#lanes.set(trainId, { next: null });
+      void this.#pump(trainId, { percent, waiters: [waiter] });
+    });
+  }
+
+  async #pump(trainId: string, first: { percent: number; waiters: Waiter[] }): Promise<void> {
+    let job: { percent: number; waiters: Waiter[] } | null = first;
+    while (job) {
+      try {
+        await this.#driveNow(trainId, job.percent);
+        for (const waiter of job.waiters) waiter.resolve();
+      } catch (error) {
+        for (const waiter of job.waiters) waiter.reject(error);
+      }
+      const lane = this.#lanes.get(trainId)!;
+      job = lane.next;
+      lane.next = null;
+    }
+    this.#lanes.delete(trainId);
+  }
+
+  /** Drops a non-zero speed waiting behind the one in flight; it resolves unsent. */
+  #dropQueued(trainId: string): void {
+    const lane = this.#lanes.get(trainId);
+    const next = lane?.next;
+    if (!lane || !next || next.percent === 0) return;
+    lane.next = null;
+    for (const waiter of next.waiters) waiter.resolve();
+  }
+
+  /** As the slider, without its lock: the driver applies the train's own `reverse`. */
+  async #driveNow(trainId: string, percent: number): Promise<void> {
+    const train = this.#config.trains.find((t) => t.id === trainId);
+    // A deleted train: the config change stopped its motor.
+    if (!train) return;
+    const { device, driver } = this.#deviceOf(this.#config, train.deviceId)!;
+    if (!this.#ready(driver, device.id)) throw new Error(`${device.name} is not ready`);
+    const speed = Math.max(-100, Math.min(100, percent));
+    const call = this.#supersede(trainId);
+    try {
+      await driver.setSpeed(train, speed);
+    } catch (error) {
+      // Cancelled by a stop all, which set the speed itself: no failure.
+      if (text(error) === 'cancelled') return;
+      throw error;
+    }
+    if (this.#latest.get(trainId) !== call) return;
+    this.#speeds.set(trainId, speed);
+    this.#changed();
+  }
+
+  #trainName(trainId: string): string {
+    return this.#config.trains.find((t) => t.id === trainId)?.name ?? trainId;
   }
 
   async saveSwitch(s: SwitchConfig): Promise<void> {
@@ -440,7 +739,10 @@ export class Controller {
   }
 
   async saveSignal(s: SignalConfig): Promise<void> {
-    await this.#edit((config) => ({ ...config, signals: upsert(config.signals, s) }));
+    await this.#edit((config) => {
+      this.#refuseUnknownBlocks(conditionBlocks(s));
+      return { ...config, signals: upsert(config.signals, s) };
+    });
   }
 
   async deleteSignal(id: string): Promise<void> {
@@ -458,16 +760,59 @@ export class Controller {
         lightIds: new Set(this.#config.lights.map((l) => l.id)),
         signalIds: new Set(this.#config.signals.map((s) => s.id)),
       });
+      this.#refuseBlocksInUse(next);
       // The server knows where the manual switches are; a draft may be older than the last tap.
       for (const cell of next.cells) {
         if (cell.kind === 'manualSwitch') cell.manualPosition = this.#manualSwitch(cell.x, cell.y)?.manualPosition ?? null;
       }
       await this.#commitLayout({ ...next, version: this.#layout.version + 1 });
+      this.#engine.layoutChanged();
     });
+  }
+
+  /** Refuses a layout that drops a block a plan step or a signal rule still uses. */
+  #refuseBlocksInUse(next: Layout): void {
+    const kept = new Set(next.blocks.map((b) => b.id));
+    for (const block of this.#layout.blocks) {
+      if (kept.has(block.id)) continue;
+      const users = [
+        ...this.#config.plans
+          .filter((plan) => plan.steps.some((step) => step.kind === 'driveTo' && step.blockId === block.id))
+          .map((plan) => `plan ${this.#trainName(plan.trainId) || UNNAMED}`),
+        ...this.#config.signals
+          .filter((item) => item.rules.some((rule) => rule.when.some((c) => c.kind === 'block' && c.blockId === block.id)))
+          .map((item) => `signal ${item.name || UNNAMED}`),
+      ];
+      if (users.length > 0) throw new Error(`block ${block.name || UNNAMED} is used by ${[...new Set(users)].join(', ')}`);
+    }
   }
 
   /** Records where a switch was put by hand; the version stays, so a draft can still be saved. */
   async setManualSwitch(x: number, y: number, position: Position): Promise<void> {
+    const against = this.#holderAgainst([{ x, y }], position);
+    if (against?.standing) throw new Error(`${x},${y} is under ${this.#trainName(against.trainId)}`);
+    if (against) throw new Error(`${x},${y} is on the route of ${this.#trainName(against.trainId)}`);
+    // Held and recorded so already: nothing to record.
+    if (this.#engine.routeOfCell(x, y) !== null && this.#manualSwitch(x, y)?.manualPosition === position) return;
+    await this.#recordManualSwitch(x, y, position);
+  }
+
+  /**
+   * The train that holds the switch in one of these cells and needs it in another position
+   * (or in one it does not know), with that cell and whether the train stands on it; else null.
+   */
+  #holderAgainst(
+    cells: Array<{ x: number; y: number }>, position: Position,
+  ): { trainId: string; x: number; y: number; standing: boolean } | null {
+    for (const { x, y } of cells) {
+      const trainId = this.#engine.routeOfCell(x, y);
+      if (trainId === null || this.#engine.neededPosition(x, y)?.position === position) continue;
+      return { trainId, x, y, standing: this.#engine.standsOn(x, y) === trainId };
+    }
+    return null;
+  }
+
+  async #recordManualSwitch(x: number, y: number, position: Position): Promise<void> {
     await this.#serialise(async () => {
       const target = this.#manualSwitch(x, y);
       if (!target) throw new Error('no manual switch there');
@@ -540,6 +885,7 @@ export class Controller {
       if (now && sameWiring(old, next, train, now)) continue;
       const { device, driver } = this.#deviceOf(old, train.deviceId)!;
       const moving = (this.#speeds.get(train.id) ?? 0) !== 0;
+      this.#dropQueued(train.id);
       this.#supersede(train.id);
       this.#speeds.delete(train.id);
       if (!moving && !this.#ready(driver, device.id)) continue;
@@ -662,7 +1008,11 @@ export class Controller {
   }
 
   #world(): World {
-    return { positions: Object.fromEntries(this.#positions), speeds: Object.fromEntries(this.#speeds) };
+    return {
+      positions: Object.fromEntries(this.#positions),
+      speeds: Object.fromEntries(this.#speeds),
+      reserved: this.#engine.state().reserved,
+    };
   }
 
   #aspectOf(item: SignalConfig, world: World): Aspect {

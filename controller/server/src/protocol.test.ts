@@ -30,6 +30,20 @@ const messages = [
   { type: 'deleteLight', id: 'l1' },
   { type: 'saveSignal', signal: { id: 'g1', name: 'Exit', lights: { stop: 'l1' }, mode: 'manual', rules: [] } },
   { type: 'deleteSignal', id: 'g1' },
+  { type: 'placeTrain', trainId: 't1', blockId: 'k1', x: 2, y: 3, toward: 6 },
+  { type: 'unplaceTrain', trainId: 't1' },
+  { type: 'startPlan', trainId: 't1' },
+  { type: 'pausePlan', trainId: 't1' },
+  { type: 'resumePlan', trainId: 't1' },
+  { type: 'stopPlan', trainId: 't1' },
+  { type: 'savePlan', plan: { trainId: 't1', steps: [{ kind: 'reverse' }], repeat: true } },
+  { type: 'deletePlan', trainId: 't1' },
+  { type: 'calibrate', trainId: 't1', mark: 'start' },
+  { type: 'calibrate', trainId: 't1', mark: 'passing' },
+  { type: 'calibrate', trainId: 't1', mark: 'atStop' },
+  { type: 'calibrate', trainId: 't1', mark: 'stop' },
+  { type: 'confirmManualSwitch', trainId: 't1' },
+  { type: 'saveEngineSettings', marginMs: 2000 },
 ];
 
 describe('parseClientMessage', () => {
@@ -69,6 +83,15 @@ describe('parseClientMessage', () => {
     ['a signal without id', '{"type":"saveSignal","signal":{}}', 'saveSignal: missing or invalid signal'],
     ['a light id that is no text', '{"type":"deleteLight","id":1}', 'deleteLight: missing or invalid id'],
     ['a signal id that is missing', '{"type":"deleteSignal"}', 'deleteSignal: missing or invalid id'],
+    ['a bad mark', '{"type":"calibrate","trainId":"t1","mark":"halfway"}', 'calibrate: missing or invalid mark'],
+    ['a toward over 7', '{"type":"placeTrain","trainId":"t1","blockId":"k1","x":2,"y":3,"toward":8}', 'placeTrain: missing or invalid toward'],
+    ['a fractional toward', '{"type":"placeTrain","trainId":"t1","blockId":"k1","x":2,"y":3,"toward":1.5}', 'placeTrain: missing or invalid toward'],
+    ['a toward that is a direction name', '{"type":"placeTrain","trainId":"t1","blockId":"k1","x":2,"y":3,"toward":"north"}', 'placeTrain: missing or invalid toward'],
+    ['a placeTrain without blockId', '{"type":"placeTrain","trainId":"t1","x":2,"y":3,"toward":0}', 'placeTrain: missing or invalid blockId'],
+    ['a plan without trainId', '{"type":"savePlan","plan":{"steps":[]}}', 'savePlan: missing or invalid plan'],
+    ['a plan that is no object', '{"type":"savePlan","plan":"t1"}', 'savePlan: missing or invalid plan'],
+    ['a margin that is no number', '{"type":"saveEngineSettings","marginMs":"2000"}', 'saveEngineSettings: missing or invalid marginMs'],
+    ['a startPlan without trainId', '{"type":"startPlan"}', 'startPlan: missing or invalid trainId'],
   ])('rejects %s', (_, raw, reason) => {
     expect(() => parseClientMessage(raw)).toThrow(reason);
   });

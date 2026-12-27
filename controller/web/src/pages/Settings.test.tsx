@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CLASS_SPEEDS } from '../../../server/src/layout/geometry.ts';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
-import type { LightConfig, SignalConfig } from '../../../server/src/drivers/types.ts';
+import type { LightConfig, PlanConfig, SignalConfig, TrainConfig } from '../../../server/src/drivers/types.ts';
 import { Settings } from './Settings.tsx';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -17,7 +18,9 @@ const points = {
 function state(changes: Partial<State> = {}): State {
   return {
     config: {
-      version: 3,
+      version: 4,
+      plans: [],
+      engine: { marginMs: 2000 },
       lights: [],
       signals: [],
       drivers: { mqtt: { boardPassword: '' } },
@@ -40,6 +43,7 @@ function state(changes: Partial<State> = {}): State {
     lights: [],
     signals: [],
     busy: [],
+    engine: { trains: {}, reserved: {} },
     errors: [],
     ...changes,
   };
@@ -151,9 +155,24 @@ describe('Settings hardware', () => {
     submit('New train');
     expect(send).toHaveBeenCalledWith({
       type: 'saveTrain',
-      train: { id: expect.any(String), name: 'Cargo', deviceId: 'd2', settings: { output: 'A', reverse: true } },
+      train: {
+        id: expect.any(String), name: 'Cargo', deviceId: 'd2', settings: { output: 'A', reverse: true },
+        classSpeeds: { fast: 80, normal: 60, slow: 40, crawl: 25 }, timings: [], timingsStale: false,
+      },
     });
     expect(field('New train', 'Name').value).toBe('');
+  });
+
+  it('keeps the class speeds and calibration of a train that is saved again', () => {
+    const train: TrainConfig = {
+      id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
+      classSpeeds: { fast: 100, normal: 50, slow: 30, crawl: 10 },
+      timings: [{ blockId: 'b1', kind: 'stop', from: '1,2,6', to: null, ms: 4200 }],
+      timingsStale: true,
+    };
+    const send = settings({ config: { ...state().config, trains: [train] } });
+    submit('Cargo');
+    expect(send.mock.calls).toEqual([[{ type: 'saveTrain', train }]]);
   });
 
   it('resets the settings of a switch that moves to another driver', () => {
@@ -373,7 +392,10 @@ describe('Settings lights and signals', () => {
   const shed = lamp('l3', 'Shed', { kind: 'switch', switchId: 's1', onWhen: 'turn' });
   const yellow = lamp('l4', 'Yellow');
   const entry: SignalConfig = { id: 'g1', name: 'Entry', lights: { stop: 'l4' }, mode: 'manual', rules: [] };
-  const train = { id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' } };
+  const train = {
+    id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
+    classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+  };
   const configured = (): Partial<State> => ({
     config: { ...state().config, trains: [train], lights: [red, green, shed, yellow], signals: [entry] },
   });
@@ -502,5 +524,128 @@ describe('Settings lights and signals', () => {
     expect(screen.getByRole('heading', { name: 'Seinen' })).toBeTruthy();
     expect(options(form('Nieuwe lamp'), 'Volgt')).toEqual(['Handmatig', 'Wissel', 'Trein']);
     expect(form('Nieuw sein').getByRole('radio', { name: 'Automatisch' })).toBeTruthy();
+  });
+});
+
+describe('Settings class speeds, plans, margin and block rules', () => {
+  beforeEach(() => void vi.spyOn(navigator, 'language', 'get').mockReturnValue('en'));
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const train: TrainConfig = {
+    id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
+    classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+  };
+  const block = (id: string, name: string) => ({ id, name, color: '#000', speedClass: 'normal' as const, cells: [], stopPoints: [] });
+  const configured = (plans: PlanConfig[] = []): Partial<State> => ({
+    config: { ...state().config, trains: [train], plans },
+    layout: { ...state().layout, blocks: [block('b1', 'Station'), block('b2', 'Yard')] },
+  });
+  const click = (scope: ReturnType<typeof form>, name: string) => fireEvent.click(scope.getByRole('button', { name }));
+  const step = (number: number) => within(form('Plan for Cargo').getByRole('group', { name: `Step ${number}` }));
+
+  it('saves the class speeds with the train', () => {
+    const send = settings(configured());
+    expect(field('Cargo', 'Fast').value).toBe('80');
+    change(form('Cargo'), 'Fast', '90');
+    change(form('Cargo'), 'Normal', '70');
+    change(form('Cargo'), 'Slow', '45');
+    change(form('Cargo'), 'Crawl', '20');
+    submit('Cargo');
+    expect(send.mock.calls).toEqual([
+      [{ type: 'saveTrain', train: { ...train, classSpeeds: { fast: 90, normal: 70, slow: 45, crawl: 20 } } }],
+    ]);
+    const crawl = field('Cargo', 'Crawl');
+    expect([crawl.min, crawl.max, crawl.required]).toEqual(['1', '100', true]);
+  });
+
+  it('builds a plan of three steps and saves it', () => {
+    const send = settings(configured());
+    fireEvent.click(screen.getByRole('button', { name: 'New plan for Cargo' }));
+    for (let i = 0; i < 3; i++) click(form('Plan for Cargo'), 'Add step');
+    fireEvent.change(step(1).getByLabelText('Block'), { target: { value: 'b2' } });
+    fireEvent.change(step(2).getByLabelText('Action'), { target: { value: 'wait' } });
+    fireEvent.change(step(2).getByLabelText('Seconds'), { target: { value: '30' } });
+    fireEvent.change(step(3).getByLabelText('Action'), { target: { value: 'reverse' } });
+    fireEvent.click(form('Plan for Cargo').getByRole('checkbox', { name: 'Repeat' }));
+    submit('Plan for Cargo');
+    expect(send.mock.calls).toEqual([[{
+      type: 'savePlan',
+      plan: {
+        trainId: 't1',
+        steps: [{ kind: 'driveTo', blockId: 'b2' }, { kind: 'wait', seconds: 30 }, { kind: 'reverse' }],
+        repeat: true,
+      },
+    }]]);
+  });
+
+  const plan: PlanConfig = {
+    trainId: 't1',
+    steps: [{ kind: 'driveTo', blockId: 'b1' }, { kind: 'wait', seconds: 5 }, { kind: 'reverse' }],
+    repeat: false,
+  };
+
+  it('moves and removes steps', () => {
+    const send = settings(configured([plan]));
+    expect(screen.queryByRole('button', { name: 'New plan for Cargo' })).toBeNull();
+    expect((step(1).getByRole('button', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((step(3).getByRole('button', { name: 'Move down' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(step(1).getByRole('button', { name: 'Move down' }));
+    fireEvent.click(step(3).getByRole('button', { name: 'Move up' }));
+    submit('Plan for Cargo');
+    fireEvent.click(step(1).getByRole('button', { name: 'Remove' }));
+    submit('Plan for Cargo');
+    const [drive, wait, reverse] = plan.steps;
+    expect(send.mock.calls).toEqual([
+      [{ type: 'savePlan', plan: { ...plan, steps: [wait, reverse, drive] } }],
+      [{ type: 'savePlan', plan: { ...plan, steps: [reverse, drive] } }],
+    ]);
+  });
+
+  it('deletes a plan and shows a refusal under it', () => {
+    const send = vi.fn();
+    const shown = state(configured([plan]));
+    const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    click(form('Plan for Cargo'), 'Delete');
+    expect(send.mock.calls).toEqual([[{ type: 'deletePlan', trainId: 't1' }]]);
+    rerender(<Settings state={shown} send={send} serverError="stop the plan first" />);
+    expect(form('Plan for Cargo').getByRole('alert').textContent).toContain('stop the plan first');
+  });
+
+  it('sends the safety margin in milliseconds', () => {
+    const send = settings();
+    expect(field('Safety margin', 'Safety margin (s)').value).toBe('2');
+    change(form('Safety margin'), 'Safety margin (s)', '2.5');
+    submit('Safety margin');
+    expect(send.mock.calls).toEqual([[{ type: 'saveEngineSettings', marginMs: 2500 }]]);
+  });
+
+  it('sends a block condition', () => {
+    const entry: SignalConfig = { id: 'g1', name: 'Entry', lights: {}, mode: 'auto', rules: [{ aspect: 'stop', when: [] }] };
+    const changes = configured();
+    const send = settings({ ...changes, config: { ...changes.config!, switches: [], trains: [], signals: [entry] } });
+    const rule = () => within(form('Entry').getByRole('group', { name: 'Rule 1' }));
+    fireEvent.click(rule().getByRole('button', { name: 'Add condition' }));
+    fireEvent.change(rule().getByLabelText('Block'), { target: { value: 'b2' } });
+    fireEvent.change(rule().getByLabelText('State'), { target: { value: 'free' } });
+    submit('Entry');
+    expect(send.mock.calls).toEqual([[{
+      type: 'saveSignal',
+      signal: { ...entry, rules: [{ aspect: 'stop', when: [{ kind: 'block', blockId: 'b2', state: 'free' }] }] },
+    }]]);
+  });
+
+  it('changes a switch condition into a block condition', () => {
+    const entry: SignalConfig = {
+      id: 'g1', name: 'Entry', lights: {}, mode: 'auto',
+      rules: [{ aspect: 'stop', when: [{ kind: 'switch', switchId: 's1', position: 'turn' }] }],
+    };
+    const changes = configured();
+    const send = settings({ ...changes, config: { ...changes.config!, signals: [entry] } });
+    change(form('Entry'), 'Condition', 'block');
+    submit('Entry');
+    expect(send.mock.calls[0][0].signal.rules[0].when).toEqual([{ kind: 'block', blockId: 'b1', state: 'reserved' }]);
   });
 });

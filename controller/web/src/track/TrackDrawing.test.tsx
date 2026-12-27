@@ -320,4 +320,52 @@ describe('TrackDrawing', () => {
     expect(symbol(container, 'data-lamp', 'a').getAttribute('pointer-events')).toBe('none');
     expect(symbol(container, 'data-signal', 'a').getAttribute('pointer-events')).toBe('none');
   });
+
+  const block: Layout['blocks'][number] = {
+    id: 'k1', name: 'Home', color: BLOCK_COLORS[0], speedClass: 'normal',
+    cells: [{ x: 2, y: 1 }], stopPoints: [{ x: 2, y: 1, toward: 2 }],
+  };
+
+  it('shades the cells of a reserved block in the given colour instead of its own', () => {
+    const { container } = render(
+      <TrackDrawing layout={layout([straight, points], [block])} cellPx={48} crop shades={{ k1: '#123456' }} />,
+    );
+    const shade = at(container, 2, 1).querySelector('[data-reserved]')!;
+    expect([shade.getAttribute('data-reserved'), shade.getAttribute('fill')]).toEqual(['k1', '#123456']);
+    expect(at(container, 2, 1).querySelector('[data-tint]')).toBeNull();
+    expect(at(container, 5, 3).querySelector('[data-reserved]')).toBeNull();
+  });
+
+  it('draws a train marker with an arrow towards its direction, which lets taps through', () => {
+    const markers = [{ trainId: 't1', x: 2, y: 1, toward: 6 as const, color: '#123456', label: 'Loco' }];
+    render(<TrackDrawing layout={layout([straight])} cellPx={48} crop markers={markers} />);
+    const marker = screen.getByRole('img', { name: 'Loco' });
+    expect(marker.getAttribute('data-train')).toBe('t1');
+    expect(marker.getAttribute('transform')).toBe('translate(120 72) rotate(270)');
+    expect(marker.getAttribute('pointer-events')).toBe('none');
+    expect(marker.querySelector('circle')!.getAttribute('fill')).toBe('#123456');
+    expect(marker.querySelector('[data-arrow]')).not.toBeNull();
+  });
+
+  it('makes stop points buttons on top of their cell when they have an action', () => {
+    const onTap = vi.fn();
+    const onCellTap = vi.fn();
+    render(
+      <TrackDrawing
+        layout={layout([straight])}
+        cellPx={48}
+        crop
+        onCellTap={onCellTap}
+        stopPoints={block.stopPoints}
+        stopPointAction={() => ({ label: 'Here', title: 'Here', onTap })}
+      />,
+    );
+    const stop = screen.getByRole('button', { name: 'Here' });
+    expect(stop.getAttribute('data-stop-point')).toBe('2,1,2');
+    fireEvent.click(stop);
+    fireEvent.keyDown(stop, { key: 'Enter' });
+    fireEvent.keyDown(stop, { key: ' ', code: 'Space' });
+    expect(onTap).toHaveBeenCalledTimes(2);
+    expect(onCellTap).not.toHaveBeenCalled();
+  });
 });

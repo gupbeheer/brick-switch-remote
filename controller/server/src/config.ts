@@ -8,33 +8,57 @@ import type {
   DriverInfo,
   Follow,
   LightConfig,
+  PlanConfig,
   Role,
   Settings,
   SignalConfig,
+  Step,
   SwitchConfig,
+  Timing,
   TrainConfig,
 } from './drivers/types.ts';
+import { DEFAULT_CLASS_SPEEDS, SPEED_CLASSES } from './layout/geometry.ts';
 import { ASPECTS } from './lights.ts';
 
-export type { DeviceConfig, LightConfig, SignalConfig, SwitchConfig, TrainConfig };
+export { DEFAULT_CLASS_SPEEDS };
+export type { DeviceConfig, LightConfig, PlanConfig, SignalConfig, SwitchConfig, TrainConfig };
+export const DEFAULT_MARGIN_MS = 2000;
 
 export interface Config {
-  version: 3;
+  version: 4;
   drivers: Record<string, Settings>; // driverFields per driver id
   devices: DeviceConfig[];
   trains: TrainConfig[];
   switches: SwitchConfig[];
   lights: LightConfig[];
   signals: SignalConfig[];
+  plans: PlanConfig[]; // at most one per train
+  engine: { marginMs: number }; // how long a block stays reserved after its train left it
   pin: string | null;
 }
 
 const MAX_NAME_LENGTH = 40;
 const POSITIONS = ['straight', 'turn'] as const;
 const TRAIN_STATES = ['moving', 'stopped'] as const;
+const BLOCK_STATES = ['reserved', 'free'] as const;
+const MAX_MARGIN_MS = 10_000;
+const MAX_WAIT_SECONDS = 3600;
+/** A cell and a point on its edge: "x,y,point". */
+const PORT_KEY = /^\d+,\d+,[0-7]$/;
 
 export function emptyConfig(): Config {
-  return { version: 3, drivers: {}, devices: [], trains: [], switches: [], lights: [], signals: [], pin: null };
+  return {
+    version: 4,
+    drivers: {},
+    devices: [],
+    trains: [],
+    switches: [],
+    lights: [],
+    signals: [],
+    plans: [],
+    engine: { marginMs: DEFAULT_MARGIN_MS },
+    pin: null,
+  };
 }
 
 function invalid(field: string): Error {
@@ -124,7 +148,11 @@ function parseFollow(value: unknown, at: string, { switches, trains }: Targets):
 
 function parseCondition(value: unknown, at: string, { switches, trains }: Targets): Condition {
   const condition = record(value, at);
-  const kind = oneOf(condition.kind, ['switch', 'train'], `${at}.kind`);
+  const kind = oneOf(condition.kind, ['switch', 'train', 'block'], `${at}.kind`);
+  // The block is in the layout, which the config never sees.
+  if (kind === 'block') {
+    return { kind, blockId: id(condition.blockId, `${at}.blockId`), state: oneOf(condition.state, BLOCK_STATES, `${at}.state`) };
+  }
   if (kind === 'switch') {
     return {
       kind,
@@ -181,18 +209,80 @@ function parseSignals(value: unknown, lights: readonly LightConfig[], targets: T
   });
 }
 
+function portKey(value: unknown, field: string): string {
+  if (typeof value !== 'string' || !PORT_KEY.test(value)) throw invalid(field);
+  return value;
+}
+
+function parseTiming(value: unknown, at: string): Timing {
+  const timing = record(value, at);
+  const blockId = id(timing.blockId, `${at}.blockId`);
+  const kind = oneOf(timing.kind, ['block', 'stop', 'start'], `${at}.kind`);
+  const from = portKey(timing.from, `${at}.from`);
+  if (kind === 'stop' && timing.to !== null) throw invalid(`${at}.to`);
+  const to = kind === 'stop' ? null : portKey(timing.to, `${at}.to`);
+  return { blockId, kind, from, to, ms: integer(timing.ms, 1, Number.MAX_SAFE_INTEGER, `${at}.ms`) };
+}
+
+/** The fields of a train that no driver knows; a missing one gets its default. */
+function parseTrain(train: Record<string, unknown>, at: string) {
+  const { classSpeeds = DEFAULT_CLASS_SPEEDS, timings = [], timingsStale = false } = train;
+  const speeds = record(classSpeeds, `${at}.classSpeeds`);
+  if (!Array.isArray(timings)) throw invalid(`${at}.timings`);
+  if (typeof timingsStale !== 'boolean') throw invalid(`${at}.timingsStale`);
+  return {
+    classSpeeds: Object.fromEntries(
+      SPEED_CLASSES.map((key) => [key, integer(speeds[key], 1, 100, `${at}.classSpeeds.${key}`)]),
+    ) as TrainConfig['classSpeeds'],
+    timings: timings.map((timing, i) => parseTiming(timing, `${at}.timings[${i}]`)),
+    timingsStale,
+  };
+}
+
+function parseStep(value: unknown, at: string): Step {
+  const step = record(value, at);
+  const kind = oneOf(step.kind, ['driveTo', 'wait', 'reverse'], `${at}.kind`);
+  switch (kind) {
+    case 'driveTo':
+      return { kind, blockId: id(step.blockId, `${at}.blockId`) };
+    case 'wait':
+      return { kind, seconds: integer(step.seconds, 1, MAX_WAIT_SECONDS, `${at}.seconds`) };
+    case 'reverse':
+      return { kind };
+  }
+}
+
+function parsePlans(value: unknown, trains: readonly TrainConfig[]): PlanConfig[] {
+  if (!Array.isArray(value)) throw invalid('plans');
+  const planned = new Set<string>();
+  return value.map((item, i): PlanConfig => {
+    const at = `plans[${i}]`;
+    const plan = record(item, at);
+    const trainId = reference(plan.trainId, trains, 'train', `${at}.trainId`);
+    if (planned.has(trainId)) throw invalid(`${at}.trainId: duplicate`);
+    planned.add(trainId);
+    if (!Array.isArray(plan.steps)) throw invalid(`${at}.steps`);
+    if (typeof plan.repeat !== 'boolean') throw invalid(`${at}.repeat`);
+    return { trainId, steps: plan.steps.map((step, j) => parseStep(step, `${at}.steps[${j}]`)), repeat: plan.repeat };
+  });
+}
+
+function parseEngine(value: unknown): Config['engine'] {
+  return { marginMs: integer(record(value, 'engine').marginMs, 0, MAX_MARGIN_MS, 'engine.marginMs') };
+}
+
 function parsePin(value: unknown): string | null {
   if (value !== null && (typeof value !== 'string' || !/^\d{4,8}$/.test(value))) throw invalid('pin');
   return value;
 }
 
 /**
- * Checks a version 3 config. `old` is the config it replaces, for secrets that are kept.
+ * Checks a version 4 config. `old` is the config it replaces, for secrets that are kept.
  * The cross-item rules of the drivers are not checked here.
  */
 export function parseConfig(json: unknown, infos: readonly DriverInfo[], old?: Config): Config {
   const root = record(json, 'config');
-  if (root.version !== 3) throw invalid('version');
+  if (root.version !== 4) throw invalid('version');
   const infoOf = (driver: unknown) => infos.find((info) => info.id === driver);
 
   const given = record(root.drivers, 'drivers');
@@ -242,19 +332,21 @@ export function parseConfig(json: unknown, infos: readonly DriverInfo[], old?: C
       };
     });
 
-  const trains = items('train', 'trains', () => ({}));
+  const trains = items('train', 'trains', parseTrain);
   const switches = items('switch', 'switches', () => ({}));
   const targets = { trains, switches };
   const lights = items('light', 'lights', (item, at) => ({ follow: parseFollow(item.follow, `${at}.follow`, targets) }));
 
   return {
-    version: 3,
+    version: 4,
     drivers,
     devices,
     trains,
     switches,
     lights,
     signals: parseSignals(root.signals, lights, targets),
+    plans: parsePlans(root.plans === undefined ? [] : root.plans, trains),
+    engine: parseEngine(root.engine === undefined ? { marginMs: DEFAULT_MARGIN_MS } : root.engine),
     pin: parsePin(root.pin),
   };
 }
@@ -302,9 +394,15 @@ export function convertV1(json: unknown): Config {
     name: name(train.name, `${at}.name`),
     deviceId: hubDevice(id(train.hubId, `${at}.hubId`)).id,
     settings: { port: aOrB(train.port, `${at}.port`) },
+    ...parseTrain({}, at),
   }));
 
   return { ...emptyConfig(), devices: [...boxes, ...hubs.values()], trains, switches, pin: parsePin(root.pin) };
+}
+
+/** Version 3 had no plans and no engine settings; `parseConfig` fills the new train fields. */
+function toVersionFour(root: Record<string, unknown>): unknown {
+  return { ...root, version: 4, plans: [], engine: { marginMs: DEFAULT_MARGIN_MS } };
 }
 
 let saves = 0;
@@ -323,9 +421,9 @@ async function replace(path: string, content: string | Buffer): Promise<void> {
 }
 
 /**
- * A missing file gives an empty config. A part 1 or version 2 file is converted and saved, after
- * a copy of it goes to `config.v1.json.bak` or `config.v2.json.bak` (the latter never overwrites
- * an earlier one). An unusable file is moved aside (see `backupPath`), with a warning.
+ * A missing file gives an empty config. A part 1, version 2 or version 3 file is converted and
+ * saved, after a copy of it goes to `config.v1.json.bak`, `config.v2.json.bak` or
+ * `config.v3.json.bak` (the last two never overwrite an earlier one). An unusable file is moved aside (see `backupPath`), with a warning.
  */
 export async function loadConfig(
   path: string,
@@ -339,7 +437,7 @@ export async function loadConfig(
     throw error;
   }
   let config: Config;
-  let converted: 1 | 2 | null = null;
+  let converted: 1 | 2 | 3 | null = null;
   try {
     let json: unknown = JSON.parse(content.toString('utf8'));
     const root = record(json, 'config');
@@ -348,7 +446,10 @@ export async function loadConfig(
       json = convertV1(json);
     } else if (root.version === 2) {
       converted = 2;
-      json = { ...root, version: 3, lights: [], signals: [] };
+      json = toVersionFour({ ...root, lights: [], signals: [] });
+    } else if (root.version === 3) {
+      converted = 3;
+      json = toVersionFour(root);
     }
     config = parseConfig(json, infos);
   } catch (error) {

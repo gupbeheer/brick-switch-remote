@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
 import type { LightConfig, SignalConfig } from '../../../server/src/drivers/types.ts';
+import { TRAIN_COLORS } from '../track/TrackDrawing.tsx';
 import { Drive } from './Drive.tsx';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -24,7 +25,7 @@ function state(
 ): State {
   return {
     config: {
-      version: 3, drivers: {}, devices: [box], trains: [], switches: [points], lights, signals, hasPin: false,
+      version: 4, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [box], trains: [], switches: [points], lights, signals, hasPin: false,
     },
     layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
     drivers: [...DRIVER_INFOS],
@@ -38,6 +39,7 @@ function state(
     })),
     signals: signals.map(({ id, name, mode }) => ({ id, name, mode, aspect })),
     busy: [],
+    engine: { trains: {}, reserved: {} },
     errors: [],
   };
 }
@@ -130,5 +132,181 @@ describe('Drive signals', () => {
     drive(state([], [signal({ mode: 'auto' })]));
     expect(row('S1').getByText('Aspect: Stop')).toBeTruthy();
     expect(row('S1').queryByRole('button')).toBeNull();
+  });
+});
+
+describe('Drive train plans and calibration', () => {
+  const train = {
+    id: 't1', name: 'Red', deviceId: 'd1', settings: {},
+    classSpeeds: { fast: 80, normal: 60, slow: 40, crawl: 25 }, timings: [], timingsStale: false,
+  };
+  const stop = { x: 1, y: 0, toward: 2 as const };
+  const place = { blockId: 'b1', x: 1, y: 0, toward: 2 as const };
+  const steps = [
+    { kind: 'wait' as const, seconds: 5 }, { kind: 'driveTo' as const, blockId: 'b1' }, { kind: 'reverse' as const },
+  ];
+
+  function shownTrain(
+    engine: Partial<State['engine']['trains'][string]> = {},
+    { plan = true, stale = false } = {},
+  ): State {
+    const shown = state([]);
+    shown.config.trains = [{ ...train, timingsStale: stale }];
+    shown.config.plans = plan ? [{ trainId: 't1', steps, repeat: false }] : [];
+    shown.layout.cells = [{ x: 1, y: 0, kind: 'straight', rotation: 1 }];
+    shown.layout.blocks = [
+      { id: 'b1', name: 'Station', speedClass: 'normal', cells: [{ x: 1, y: 0 }], stopPoints: [stop] },
+    ] as unknown as State['layout']['blocks'];
+    shown.engine.trains = {
+      t1: {
+        place: null, at: engine.place?.blockId ?? null, run: 'idle', step: null, waiting: null,
+        manualSwitch: null, backwards: false, ...engine,
+      },
+    };
+    return shown;
+  }
+
+  function rendered(shown: State) {
+    const send = vi.fn();
+    const view = render(<Drive state={shown} send={send} stops={0} />);
+    const update = (next: State) => view.rerender(<Drive state={next} send={send} stops={0} />);
+    return { send, update, container: view.container };
+  }
+
+  const button = (name: string) => screen.queryByRole('button', { name }) as HTMLButtonElement | null;
+  const shownButtons = () =>
+    ['Place', 'Remove', 'Start', 'Pause', 'Resume', 'Stop', 'Calibrate', 'Passing', 'At stop point'].filter(button);
+  const slider = () => screen.getByRole('slider') as HTMLInputElement;
+  const stopPointShown = () => button('Place Red here, direction: Right');
+
+  it('shows the colour each train has in the drawing', () => {
+    const shown = shownTrain();
+    shown.config.trains = [train, { ...train, id: 't2', name: 'Blue' }];
+    shown.engine.trains.t2 = shown.engine.trains.t1;
+    rendered(shown);
+    const swatches = ['Red', 'Blue'].map(
+      (name) => screen.getByRole('heading', { name }).querySelector('[aria-hidden="true"]') as HTMLElement,
+    );
+    const expected = TRAIN_COLORS.slice(0, 2).map((color) => {
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = color;
+      return probe.style.backgroundColor;
+    });
+    expect(swatches.map((swatch) => swatch.style.backgroundColor)).toEqual(expected);
+  });
+
+  it.each([
+    ['unplaced', {}, ['Place', 'Stop']],
+    ['placed and idle', { place }, ['Place', 'Remove', 'Start', 'Stop', 'Calibrate']],
+    ['running a plan', { place, run: 'plan' as const }, ['Pause', 'Stop']],
+    ['paused', { place, run: 'paused' as const }, ['Resume', 'Stop']],
+    ['calibrating', { place, run: 'calibrating' as const }, ['Stop', 'Passing', 'At stop point']],
+  ])('shows the controls of a train that is %s', (_, engine, expected) => {
+    rendered(shownTrain(engine));
+    expect(shownButtons().sort()).toEqual([...expected].sort());
+  });
+
+  it('has no Start without a plan', () => {
+    rendered(shownTrain({ place }, { plan: false }));
+    expect(button('Start')).toBeNull();
+    expect(button('Calibrate')).toBeTruthy();
+  });
+
+  it.each([
+    ['idle', 'Remove', { type: 'unplaceTrain', trainId: 't1' }],
+    ['idle', 'Start', { type: 'startPlan', trainId: 't1' }],
+    ['idle', 'Calibrate', { type: 'calibrate', trainId: 't1', mark: 'start' }],
+    ['idle', 'Stop', { type: 'setSpeed', trainId: 't1', percent: 0 }],
+    ['plan', 'Pause', { type: 'pausePlan', trainId: 't1' }],
+    ['plan', 'Stop', { type: 'stopPlan', trainId: 't1' }],
+    ['paused', 'Resume', { type: 'resumePlan', trainId: 't1' }],
+    ['paused', 'Stop', { type: 'stopPlan', trainId: 't1' }],
+    ['calibrating', 'Passing', { type: 'calibrate', trainId: 't1', mark: 'passing' }],
+    ['calibrating', 'At stop point', { type: 'calibrate', trainId: 't1', mark: 'atStop' }],
+    ['calibrating', 'Stop', { type: 'calibrate', trainId: 't1', mark: 'stop' }],
+  ] as const)('when %s, %s sends its message', (run, name, message) => {
+    const { send } = rendered(shownTrain({ place, run }));
+    fireEvent.click(button(name)!);
+    expect(send.mock.calls).toEqual([[message]]);
+  });
+
+  it('disables the slider while a plan or calibration runs', () => {
+    const { update } = rendered(shownTrain({ place }));
+    expect(slider().disabled).toBe(false);
+    for (const run of ['plan', 'paused', 'calibrating'] as const) {
+      update(shownTrain({ place, run }));
+      expect(slider().disabled).toBe(true);
+    }
+  });
+
+  it('says which step runs and what it waits for', () => {
+    const { update } = rendered(shownTrain({ place, run: 'plan', step: 0 }));
+    expect(screen.getByText('Step 1: wait 5 s')).toBeTruthy();
+    update(shownTrain({ place, run: 'plan', step: 1, waiting: 'waiting for Yard (Blue)' }));
+    expect(screen.getByText('Step 2: drive to Station')).toBeTruthy();
+    expect(screen.getByText('waiting for Yard (Blue)')).toBeTruthy();
+    update(shownTrain({ place, run: 'paused', step: 2 }));
+    expect(screen.getByText('Step 3: reverse')).toBeTruthy();
+  });
+
+  it('asks for a manual switch to be thrown and confirms it', () => {
+    const { send } = rendered(shownTrain({ place, run: 'plan', manualSwitch: { x: 3, y: 4, position: 'straight' } }));
+    expect(screen.getByText('Throw the marked switch to straight by hand')).toBeTruthy();
+    fireEvent.click(button('Done')!);
+    expect(send.mock.calls).toEqual([[{ type: 'confirmManualSwitch', trainId: 't1' }]]);
+  });
+
+  it('notes stale timings', () => {
+    const { update } = rendered(shownTrain());
+    expect(screen.queryByText('Recalibrate')).toBeNull();
+    update(shownTrain({}, { stale: true }));
+    expect(screen.getByText('Recalibrate')).toBeTruthy();
+  });
+
+  it('places until the train shows a place, so a refused placement can be retried', () => {
+    const { send, update } = rendered(shownTrain());
+    expect(stopPointShown()).toBeNull();
+    fireEvent.click(button('Place')!);
+    expect(screen.getByText('Tap a stop point')).toBeTruthy();
+    expect(button('Place')!.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(stopPointShown()!);
+    expect(send.mock.calls).toEqual([
+      [{ type: 'placeTrain', trainId: 't1', blockId: 'b1', x: 1, y: 0, toward: 2 }],
+    ]);
+    update(shownTrain());
+    expect(stopPointShown()).toBeTruthy();
+    update(shownTrain({ place }));
+    expect(stopPointShown()).toBeNull();
+    expect(screen.queryByText('Tap a stop point')).toBeNull();
+    // Removing the train afterwards does not start placing again.
+    update(shownTrain());
+    expect(stopPointShown()).toBeNull();
+  });
+
+  it('keeps placing a placed train until its place changes, and cancels on a second press', () => {
+    const { update } = rendered(shownTrain({ place }));
+    fireEvent.click(button('Place')!);
+    update(shownTrain({ place: { ...place } }));
+    expect(stopPointShown()).toBeTruthy();
+    update(shownTrain({ place: { ...place, toward: 6 } }));
+    expect(stopPointShown()).toBeNull();
+    fireEvent.click(button('Place')!);
+    fireEvent.click(button('Place')!);
+    expect(stopPointShown()).toBeNull();
+  });
+
+  it('has Dutch labels', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    const { update } = rendered(shownTrain({ place }, { stale: true }));
+    for (const name of ['Neerzetten', 'Verwijderen', 'Starten', 'Kalibreren']) expect(button(name)).toBeTruthy();
+    expect(screen.getByText('Opnieuw kalibreren')).toBeTruthy();
+    update(shownTrain({ place, run: 'plan', step: 1, manualSwitch: { x: 3, y: 4, position: 'turn' } }));
+    for (const name of ['Pauzeren', 'Klaar']) expect(button(name)).toBeTruthy();
+    expect(screen.getByText('Stap 2: rijden naar Station')).toBeTruthy();
+    expect(screen.getByText('Zet de gemarkeerde wissel met de hand op afbuigen')).toBeTruthy();
+    update(shownTrain({ place, run: 'paused' }));
+    expect(button('Hervatten')).toBeTruthy();
+    update(shownTrain({ place, run: 'calibrating' }));
+    for (const name of ['Passeert', 'Bij stoppunt']) expect(button(name)).toBeTruthy();
   });
 });

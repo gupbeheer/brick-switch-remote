@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyConfig } from './config.ts';
+import { DEFAULT_CLASS_SPEEDS, emptyConfig, parseConfig } from './config.ts';
 import type { Config } from './config.ts';
 import { Controller } from './controller.ts';
 import type { Position, State } from './controller.ts';
@@ -11,13 +11,16 @@ import { MQTT_INFO } from './drivers/mqtt/info.ts';
 import { POWERED_UP_INFO } from './drivers/poweredUp/info.ts';
 import { PoweredUpDriver } from './drivers/poweredUp/driver.ts';
 import type {
-  Aspect, DeviceStatus, Driver, DriverConfig, DriverInfo, Follow, LightConfig, SignalConfig, SwitchConfig, TrainConfig,
+  Aspect, DeviceStatus, Driver, DriverConfig, DriverInfo, Follow, LightConfig, PlanConfig, SignalConfig, SwitchConfig,
+  Timing, TrainConfig,
 } from './drivers/types.ts';
+import { findRoute, placeKey, portKey, type Place } from './engine/graph.ts';
+import { FakeClock } from './engine/positions.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { PAIRING, STOP, packet } from './hardware/aSeries.ts';
 import { FakeHubs } from './hardware/hubs.ts';
 import { PacketQueue } from './hardware/packetQueue.ts';
-import type { Cell, Layout } from './layout/geometry.ts';
+import { paths, type Block, type Cell, type Hand, type Layout, type Point } from './layout/geometry.ts';
 import { emptyLayout } from './layout/layout.ts';
 
 vi.mock('node:crypto', async (original) => {
@@ -139,7 +142,7 @@ const BOX = { id: 'b1', name: 'Box', driver: 'aseries', settings: {} };
 const BOARD = { id: 'm1', name: 'Board', driver: 'mqtt', settings: { board: 'yard', answerMs: 2000 } };
 
 const train = (id: string, deviceId: string, settings: TrainConfig['settings']): TrainConfig => ({
-  id, name: id, deviceId, settings,
+  id, name: id, deviceId, settings, classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
 });
 const pulse = (output: 'A' | 'B', more: SwitchConfig['settings'] = {}) => ({
   output, power: 60, ms: 50, straightIsForward: true, ...more,
@@ -168,9 +171,10 @@ let savedLayouts: Layout[];
 let saveLayout: (l: Layout) => Promise<void>;
 
 function build(
-  options: { config?: Config; layout?: Layout; layoutWarning?: string; drivers?: Driver[] } = {},
+  options: { config?: Config; layout?: Layout; layoutWarning?: string; drivers?: Driver[]; clock?: FakeClock } = {},
 ): Controller {
   return new Controller({
+    clock: options.clock,
     drivers: options.drivers ?? [hubs, boxes, boards],
     config: options.config ?? testConfig(),
     save: (c) => save(c),
@@ -1324,5 +1328,560 @@ describe('lightsOff', () => {
     await vi.advanceTimersByTimeAsync(1199);
     expect(done).toBe(true);
     await off;
+  });
+});
+
+// --- the engine ---
+
+/** A straight or curve joining points a and b. */
+function piece(x: number, y: number, a: Point, b: Point): Cell {
+  for (const kind of ['straight', 'curve'] as const) {
+    for (let rotation = 0; rotation < 8; rotation++) {
+      const cell: Cell = { x, y, kind, rotation: rotation as Point };
+      const [{ from, to }] = paths(cell);
+      if ((from === a && to === b) || (from === b && to === a)) return cell;
+    }
+  }
+  throw new Error(`no piece ${a}-${b}`);
+}
+
+const switchCell = (x: number, y: number, rotation: Point, hand: Hand, switchId: string): Cell =>
+  ({ x, y, kind: 'switch', rotation, hand, switchId });
+
+function block(id: string, name: string, cells: Array<[number, number]>, stops: Array<[number, number, Point]>): Block {
+  return {
+    id, name, color: '#e6194b', speedClass: 'normal',
+    cells: cells.map(([x, y]) => ({ x, y })),
+    stopPoints: stops.map(([x, y, toward]) => ({ x, y, toward })),
+  };
+}
+
+/** A loop with a passing siding between switches s1 at (2,1) and s2 at (6,1). */
+function siding(): Layout {
+  return {
+    version: 1, width: 16, height: 16, lamps: [], signals: [],
+    cells: [
+      switchCell(2, 1, 0, 'right', 's1'),
+      switchCell(6, 1, 4, 'left', 's2'),
+      ...([
+        [3, 1, 6, 2], [4, 1, 6, 2], [5, 1, 6, 2],
+        [3, 2, 7, 2], [4, 2, 6, 2], [5, 2, 6, 1],
+        [7, 1, 6, 3], [8, 2, 7, 4], [8, 3, 0, 5], [7, 4, 1, 6],
+        [6, 4, 2, 6], [5, 4, 2, 6], [4, 4, 2, 6], [3, 4, 2, 6], [2, 4, 2, 6],
+        [1, 4, 2, 7], [0, 3, 3, 0], [0, 2, 4, 1], [1, 1, 5, 2],
+      ] as Array<[number, number, Point, Point]>).map((p) => piece(...p)),
+    ],
+    blocks: [
+      block('home', 'Home', [[6, 4], [5, 4], [4, 4], [3, 4], [2, 4], [1, 4], [0, 3], [0, 2], [1, 1], [2, 1]], [[4, 4, 6]]),
+      block('main', 'Main', [[3, 1], [4, 1], [5, 1]], [[4, 1, 2]]),
+      block('siding', 'Siding', [[3, 2], [4, 2], [5, 2]], [[4, 2, 2]]),
+      block('east', 'East', [[6, 1], [7, 1], [8, 2], [8, 3], [7, 4]], [[8, 2, 4]]),
+    ],
+  };
+}
+
+/** The siding layout with s1 replaced by a manual switch of unknown position. */
+function manualSiding(): Layout {
+  const base = siding();
+  return {
+    ...base,
+    cells: base.cells.map((cell): Cell => (cell.switchId === 's1'
+      ? { x: 2, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: null }
+      : cell)),
+  };
+}
+
+const HOME: Place = { blockId: 'home', x: 4, y: 4, toward: 6 };
+
+/** Times for the route from `from` to `to`: 1000 ms to leave, 2000 ms per block, 1500 ms to stop. */
+function timingsFor(layout: Layout, from: Place, to: string): Timing[] {
+  const route = findRoute(layout, from, to);
+  if ('error' in route) throw new Error(route.error);
+  return route.steps.map(({ blockId, wayIn, wayOut }, i): Timing => {
+    if (i === 0) return { blockId, kind: 'start', from: placeKey(from), to: portKey(wayOut!), ms: 1000 };
+    if (wayOut) return { blockId, kind: 'block', from: portKey(wayIn!), to: portKey(wayOut), ms: 2000 };
+    return { blockId, kind: 'stop', from: portKey(wayIn!), to: null, ms: 1500 };
+  });
+}
+
+describe('engine', () => {
+  let clock: FakeClock;
+  const toMain: PlanConfig = { trainId: 't1', steps: [{ kind: 'driveTo', blockId: 'main' }], repeat: false };
+  const speedsOf = (driver: FakeDriver = hubs) =>
+    driver.commands.filter(([name]) => name === 'setSpeed').map(([, , percent]) => percent);
+  const runOf = (trainId: string) => controller.state().engine.trains[trainId]!.run;
+
+  function engineConfig(layout: Layout = siding(), more: Partial<Config> = {}): Config {
+    const config = testConfig();
+    return {
+      ...config,
+      trains: config.trains.map((t) => (t.id === 't1' ? { ...t, timings: timingsFor(layout, HOME, 'main') } : t)),
+      ...more,
+    };
+  }
+
+  function buildEngine(layout: Layout = siding(), more: Partial<Config> = {}): Controller {
+    controller = build({ config: engineConfig(layout, more), layout, clock });
+    return controller;
+  }
+
+  /** Places t1 at home and starts its plan to main; resolves once the switches are thrown. */
+  async function runPlan(): Promise<void> {
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    await controller.savePlan(toMain);
+    controller.startPlan('t1');
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  beforeEach(() => {
+    clock = new FakeClock();
+  });
+
+  it('is part of the state', () => {
+    buildEngine();
+    const idle = { place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
+    expect(controller.state().engine).toEqual({ trains: { t1: idle, t2: idle }, reserved: {} });
+  });
+
+  it('places and unplaces a train, and refuses an unknown train', async () => {
+    buildEngine();
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    expect(controller.state().engine.trains.t1!.place).toEqual(HOME);
+    expect(controller.state().engine.reserved).toEqual({ home: 't1' });
+    controller.unplaceTrain('t1');
+    expect(controller.state().engine.reserved).toEqual({});
+    expect(() => controller.startPlan('nope')).toThrow('no such train');
+    expect(() => controller.placeTrain('nope', 'home', 4, 4, 6)).toThrow('no such train');
+    await expect(controller.calibrate('nope', 'start')).rejects.toThrow('no such train');
+    await expect(controller.confirmManualSwitch('nope')).rejects.toThrow('no such train');
+    await expect(controller.stopPlan('nope')).rejects.toThrow('no such train');
+    await expect(controller.deletePlan('nope')).rejects.toThrow('no such train');
+  });
+
+  it('keeps the engine going when a listener throws', () => {
+    buildEngine();
+    controller.onChange(() => {
+      throw new Error('socket gone');
+    });
+    expect(() => controller.placeTrain('t1', 'home', 4, 4, 6)).not.toThrow();
+    expect(controller.state().engine.reserved).toEqual({ home: 't1' });
+  });
+
+  it('turns an auto signal with a block rule to go when a placed train reserves the block', async () => {
+    const auto = signal({ mode: 'auto', rules: [{ aspect: 'go', when: [{ kind: 'block', blockId: 'home', state: 'reserved' }] }] });
+    buildEngine(siding(), { lights: [lamp('red'), lamp('green')], signals: [auto] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(aspectOf('g1')).toBe('stop');
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    expect(aspectOf('g1')).toBe('go');
+    await vi.advanceTimersByTimeAsync(0);
+    expect([lightOf('red').on, lightOf('green').on]).toEqual([false, true]);
+    controller.unplaceTrain('t1');
+    expect(aspectOf('g1')).toBe('stop');
+  });
+
+  it('runs a plan: throws the switches and drives with the class speeds', async () => {
+    buildEngine();
+    await runPlan();
+    expect(boxes.commands).toContainEqual(['throwSwitch', 's1', 'straight']);
+    expect(runOf('t1')).toBe('plan');
+    clock.advance(1000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(speedsOf().at(-1)).toBe(60);
+    expect(controller.state().speeds.t1).toBe(60);
+  });
+
+  it('locks the slider while a plan runs', async () => {
+    buildEngine();
+    await runPlan();
+    const before = speedsOf().length;
+    await controller.setSpeed('t1', 30);
+    expect(controller.state().errors).toContain('t1 runs a plan');
+    expect(speedsOf()).toHaveLength(before);
+    await controller.stopPlan('t1');
+    await controller.setSpeed('t1', 30);
+    expect(speedsOf().at(-1)).toBe(30);
+  });
+
+  it('refuses to throw a switch on the route of a train', async () => {
+    buildEngine();
+    await runPlan();
+    const before = boxes.commands.length;
+    await controller.throwSwitch('s1', 'turn');
+    expect(controller.state().errors).toContain('Yard is on the route of t1');
+    expect(boxes.commands).toHaveLength(before);
+  });
+
+  it('refuses to record a manual switch on the route, and records it for the train', async () => {
+    buildEngine(manualSiding());
+    await runPlan();
+    const prompt = controller.state().engine.trains.t1!.manualSwitch;
+    expect(prompt).toEqual({ x: 2, y: 1, position: 'straight' });
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is on the route of t1');
+    await controller.confirmManualSwitch('t1');
+    expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('straight');
+    expect(controller.state().engine.trains.t1!.manualSwitch).toBeNull();
+  });
+
+  it('throws a switch on the route of a train to the position the route needs', async () => {
+    buildEngine();
+    await runPlan();
+    const before = boxes.commands.length;
+    // The plan has thrown it already: nothing to send.
+    await controller.throwSwitch('s1', 'straight');
+    expect(controller.state().errors).toEqual([]);
+    expect(boxes.commands).toHaveLength(before);
+    expect(controller.state().switchPositions.s1).toBe('straight');
+    await controller.throwSwitch('s1', 'turn');
+    expect(controller.state().errors).toContain('Yard is on the route of t1');
+    expect(boxes.commands).toHaveLength(before);
+    // The plan goes on.
+    clock.advance(10_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().engine.trains.t1!.place?.blockId).toBe('main');
+  });
+
+  it('does nothing for a throw or record of a held switch to the position it has', async () => {
+    buildEngine(onSwitch(siding()));
+    boxes.positioned('s1', 'straight');
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    const before = boxes.commands.length;
+    const changes = vi.fn();
+    controller.onChange(changes);
+    await controller.throwSwitch('s1', 'straight');
+    expect(boxes.commands).toHaveLength(before);
+    expect(controller.state().switchPositions.s1).toBe('straight');
+    expect(controller.state().errors).toEqual([]);
+
+    const base = onSwitch(manualSiding());
+    buildEngine({ ...base, cells: base.cells.map((c): Cell => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'straight' } : c)) });
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    const saves = savedLayouts.length;
+    await controller.setManualSwitch(2, 1, 'straight');
+    expect(savedLayouts).toHaveLength(saves);
+  });
+
+  it('records a manual switch on the route in the position the route needs', async () => {
+    buildEngine(manualSiding());
+    await runPlan();
+    await controller.setManualSwitch(2, 1, 'straight');
+    expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('straight');
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is on the route of t1');
+  });
+
+  it('throws a switch on the path of a calibrating train only to the position it has', async () => {
+    buildEngine();
+    boxes.positioned('s1', 'straight');
+    boards.positioned('s2', 'straight');
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    await controller.calibrate('t1', 'start');
+    const before = boxes.commands.length;
+    await controller.throwSwitch('s1', 'turn');
+    expect(controller.state().errors).toContain('Yard is on the route of t1');
+    await controller.throwSwitch('s1', 'straight');
+    expect(boxes.commands).toHaveLength(before);
+    expect(controller.state().errors).toEqual(['Yard is on the route of t1']);
+    await controller.calibrate('t1', 'stop');
+  });
+
+  /** A layout with a second stop point in Home, on the cell of its switch, facing Main. */
+  const onSwitch = (layout: Layout): Layout => ({
+    ...layout,
+    blocks: layout.blocks.map((b) => (b.id === 'home' ? { ...b, stopPoints: [...b.stopPoints, { x: 2, y: 1, toward: 2 as Point }] } : b)),
+  });
+
+  it('locks the switch under a standing train in the position it has', async () => {
+    buildEngine(onSwitch(siding()));
+    boxes.positioned('s1', 'straight');
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    const before = boxes.commands.length;
+    await controller.throwSwitch('s1', 'turn');
+    expect(controller.state().errors).toContain('2,1 is under t1');
+    expect(boxes.commands).toHaveLength(before);
+    controller.unplaceTrain('t1');
+    await controller.throwSwitch('s1', 'turn');
+    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'turn']]);
+  });
+
+  it('lets any throw through to a switch of unknown position under a standing train, then locks it', async () => {
+    buildEngine(onSwitch(siding()));
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    const before = boxes.commands.length;
+    await controller.throwSwitch('s1', 'turn');
+    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'turn']]);
+    await controller.throwSwitch('s1', 'straight');
+    expect(controller.state().errors).toContain('2,1 is under t1');
+    expect(boxes.commands.slice(before)).toHaveLength(1);
+  });
+
+  it('locks a manual switch under a standing train in its recorded position', async () => {
+    const base = onSwitch(manualSiding());
+    buildEngine({ ...base, cells: base.cells.map((c): Cell => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'straight' } : c)) });
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is under t1');
+    controller.unplaceTrain('t1');
+    await controller.setManualSwitch(2, 1, 'turn');
+    expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('turn');
+  });
+
+  it('stops every plan on stopAll', async () => {
+    buildEngine();
+    await runPlan();
+    clock.advance(1000);
+    await vi.advanceTimersByTimeAsync(0);
+    await controller.stopAll();
+    expect(runOf('t1')).toBe('idle');
+    expect(speedsOf().at(-1)).toBe(0);
+    expect(hubs.commands.at(-1)).toEqual(['stopAll']);
+    expect(controller.state().speeds.t1).toBe(0);
+  });
+
+  it('sends the speeds of a train in order, also when the driver is slow', async () => {
+    buildEngine();
+    const answers: Array<() => void> = [];
+    hubs.onSetSpeed = () => new Promise<void>((resolve) => answers.push(resolve));
+    await runPlan();
+    // Departing ramps up in steps of 200 ms; the first speed is still on its way.
+    clock.advance(600);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(speedsOf()).toHaveLength(1);
+    const first = speedsOf()[0] as number;
+    answers.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(speedsOf()).toHaveLength(2);
+    expect(speedsOf()[1] as number).toBeGreaterThan(first);
+    for (let i = 0; i < 10; i++) {
+      answers.shift()?.();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    const sent = speedsOf() as number[];
+    expect(sent).toEqual([...sent].sort((a, b) => a - b));
+  });
+
+  /** A hub whose speeds hang until its stopAll, which cancels them. */
+  function cancellingHub(): void {
+    const pending: Array<(error: Error) => void> = [];
+    hubs.onSetSpeed = () => new Promise<void>((_, reject) => pending.push(reject));
+    hubs.onStopAll = async () => {
+      for (const reject of pending.splice(0)) reject(new Error('cancelled'));
+      hubs.onSetSpeed = async () => {};
+    };
+  }
+
+  it('sends only the latest speed once the one in flight settles', async () => {
+    buildEngine();
+    const answers: Array<() => void> = [];
+    hubs.onSetSpeed = () => new Promise<void>((resolve) => answers.push(resolve));
+    await runPlan();
+    expect(speedsOf()).toEqual([12]);
+    // Three more ramp steps while the first is in flight: only the last is sent.
+    clock.advance(600);
+    await vi.advanceTimersByTimeAsync(0);
+    answers.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(speedsOf()).toEqual([12, 48]);
+  });
+
+  it('sends nothing but a 0 after an emergency stop, also with a slow driver', async () => {
+    buildEngine();
+    cancellingHub();
+    await runPlan();
+    clock.advance(600);
+    await vi.advanceTimersByTimeAsync(0);
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(1000);
+    clock.advance(5000);
+    await vi.advanceTimersByTimeAsync(0);
+    const after = hubs.commands.slice(hubs.commands.findIndex(([name]) => name === 'stopAll') + 1);
+    expect(after.every(([name, , percent]) => name === 'setSpeed' && percent === 0)).toBe(true);
+    expect(speedsOf().at(-1)).toBe(0);
+    expect(speedsOf().filter((percent) => percent !== 0)).toEqual([12]);
+    expect(controller.state().speeds.t1).toBe(0);
+  });
+
+  it('adds no error when a stop all cancels a speed during a plan', async () => {
+    buildEngine();
+    cancellingHub();
+    await runPlan();
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(controller.state().errors).toEqual([]);
+    expect(runOf('t1')).toBe('idle');
+  });
+
+  it('adds no error when a stop all cancels a switch throw during a plan', async () => {
+    buildEngine();
+    let cancel = () => {};
+    boxes.onThrow = () => new Promise<void>((_, reject) => (cancel = () => reject(new Error('cancelled'))));
+    boxes.onStopAll = async () => cancel();
+    await runPlan();
+    expect(boxes.commands).toContainEqual(['throwSwitch', 's1', 'straight']);
+    await controller.stopAll();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(controller.state().errors).toEqual([]);
+    expect(runOf('t1')).toBe('idle');
+    // The train never left: only the stop's 0.
+    expect(speedsOf()).toEqual([0]);
+  });
+
+  it('keeps stored timings on a train save, and marks them stale when class speeds change', async () => {
+    buildEngine();
+    const stored = controller.state().config.trains[0]!;
+    await controller.saveTrain({ ...stored, name: 'Red', timings: [], timingsStale: true } as TrainConfig);
+    let now = controller.state().config.trains[0]!;
+    expect(now).toMatchObject({ name: 'Red', timings: stored.timings, timingsStale: false });
+    const { timings: _t, timingsStale: _s, ...withoutTimes } = stored;
+    await controller.saveTrain({ ...withoutTimes, classSpeeds: { ...stored.classSpeeds, fast: 90 } } as TrainConfig);
+    now = controller.state().config.trains[0]!;
+    expect(now).toMatchObject({ timings: stored.timings, timingsStale: true });
+    expect(now.classSpeeds.fast).toBe(90);
+    await controller.saveTrain({ ...now, timingsStale: false });
+    expect(controller.state().config.trains[0]!.timingsStale).toBe(true);
+  });
+
+  it('gives a new train no timings, whatever the browser sent', async () => {
+    buildEngine();
+    const timings = controller.state().config.trains[0]!.timings;
+    await controller.saveTrain({ ...train('t3', 'h1', { port: 'B' }), timings, timingsStale: true });
+    expect(controller.state().config.trains.find((t) => t.id === 't3')).toMatchObject({ timings: [], timingsStale: false });
+  });
+
+  it('drops the plan of a deleted train and forgets the train', async () => {
+    buildEngine();
+    await runPlan();
+    await controller.deleteTrain('t1');
+    expect(controller.state().config.plans).toEqual([]);
+    expect(controller.state().config.trains.map((t) => t.id)).toEqual(['t2']);
+    expect(controller.state().engine.reserved).toEqual({});
+    expect(speedsOf().at(-1)).toBe(0);
+  });
+
+  it('saves and deletes plans, and refuses an unknown block, an unknown train and a running plan', async () => {
+    buildEngine();
+    await controller.savePlan(toMain);
+    expect(controller.state().config.plans).toEqual([toMain]);
+    const longer: PlanConfig = { ...toMain, steps: [...toMain.steps, { kind: 'wait', seconds: 5 }] };
+    await controller.savePlan(longer);
+    expect(controller.state().config.plans).toEqual([longer]);
+    await expect(controller.savePlan({ ...toMain, steps: [{ kind: 'driveTo', blockId: 'gone' }] })).rejects.toThrow('no such block');
+    await expect(controller.savePlan({ ...toMain, trainId: 'nope' })).rejects.toThrow('no such train');
+    await expect(controller.savePlan({ steps: [] })).rejects.toThrow('no such train');
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    controller.startPlan('t1');
+    await expect(controller.savePlan(toMain)).rejects.toThrow('stop the plan first');
+    await expect(controller.deletePlan('t1')).rejects.toThrow('stop the plan first');
+    await controller.stopPlan('t1');
+    await controller.deletePlan('t1');
+    expect(controller.state().config.plans).toEqual([]);
+  });
+
+  it('refuses a signal with a block condition for a block not in the layout', async () => {
+    buildEngine(siding(), { lights: [lamp('red'), lamp('green')] });
+    const rules: SignalConfig['rules'] = [{ aspect: 'go', when: [{ kind: 'block', blockId: 'gone', state: 'free' }] }];
+    await expect(controller.saveSignal(signal({ mode: 'auto', rules }))).rejects.toThrow('no such block');
+    rules[0]!.when[0] = { kind: 'block', blockId: 'main', state: 'free' };
+    await controller.saveSignal(signal({ mode: 'auto', rules }));
+    expect(controller.state().signals).toHaveLength(1);
+  });
+
+  it('saves the engine settings', async () => {
+    buildEngine();
+    await controller.saveEngineSettings(3000);
+    expect(controller.state().config.engine).toEqual({ marginMs: 3000 });
+    await expect(controller.saveEngineSettings(20000)).rejects.toThrow('marginMs');
+  });
+
+  it('unplaces a train whose block a layout save removed', async () => {
+    buildEngine();
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    const layout = siding();
+    await controller.saveLayout({ ...layout, blocks: layout.blocks.filter((b) => b.id !== 'home') }, 1);
+    expect(controller.state().engine.trains.t1!.place).toBeNull();
+    expect(controller.state().errors).toContain('t1: removed from the drawing by a layout change');
+  });
+
+  it('refuses a layout save that removes a block a plan or a signal rule uses', async () => {
+    buildEngine(siding(), { lights: [lamp('red'), lamp('green')] });
+    await controller.savePlan({ ...toMain, steps: [...toMain.steps, { kind: 'wait', seconds: 5 }, ...toMain.steps] });
+    const rules: SignalConfig['rules'] = [{ aspect: 'go', when: [{ kind: 'block', blockId: 'main', state: 'free' }] }];
+    await controller.saveSignal(signal({ name: 'S1', mode: 'auto', rules }));
+    controller.placeTrain('t2', 'main', 4, 1, 2);
+    const layout = siding();
+    const withoutMain = { ...layout, blocks: layout.blocks.filter((b) => b.id !== 'main') };
+    await expect(controller.saveLayout(withoutMain, 1)).rejects.toThrow('block Main is used by plan t1, signal S1');
+    await controller.deleteSignal('g1');
+    await expect(controller.saveLayout(withoutMain, 1)).rejects.toThrow('block Main is used by plan t1');
+    await controller.saveSignal(signal({ name: 'S1', mode: 'auto', rules }));
+    await controller.deletePlan('t1');
+    await expect(controller.saveLayout(withoutMain, 1)).rejects.toThrow('block Main is used by signal S1');
+    // Nothing was saved, and the engine kept its train in Main.
+    expect(savedLayouts).toEqual([]);
+    expect(controller.state().layout.version).toBe(1);
+    expect(controller.state().engine.trains.t2!.place?.blockId).toBe('main');
+    expect(controller.state().errors).toEqual([]);
+  });
+
+  it('names unnamed trains and signals in a layout save refusal', async () => {
+    const config = engineConfig();
+    buildEngine(siding(), { lights: [lamp('red'), lamp('green')], trains: config.trains.map((t) => (t.id === 't1' ? { ...t, name: '' } : t)) });
+    await controller.savePlan(toMain);
+    const rules: SignalConfig['rules'] = [{ aspect: 'go', when: [{ kind: 'block', blockId: 'main', state: 'free' }] }];
+    await controller.saveSignal(signal({ name: '', mode: 'auto', rules }));
+    const layout = siding();
+    await expect(controller.saveLayout({ ...layout, blocks: layout.blocks.filter((b) => b.id !== 'main') }, 1))
+      .rejects.toThrow('block Main is used by plan (unnamed), signal (unnamed)');
+  });
+
+  it('saves a layout that keeps a used block under another name', async () => {
+    buildEngine();
+    await controller.savePlan(toMain);
+    const layout = siding();
+    const renamed = { ...layout, blocks: layout.blocks.map((b) => (b.id === 'main' ? { ...b, name: 'Mainline' } : b)) };
+    await controller.saveLayout(renamed, 1);
+    expect(controller.state().layout.blocks.find((b) => b.id === 'main')!.name).toBe('Mainline');
+  });
+
+  it('saves calibrated times, replacing older ones with the same key, and clears stale', async () => {
+    const layout = siding();
+    const old = timingsFor(layout, HOME, 'main');
+    buildEngine(layout, {});
+    await controller.saveTrain({ ...controller.state().config.trains[0]!, classSpeeds: { fast: 80, normal: 50, slow: 40, crawl: 25 } });
+    expect(controller.state().config.trains[0]!.timingsStale).toBe(true);
+    boxes.positioned('s1', 'straight');
+    boards.positioned('s2', 'straight');
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    await controller.calibrate('t1', 'start');
+    expect(runOf('t1')).toBe('calibrating');
+    clock.advance(1200);
+    await controller.calibrate('t1', 'passing');
+    await controller.calibrate('t1', 'stop');
+    await vi.advanceTimersByTimeAsync(0);
+    const saved = controller.state().config.trains[0]!;
+    expect(saved.timingsStale).toBe(false);
+    expect(saved.timings).toHaveLength(old.length);
+    expect(saved.timings.find((t) => t.kind === 'start')!.ms).toBe(1200);
+    expect(saved.timings.filter((t) => t.kind !== 'start')).toEqual(old.filter((t) => t.kind !== 'start'));
+  });
+
+  it('saves fractional and 0 ms measurements as whole milliseconds of at least 1', async () => {
+    const layout = siding();
+    buildEngine(layout, {});
+    boxes.positioned('s1', 'straight');
+    boards.positioned('s2', 'straight');
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    await controller.calibrate('t1', 'start');
+    // As performance.now() does: fractional milliseconds.
+    clock.advance(1200.6);
+    await controller.calibrate('t1', 'passing');
+    // Marked again right away: 0 ms.
+    await controller.calibrate('t1', 'atStop');
+    await controller.calibrate('t1', 'stop');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().errors).toEqual([]);
+    const timings = controller.state().config.trains[0]!.timings;
+    expect(timings.find((t) => t.kind === 'start')!.ms).toBe(1201);
+    expect(timings.find((t) => t.kind === 'stop' && t.blockId === 'main')!.ms).toBe(1);
+    const written = JSON.parse(JSON.stringify(saved.at(-1)));
+    expect(parseConfig(written, [POWERED_UP_INFO, ASERIES_INFO, MQTT_INFO]).trains[0]!.timings).toEqual(timings);
   });
 });

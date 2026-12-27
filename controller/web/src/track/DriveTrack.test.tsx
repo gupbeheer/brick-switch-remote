@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DEFAULT_CLASS_SPEEDS } from '../../../server/src/layout/geometry.ts';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
 import type { Follow } from '../../../server/src/drivers/types.ts';
 import type { Cell } from '../../../server/src/layout/geometry.ts';
 import { Drive } from '../pages/Drive.tsx';
 import { DriveTrack } from './DriveTrack.tsx';
+import { TRAIN_COLORS } from './TrackDrawing.tsx';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -22,7 +24,9 @@ const hub = { id: 'h', name: 'Loco hub', driver: 'poweredUp', settings: { hubId:
 function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): State {
   return {
     config: {
-      version: 3,
+      version: 4,
+      plans: [],
+      engine: { marginMs: 2000 },
       lights: [],
       signals: [],
       drivers: {},
@@ -41,6 +45,7 @@ function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): 
     lights: [],
     signals: [],
     busy: [],
+    engine: { trains: {}, reserved: {} },
     errors: [],
     ...changes,
   };
@@ -53,7 +58,10 @@ function train(status: State['devices'][string], changes: Partial<State> = {}) {
   const base = state();
   const send = vi.fn();
   const next = state([], {
-    config: { ...base.config, devices: [box, hub], switches: [], trains: [{ id: 't', name: 'Loco', deviceId: 'h', settings: { port: 'A' } }] },
+    config: { ...base.config, devices: [box, hub], switches: [], trains: [{
+      id: 't', name: 'Loco', deviceId: 'h', settings: { port: 'A' },
+      classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+    }] },
     devices: { b: { ready: true, status: 'paired' }, h: status },
     found: { poweredUp: [{ id: 'h1', name: 'Red hub' }] },
     ...changes,
@@ -393,5 +401,163 @@ describe('DriveTrack', () => {
     fireEvent.click(lamp());
     expect(send).not.toHaveBeenCalled();
   });
-});
 
+  describe('trains', () => {
+    const trainItem = (id: string, name: string) => ({
+      id, name, deviceId: 'h', settings: { port: 'A' },
+      classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+    });
+    const stopped = { at: null, run: 'idle' as const, step: null, waiting: null, manualSwitch: null, backwards: false };
+
+    /** A block over the switch cells with one stop point each way on 1,1 and one on 2,1. */
+    function railway(engine: Partial<State['engine']> = {}): Partial<State> {
+      const base = state();
+      return {
+        config: { ...base.config, trains: [trainItem('t1', 'Loco'), trainItem('t2', 'Shunter')] },
+        layout: {
+          ...base.layout,
+          blocks: [
+            {
+              id: 'k1', name: 'Home', color: '#e6194b', speedClass: 'normal',
+              cells: [{ x: 1, y: 1 }], stopPoints: [{ x: 1, y: 1, toward: 2 }, { x: 1, y: 1, toward: 6 }],
+            },
+            {
+              id: 'k2', name: 'Yard', color: '#f58231', speedClass: 'slow',
+              cells: [{ x: 2, y: 1 }], stopPoints: [{ x: 2, y: 1, toward: 2 }],
+            },
+          ],
+        },
+        engine: { trains: {}, reserved: {}, ...engine },
+      };
+    }
+
+    function placing(engine?: Partial<State['engine']>, id: string | null = 't2') {
+      const send = vi.fn();
+      const onPlaced = vi.fn();
+      const current = state(undefined, railway(engine));
+      const view = render(<DriveTrack state={current} send={send} placing={id} onPlaced={onPlaced} />);
+      return { ...view, send, onPlaced };
+    }
+
+    it('has six distinct train colours', () => {
+      expect(new Set(TRAIN_COLORS).size).toBe(6);
+    });
+
+    it('shades reserved blocks in the colour of their train', () => {
+      drawing(undefined, railway({ reserved: { k1: 't2', k2: 't1' } }));
+      const fill = (x: number) => cell(x, 1).querySelector('[data-reserved]')!.getAttribute('fill');
+      expect([fill(1), fill(2)]).toEqual([TRAIN_COLORS[1], TRAIN_COLORS[0]]);
+    });
+
+    it('marks a placed train at its cell, pointing toward', () => {
+      drawing(undefined, railway({ trains: {
+        t1: { ...stopped, place: null },
+        t2: { ...stopped, place: { blockId: 'k2', x: 2, y: 1, toward: 2 } },
+      } }));
+      expect(document.querySelectorAll('[data-train]')).toHaveLength(1);
+      const marker = screen.getByRole('img', { name: 'Shunter, direction: Right' });
+      expect(marker.getAttribute('transform')).toBe('translate(120 72) rotate(90)');
+      expect(marker.querySelector('circle')!.getAttribute('fill')).toBe(TRAIN_COLORS[1]);
+    });
+
+    it('marks a moving train on the first cell of the block it is in, without an arrow', () => {
+      drawing(undefined, railway({ trains: {
+        t2: { ...stopped, run: 'plan', at: 'k2', place: { blockId: 'k1', x: 1, y: 1, toward: 6 } },
+      } }));
+      const marker = screen.getByRole('img', { name: 'Shunter' });
+      expect(marker.getAttribute('transform')).toBe('translate(120 72) rotate(0)');
+      expect(marker.querySelector('[data-arrow]')).toBeNull();
+      expect(document.querySelectorAll('[data-train]')).toHaveLength(1);
+    });
+
+    it.each([
+      ['en', 'Shunter: throw this switch by hand'],
+      ['nl', 'Shunter: zet deze wissel met de hand om'],
+    ])('outlines the switch a train waits for in its colour (%s)', (language, name) => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+      const waiting = { ...stopped, place: null, manualSwitch: { x: 2, y: 1, position: 'turn' as const } };
+      const { send } = drawing(undefined, railway({ trains: { t2: waiting } }));
+      const mark = screen.getByRole('img', { name });
+      expect(mark.getAttribute('data-hand-switch')).toBe('2,1');
+      expect(mark.getAttribute('pointer-events')).toBe('none');
+      expect(mark.getAttribute('stroke')).toBe(TRAIN_COLORS[1]);
+      expect(Number(mark.getAttribute('stroke-width'))).toBeGreaterThan(4);
+      expect(mark.querySelector('animate')).not.toBeNull();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('outlines no switch when no train waits for one', () => {
+      drawing(undefined, railway());
+      expect(document.querySelector('[data-hand-switch]')).toBeNull();
+    });
+
+    it('shows no stop points and places nothing when not placing', () => {
+      const { onPlaced } = placing(undefined, null);
+      expect(document.querySelector('[data-stop-point]')).toBeNull();
+      expect(onPlaced).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['en', 'Place Shunter here, direction: Left'],
+      ['nl', 'Zet Shunter hier neer, richting: Links'],
+    ])('places the train at the tapped stop point (%s)', (language, name) => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+      const { send, onPlaced } = placing();
+      click(name);
+      expect(send.mock.calls).toEqual([[{ type: 'placeTrain', trainId: 't2', blockId: 'k1', x: 1, y: 1, toward: 6 }]]);
+      expect(onPlaced).toHaveBeenCalledTimes(1);
+    });
+
+    it('places on a tap on a cell with a single stop point, without recording the manual switch', () => {
+      const { send, onPlaced } = placing();
+      tap(2, 1);
+      expect(send.mock.calls).toEqual([[{ type: 'placeTrain', trainId: 't2', blockId: 'k2', x: 2, y: 1, toward: 2 }]]);
+      expect(onPlaced).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing for a tap elsewhere, on a switch or on a cell with two stop points', () => {
+      const { send, onPlaced } = placing();
+      tap(1, 1);
+      fireEvent.keyDown(cell(1, 1), { key: 'Enter' });
+      expect(send).not.toHaveBeenCalled();
+      expect(onPlaced).not.toHaveBeenCalled();
+    });
+
+    it('lets a tap through lamps and signals while placing', () => {
+      const send = vi.fn();
+      const current = state(undefined, {
+        ...railway(),
+        lights: [{ id: 'l1', name: 'Porch', on: false, follow: { kind: 'manual' }, ready: true }],
+      });
+      current.layout.lamps = [{ x: 1, y: 1, lightId: 'l1' }];
+      render(<DriveTrack state={current} send={send} placing="t2" onPlaced={vi.fn()} />);
+      const lamp = document.querySelector('[data-lamp="l1"]')!;
+      expect(lamp.getAttribute('pointer-events')).toBe('none');
+      fireEvent.click(lamp);
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('drops an open position question when placing starts', () => {
+      const send = vi.fn();
+      const current = state(undefined, { ...railway(), switchPositions: {} });
+      const { rerender } = render(<DriveTrack state={current} send={send} />);
+      tap(1, 1);
+      expect(button('Turn')).toBeTruthy();
+      rerender(<DriveTrack state={current} send={send} placing="t2" onPlaced={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: 'Turn' })).toBeNull();
+    });
+
+    it('places nothing while not connected', () => {
+      const send = vi.fn();
+      const onPlaced = vi.fn();
+      render(
+        <fieldset disabled>
+          <DriveTrack state={state(undefined, railway())} send={send} placing="t2" onPlaced={onPlaced} />
+        </fieldset>,
+      );
+      tap(2, 1);
+      expect(send).not.toHaveBeenCalled();
+      expect(onPlaced).not.toHaveBeenCalled();
+    });
+  });
+});

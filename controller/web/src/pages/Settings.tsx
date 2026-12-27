@@ -3,8 +3,10 @@ import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { defaults } from '../../../server/src/drivers/fields.ts';
 import type {
-  Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, Role, Settings as Values, SignalConfig, TrainConfig,
+  Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, PlanConfig, Role, Settings as Values, SignalConfig, Step,
+  SwitchConfig, TrainConfig,
 } from '../../../server/src/drivers/types.ts';
+import { DEFAULT_CLASS_SPEEDS, SPEED_CLASSES } from '../../../server/src/layout/geometry.ts';
 import { ASPECTS } from '../../../server/src/lights.ts';
 import { DeviceActions, DeviceStatusLine, fittingActions } from '../components/Device.tsx';
 import { FieldsForm } from '../components/FieldsForm.tsx';
@@ -267,10 +269,13 @@ const firstTarget = (state: State, kind: Target['kind']): Target => ({
   state: STATES[kind][0],
 });
 
-const toCondition = ({ kind, id, state }: Target) =>
-  (kind === 'switch' ? { kind, switchId: id, position: state } : { kind, trainId: id, state }) as Condition;
+/** A condition on a switch or train. */
+type TargetCondition = Exclude<Condition, { kind: 'block' }>;
 
-const fromCondition = (condition: Condition): Target =>
+const toCondition = ({ kind, id, state }: Target) =>
+  (kind === 'switch' ? { kind, switchId: id, position: state } : { kind, trainId: id, state }) as TargetCondition;
+
+const fromCondition = (condition: TargetCondition): Target =>
   condition.kind === 'switch'
     ? { kind: 'switch', id: condition.switchId, state: condition.position }
     : { kind: 'train', id: condition.trainId, state: condition.state };
@@ -347,10 +352,12 @@ const ITEMS = {
   light: { fields: 'lightFields', list: 'lights', title: 'newLight', unnamed: 'light' },
 } as const;
 
+const SPEED_LABELS = { fast: 'speedFast', normal: 'speedNormal', slow: 'speedSlow', crawl: 'speedCrawl' } as const;
+
 interface ItemProps {
   role: Role;
   /** Absent for the form that adds one. */
-  item?: TrainConfig | LightConfig;
+  item?: TrainConfig | SwitchConfig | LightConfig;
   state: State;
   send: Send;
 }
@@ -367,6 +374,7 @@ function ItemForm({ role, item, state, send }: ItemProps) {
   });
 
   const [refusal, sentSave] = useRefusal();
+  const [speeds, setSpeeds] = useState(item && 'classSpeeds' in item ? item.classSpeeds : DEFAULT_CLASS_SPEEDS);
 
   const devices = state.config.devices.filter((device) =>
     state.drivers.some((driver) => driver.id === device.driver && driver.roles.includes(role)),
@@ -380,8 +388,11 @@ function ItemForm({ role, item, state, send }: ItemProps) {
 
   const save = () => {
     const next = { id: item?.id ?? newId(), name, deviceId: device.id, settings };
-    if (role === 'train') send({ type: 'saveTrain', train: next });
-    else if (role === 'switch') send({ type: 'saveSwitch', switch: next });
+    if (role === 'train') {
+      // The form has no fields for the measured times.
+      const { timings, timingsStale } = item && 'timings' in item ? item : { timings: [], timingsStale: false };
+      send({ type: 'saveTrain', train: { ...next, classSpeeds: speeds, timings, timingsStale } });
+    } else if (role === 'switch') send({ type: 'saveSwitch', switch: next });
     else send({ type: 'saveLight', light: { ...next, follow } });
     sentSave();
     if (item) return;
@@ -389,6 +400,7 @@ function ItemForm({ role, item, state, send }: ItemProps) {
     setDeviceId(undefined);
     setEdited(null);
     setFollow({ kind: 'manual' });
+    setSpeeds(DEFAULT_CLASS_SPEEDS);
   };
   const remove = () => {
     const type = ({ train: 'deleteTrain', switch: 'deleteSwitch', light: 'deleteLight' } as const)[role];
@@ -420,6 +432,24 @@ function ItemForm({ role, item, state, send }: ItemProps) {
         found={state.found[driver.id]}
         onChange={(next) => setEdited({ driver: driver.id, settings: next })}
       />
+      {role === 'train' && (
+        <fieldset>
+          <legend>{t('classSpeeds')}</legend>
+          {SPEED_CLASSES.map((speed) => (
+            <label key={speed}>
+              {t(SPEED_LABELS[speed])}
+              <input
+                type="number"
+                min={1}
+                max={100}
+                required
+                value={speeds[speed] || ''}
+                onChange={({ target }) => setSpeeds({ ...speeds, [speed]: Number(target.value) })}
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
       {role === 'light' &&
         (signal ? (
           <p>{t('inSignal', { name: signal.name || t('signal') })}</p>
@@ -455,11 +485,42 @@ interface RuleProps {
   onRemove: () => void;
 }
 
+/** The choice of a block, also one that the layout no longer has. */
+function BlockSelect({ blockId, state, onChange }: { blockId: string; state: State; onChange: (id: string) => void }) {
+  return (
+    <label>
+      {t('block')}
+      <select value={blockId} onChange={({ target }) => onChange(target.value)}>
+        {!state.layout.blocks.some((block) => block.id === blockId) && <option value={blockId}>{t('notFound')}</option>}
+        {state.layout.blocks.map((block) => (
+          <option key={block.id} value={block.id}>
+            {block.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+type BlockCondition = Extract<Condition, { kind: 'block' }>;
+
+const firstBlockCondition = (state: State): BlockCondition => ({
+  kind: 'block',
+  blockId: state.layout.blocks[0].id,
+  state: 'reserved',
+});
+
 /** One rule of an auto signal: the aspect it shows when all of its conditions hold. */
 function RuleFields({ number, rule, state, onChange, onRemove }: RuleProps) {
   const kind = (['switch', 'train'] as const).find((name) => targetsOf(state, name).length > 0);
-  const set = (index: number, target: Target) =>
-    onChange({ ...rule, when: rule.when.map((old, i) => (i === index ? toCondition(target) : old)) });
+  const hasBlocks = state.layout.blocks.length > 0;
+  const set = (index: number, condition: Condition) =>
+    onChange({ ...rule, when: rule.when.map((old, i) => (i === index ? condition : old)) });
+  const add = () =>
+    onChange({
+      ...rule,
+      when: [...rule.when, kind ? toCondition(firstTarget(state, kind)) : firstBlockCondition(state)],
+    });
   return (
     <fieldset className="card">
       <legend>{t('rule', { number })}</legend>
@@ -473,35 +534,60 @@ function RuleFields({ number, rule, state, onChange, onRemove }: RuleProps) {
           ))}
         </select>
       </label>
-      {rule.when.map((condition, index) => {
-        const target = fromCondition(condition);
-        return (
-          <fieldset key={index}>
-            <legend>{t('conditionNumber', { number: index + 1 })}</legend>
-            <div className="row">
-              <label>
-                {t('condition')}
-                <select
-                  value={target.kind}
-                  onChange={(event) => set(index, firstTarget(state, event.target.value as Target['kind']))}
-                >
-                  <KindOptions state={state} />
-                </select>
-              </label>
-              <TargetFields target={target} state={state} onChange={(next) => set(index, next)} />
-              <button type="button" onClick={() => onChange({ ...rule, when: rule.when.filter((_, i) => i !== index) })}>
-                {t('remove')}
-              </button>
-            </div>
-          </fieldset>
-        );
-      })}
+      {rule.when.map((condition, index) => (
+        <fieldset key={index}>
+          <legend>{t('conditionNumber', { number: index + 1 })}</legend>
+          <div className="row">
+            <label>
+              {t('condition')}
+              <select
+                value={condition.kind}
+                onChange={(event) => {
+                  const next = event.target.value as Condition['kind'];
+                  set(index, next === 'block' ? firstBlockCondition(state) : toCondition(firstTarget(state, next)));
+                }}
+              >
+                <KindOptions state={state} />
+                <option value="block" disabled={!hasBlocks}>
+                  {t('block')}
+                </option>
+              </select>
+            </label>
+            {condition.kind === 'block' ? (
+              <>
+                <BlockSelect
+                  blockId={condition.blockId}
+                  state={state}
+                  onChange={(blockId) => set(index, { ...condition, blockId })}
+                />
+                <label>
+                  {t('state')}
+                  <select
+                    value={condition.state}
+                    onChange={({ target }) =>
+                      set(index, { ...condition, state: target.value as BlockCondition['state'] })
+                    }
+                  >
+                    <option value="reserved">{t('reserved')}</option>
+                    <option value="free">{t('free')}</option>
+                  </select>
+                </label>
+              </>
+            ) : (
+              <TargetFields
+                target={fromCondition(condition)}
+                state={state}
+                onChange={(next) => set(index, toCondition(next))}
+              />
+            )}
+            <button type="button" onClick={() => onChange({ ...rule, when: rule.when.filter((_, i) => i !== index) })}>
+              {t('remove')}
+            </button>
+          </div>
+        </fieldset>
+      ))}
       <div className="row">
-        <button
-          type="button"
-          disabled={!kind}
-          onClick={() => onChange({ ...rule, when: [...rule.when, toCondition(firstTarget(state, kind!))] })}
-        >
+        <button type="button" disabled={!kind && !hasBlocks} onClick={add}>
           {t('addCondition')}
         </button>
         <button type="button" onClick={onRemove}>
@@ -611,6 +697,173 @@ function Signals({ state, send }: { state: State; send: Send }) {
   );
 }
 
+const STEP_LABELS = { driveTo: 'planDriveTo', wait: 'planWait', reverse: 'planReverse' } as const;
+const DEFAULT_WAIT_SECONDS = 10;
+
+const newStep = (state: State, kind: Step['kind']): Step => {
+  if (kind === 'driveTo') return { kind, blockId: state.layout.blocks[0].id };
+  return kind === 'wait' ? { kind, seconds: DEFAULT_WAIT_SECONDS } : { kind };
+};
+
+interface StepProps {
+  step: Step;
+  state: State;
+  onChange: (next: Step) => void;
+}
+
+function StepFields({ step, state, onChange }: StepProps) {
+  return (
+    <>
+      <label>
+        {t('planAction')}
+        <select value={step.kind} onChange={({ target }) => onChange(newStep(state, target.value as Step['kind']))}>
+          {(['driveTo', 'wait', 'reverse'] as const).map((kind) => (
+            <option key={kind} value={kind} disabled={kind === 'driveTo' && state.layout.blocks.length === 0}>
+              {t(STEP_LABELS[kind])}
+            </option>
+          ))}
+        </select>
+      </label>
+      {step.kind === 'driveTo' && (
+        <BlockSelect blockId={step.blockId} state={state} onChange={(blockId) => onChange({ ...step, blockId })} />
+      )}
+      {step.kind === 'wait' && (
+        <label>
+          {t('seconds')}
+          <input
+            type="number"
+            min={1}
+            max={3600}
+            required
+            value={step.seconds || ''}
+            onChange={({ target }) => onChange({ ...step, seconds: Number(target.value) })}
+          />
+        </label>
+      )}
+    </>
+  );
+}
+
+/** The plan of one train, or the button that starts one. */
+function PlanForm({ train, plan, state, send }: { train: TrainConfig; plan?: PlanConfig; state: State; send: Send }) {
+  const [draft, setDraft] = useState(plan);
+  const [refusal, sentSave] = useRefusal();
+  const name = train.name || t('unnamed');
+  if (!draft) {
+    return (
+      <div className="row">
+        <button type="button" onClick={() => setDraft({ trainId: train.id, steps: [], repeat: false })}>
+          {t('newPlan', { name })}
+        </button>
+      </div>
+    );
+  }
+  const { steps } = draft;
+  const setSteps = (next: Step[]) => setDraft({ ...draft, steps: next });
+  const move = (from: number, to: number) => {
+    const next = [...steps];
+    next.splice(to, 0, ...next.splice(from, 1));
+    setSteps(next);
+  };
+  const save = () => {
+    send({ type: 'savePlan', plan: draft });
+    sentSave();
+  };
+  const remove = () => {
+    send({ type: 'deletePlan', trainId: train.id });
+    sentSave();
+  };
+  return (
+    <form className="card" aria-label={t('planFor', { name })} onSubmit={submit(save)}>
+      <h3>{t('planFor', { name })}</h3>
+      {steps.map((step, index) => (
+        <fieldset key={index}>
+          <legend>{t('stepNumber', { number: index + 1 })}</legend>
+          <div className="row">
+            <StepFields
+              step={step}
+              state={state}
+              onChange={(next) => setSteps(steps.map((old, i) => (i === index ? next : old)))}
+            />
+            <button type="button" disabled={index === 0} onClick={() => move(index, index - 1)}>
+              {t('moveUp')}
+            </button>
+            <button type="button" disabled={index === steps.length - 1} onClick={() => move(index, index + 1)}>
+              {t('moveDown')}
+            </button>
+            <button type="button" onClick={() => setSteps(steps.filter((_, i) => i !== index))}>
+              {t('remove')}
+            </button>
+          </div>
+        </fieldset>
+      ))}
+      <div className="row">
+        <button
+          type="button"
+          onClick={() => setSteps([...steps, newStep(state, state.layout.blocks.length > 0 ? 'driveTo' : 'wait')])}
+        >
+          {t('addStep')}
+        </button>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={draft.repeat} onChange={({ target }) => setDraft({ ...draft, repeat: target.checked })} />
+        {t('repeat')}
+      </label>
+      <div className="row">
+        <button type="submit">{t('save')}</button>
+        {plan && (
+          <button type="button" onClick={remove}>
+            {t('delete')}
+          </button>
+        )}
+      </div>
+      {refusal}
+    </form>
+  );
+}
+
+function Plans({ state, send }: { state: State; send: Send }) {
+  if (state.config.trains.length === 0) return null;
+  return (
+    <>
+      <h2>{t('plans')}</h2>
+      {state.config.trains.map((train) => {
+        const plan = state.config.plans.find((other) => other.trainId === train.id);
+        return <PlanForm key={JSON.stringify([train.id, plan])} train={train} plan={plan} state={state} send={send} />;
+      })}
+    </>
+  );
+}
+
+function MarginForm({ marginMs, send }: { marginMs: number; send: Send }) {
+  const [seconds, setSeconds] = useState(String(marginMs / 1000));
+  const [refusal, sentSave] = useRefusal();
+  const save = () => {
+    send({ type: 'saveEngineSettings', marginMs: Math.round(Number(seconds) * 1000) });
+    sentSave();
+  };
+  return (
+    <form className="card" aria-label={t('safetyMargin')} onSubmit={submit(save)}>
+      <label>
+        {t('safetyMarginSeconds')}
+        <input
+          type="number"
+          min={0}
+          max={10}
+          step={0.1}
+          required
+          value={seconds}
+          onChange={({ target }) => setSeconds(target.value)}
+        />
+      </label>
+      <div className="row">
+        <button type="submit">{t('save')}</button>
+      </div>
+      {refusal}
+    </form>
+  );
+}
+
 function Hardware({ state, send, serverError, connected = true }: Props) {
   const { hasPin } = state.config;
   const [commands, setCommands] = useState(0);
@@ -642,6 +895,10 @@ function Hardware({ state, send, serverError, connected = true }: Props) {
       <Items role="train" title={t('trains')} state={state} send={counted} />
       <Items role="light" title={t('lights')} state={state} send={counted} />
       <Signals state={state} send={counted} />
+      <Plans state={state} send={counted} />
+
+      <h2>{t('safetyMargin')}</h2>
+      <MarginForm key={state.config.engine.marginMs} marginMs={state.config.engine.marginMs} send={counted} />
 
       <h2>{t('pin')}</h2>
       <form

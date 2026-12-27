@@ -8,6 +8,7 @@ import type { Advertiser } from '../src/hardware/advertiser.ts';
 import { createAdvertiser } from '../src/hardware/createAdvertiser.ts';
 import { PoweredUpHubs } from '../src/hardware/hubs.ts';
 import { PacketQueue } from '../src/hardware/packetQueue.ts';
+import { DEFAULT_CLASS_SPEEDS } from '../src/layout/geometry.ts';
 
 const TRAIN_PERCENT = 30;
 const POWER = 60;
@@ -124,7 +125,7 @@ export async function runHardwareCheck(check: HardwareCheck): Promise<number> {
         continue;
       }
       hubs.push({ id: hub.id, name: hub.name, driver: 'poweredUp', settings: { hubId: hub.id } });
-      running.push({ id: hub.id, name: hub.name, deviceId: hub.id, settings: { port: 'A' } });
+      running.push({ id: hub.id, name: hub.name, deviceId: hub.id, settings: { port: 'A' }, classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false });
       trains.configure({ settings: {}, devices: hubs, trains: running, switches: [], lights: [] });
       await step(() => trains.deviceAction(hub.id, 'connect'));
       log(`Connected: ${hub.name} (${hub.id})`);

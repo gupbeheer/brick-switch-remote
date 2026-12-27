@@ -1,6 +1,7 @@
 // The grid and symbols of the track layout, shared by the server and the web page.
 // No runtime imports: the web page loads this file as it is.
 import type { Position } from '../controller.ts';
+import type { ClassSpeeds } from '../drivers/types.ts';
 
 /** Connection points of a cell, clockwise from the top: 0 N, 1 NE, 2 E, ... 7 NW. */
 export type Point = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
@@ -69,6 +70,9 @@ export const SYMBOL_KINDS: readonly SymbolKind[] = [
   'straight', 'curve', 'switch', 'manualSwitch', 'crossing', 'crossingDiagonal', 'buffer',
 ];
 export const SPEED_CLASSES: readonly SpeedClass[] = ['fast', 'normal', 'slow', 'crawl'];
+
+/** What a new train drives per speed class, in percent. */
+export const DEFAULT_CLASS_SPEEDS: ClassSpeeds = { fast: 80, normal: 60, slow: 40, crawl: 25 };
 export const BLOCK_COLORS: readonly string[] = [
   '#e6194b', '#f58231', '#d4a000', '#7fa800', '#3cb44b', '#009e8e',
   '#1ca3d6', '#4363d8', '#911eb4', '#f032e6', '#9a6324', '#607080',

@@ -3,6 +3,7 @@ import { FakeAdvertiser } from '../../hardware/advertiser.ts';
 import { PAIRING, STOP, packet } from '../../hardware/aSeries.ts';
 import { PacketQueue } from '../../hardware/packetQueue.ts';
 import { driverContract } from '../contract.ts';
+import { DEFAULT_CLASS_SPEEDS } from '../../layout/geometry.ts';
 import type { DriverConfig, LightConfig, SwitchConfig, TrainConfig } from '../types.ts';
 import { ASeriesDriver } from './driver.ts';
 
@@ -13,6 +14,7 @@ const train = (id: string, output: 'A' | 'B', reverse = false, deviceId = 'b1'):
   name: id,
   deviceId,
   settings: { output, reverse },
+  classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
 });
 
 const point = (id: string, output: 'A' | 'B', deviceId = 'b1', more: SwitchConfig['settings'] = {}): SwitchConfig => ({

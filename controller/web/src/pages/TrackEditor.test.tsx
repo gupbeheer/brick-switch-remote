@@ -30,7 +30,7 @@ const mast = (id: string, name: string) => ({
 function state(saved: Layout = layout()): State {
   return {
     config: {
-      version: 3, drivers: {}, devices: [], trains: [], hasPin: false,
+      version: 4, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [], trains: [], hasPin: false,
       lights: [lamp('l1', 'Platform'), lamp('l2', 'Shed')],
       signals: [mast('g1', 'Entry'), mast('g2', '')],
       switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')],
@@ -48,6 +48,7 @@ function state(saved: Layout = layout()): State {
     ],
     signals: [{ id: 'g1', name: 'Entry', aspect: 'go', mode: 'manual' }, { id: 'g2', name: '', aspect: 'stop', mode: 'manual' }],
     busy: [],
+    engine: { trains: {}, reserved: {} },
     errors: [],
   };
 }
@@ -226,6 +227,16 @@ describe('TrackEditor', () => {
     expect(button('Save').disabled).toBe(false);
     update(layout());
     expect(button('Save').disabled).toBe(false);
+  });
+
+  it('keeps the draft when the server refuses a save that drops a block in use', () => {
+    const { update } = editor();
+    tap(0, 0);
+    click('Save');
+    update(layout(), 'block Main is used by plan Red');
+    expect(tracks(0, 0)).toBe(1);
+    expect(button('Save').disabled).toBe(false);
+    expect(screen.queryByText('The layout was changed elsewhere')).toBeNull();
   });
 
   it('can save again after the connection was lost', () => {

@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeHubs } from '../../hardware/hubs.ts';
+import { DEFAULT_CLASS_SPEEDS } from '../../layout/geometry.ts';
 import { driverContract } from '../contract.ts';
 import type { DriverConfig, TrainConfig } from '../types.ts';
 import { PoweredUpDriver } from './driver.ts';
 
-const train: TrainConfig = { id: 't1', name: 'Red', deviceId: 'hub-1', settings: { port: 'B' } };
+const train: TrainConfig = {
+  id: 't1', name: 'Red', deviceId: 'hub-1', settings: { port: 'B' },
+  classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+};
 
 function config(): DriverConfig {
   return {
