@@ -1,0 +1,37 @@
+controller/server/src/controller.test.ts
+  s_904cad706d0095::t_54f28ab50f0f81 1472-1475
+controller/server/src/controller.ts
+  s_904cad706d0095::t_1e17660e3e0e20 692-693
+controller/server/src/engine/calibration.test.ts
+  s_904cad706d0095::t_e1157404c98377 190-193
+controller/server/src/engine/engine.test.ts
+  s_904cad706d0095::t_63c291b942acad 186-189,213
+controller/server/src/engine/engine.ts
+  s_904cad706d0095::t_ea343a2dcc1734 10,26-33,48-53,109-112,129,181-182,184-187,335-336,990-992,997-1007,1038,1068,1089,1202
+controller/server/src/engine/plans.test.ts
+  s_904cad706d0095::t_63293b0ae35e66 186-189
+controller/server/src/engine/sensorHits.test.ts
+  s_904cad706d0095::t_b36dc524ac5ee4 1-198
+controller/web/src/pages/Drive.test.tsx
+  s_904cad706d0095::t_212f8b1aa3293b 164
+controller/web/src/pages/Drive.tsx
+  s_904cad706d0095::t_5683cef9840e37 63
+controller/web/src/track/DriveTrack.test.tsx
+  s_904cad706d0095::t_b679936ca26ec2 412-415
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c2dcfdb6cd8305285d2549cf9f6527c6c226f12a",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
