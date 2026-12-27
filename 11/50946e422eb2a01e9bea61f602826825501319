@@ -1,0 +1,71 @@
+controller/server/scripts/hardware-check.ts
+  s_904cad706d0095::t_7ebc832e6983ea 116,129
+controller/server/src/config.test.ts
+  s_904cad706d0095::t_ba2afae43a6939 10-11,23,39,72,91,135-136,307,329-363,549,581-585,587,597-620
+controller/server/src/config.ts
+  s_904cad706d0095::t_e815c69e5b3a9d 4,13,25,29,35,53,59,287,292,318,321,332-337,351,354,360,418,422-426,443-446,460,469,472-475
+controller/server/src/controller.test.ts
+  s_904cad706d0095::t_e06719afab70d6 221
+controller/server/src/controller.ts
+  s_904cad706d0095::t_f9e60e4b83ae9c 101
+controller/server/src/drivers/aseries/driver.test.ts
+  s_904cad706d0095::t_0766fdc009a4fe 41
+controller/server/src/drivers/aseries/info.ts
+  s_904cad706d0095::t_54724f2efa38bd 23
+controller/server/src/drivers/contract.ts
+  s_904cad706d0095::t_52d1c7069b68cb 46-57
+controller/server/src/drivers/fields.test.ts
+  s_904cad706d0095::t_17aac8a34104d9 2,109-116
+controller/server/src/drivers/fields.ts
+  s_904cad706d0095::t_7d4e9676fd5efc 1,5-13
+controller/server/src/drivers/info.test.ts
+  s_904cad706d0095::t_195639b7b9008d 8,27-30,38,43,50,54
+controller/server/src/drivers/mqtt/driver.test.ts
+  s_904cad706d0095::t_cd8044f4660ef8 27
+controller/server/src/drivers/mqtt/driver.ts
+  s_904cad706d0095::t_1893d16c00cb16 32
+controller/server/src/drivers/mqtt/info.ts
+  s_904cad706d0095::t_be6c95a69bd46d 15
+controller/server/src/drivers/poweredUp/driver.test.ts
+  s_904cad706d0095::t_76a664cca4829c 20
+controller/server/src/drivers/poweredUp/driver.ts
+  s_904cad706d0095::t_4328296af20405 17
+controller/server/src/drivers/poweredUp/info.ts
+  s_904cad706d0095::t_dc68f7b39c2a1a 12
+controller/server/src/drivers/simulated/driver.test.ts
+  s_904cad706d0095::t_dc8e34e960ab9f 30
+controller/server/src/drivers/simulated/driver.ts
+  s_904cad706d0095::t_a041375b831eb6 8
+controller/server/src/drivers/simulated/info.ts
+  s_904cad706d0095::t_971df9691c2e2b 12
+controller/server/src/drivers/types.ts
+  s_904cad706d0095::t_3f6f5781bb31ff 4,25,106-112,135,161-164
+controller/web/src/App.test.tsx
+  s_904cad706d0095::t_3b761afa51b4e4 74,121
+controller/web/src/pages/Drive.test.tsx
+  s_904cad706d0095::t_bbcdbfa45e3cb6 28
+controller/web/src/pages/Settings.test.tsx
+  s_904cad706d0095::t_603219ecbfdebe 29,33
+controller/web/src/pages/Settings.tsx
+  s_904cad706d0095::t_a7b8ce62562386 6,356-358,362,573
+controller/web/src/pages/TrackEditor.test.tsx
+  s_904cad706d0095::t_aec51b71adbe0b 33-34
+controller/web/src/track/DriveTrack.test.tsx
+  s_904cad706d0095::t_0d4c3ddda4b320 27,31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1150946e422eb2a01e9bea61f602826825501319",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
