@@ -1209,8 +1209,8 @@ describe('light and signal edits', () => {
     controller = build({ config: { ...testConfig(), sensors }, drivers: [hubs, boxes, sensing] });
     const layout = (sensorId: string): Layout => ({ ...emptyLayout(), sensors: [{ x: 1, y: 1, sensorId }] });
     for (const [sensorId, message] of [
-      ['n1', 'sensor Gate at 1,1 is not on plain track in a block'],
-      ['n2', 'sensor n2 at 1,1 is not on plain track in a block'],
+      ['n1', 'sensor Gate at 2, 2 is not on plain track in a block'],
+      ['n2', 'sensor n2 at 2, 2 is not on plain track in a block'],
       ['gone', 'sensor gone is not in Settings'],
     ]) {
       await expect(controller.saveLayout(layout(sensorId!), 0)).rejects.toThrow(message);
@@ -1620,7 +1620,7 @@ describe('engine', () => {
     await runPlan();
     const prompt = controller.state().engine.trains.t1!.manualSwitch;
     expect(prompt).toEqual({ x: 2, y: 1, position: 'straight' });
-    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is on the route of t1');
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('3, 2 is on the route of t1');
     await controller.confirmManualSwitch('t1');
     expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('straight');
     expect(controller.state().engine.trains.t1!.manualSwitch).toBeNull();
@@ -1669,7 +1669,7 @@ describe('engine', () => {
     await runPlan();
     await controller.setManualSwitch(2, 1, 'straight');
     expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('straight');
-    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is on the route of t1');
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('3, 2 is on the route of t1');
   });
 
   it('goes on without Done once a manual switch is recorded in the position the route needs', async () => {
@@ -1711,7 +1711,7 @@ describe('engine', () => {
     controller.placeTrain('t1', 'home', 2, 1, 2);
     const before = boxes.commands.length;
     await controller.throwSwitch('s1', 'turn');
-    expect(controller.state().errors).toContain('2,1 is under t1');
+    expect(controller.state().errors).toContain('3, 2 is under t1');
     expect(boxes.commands).toHaveLength(before);
     controller.unplaceTrain('t1');
     await controller.throwSwitch('s1', 'turn');
@@ -1725,7 +1725,7 @@ describe('engine', () => {
     await controller.throwSwitch('s1', 'turn');
     expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'turn']]);
     await controller.throwSwitch('s1', 'straight');
-    expect(controller.state().errors).toContain('2,1 is under t1');
+    expect(controller.state().errors).toContain('3, 2 is under t1');
     expect(boxes.commands.slice(before)).toHaveLength(1);
   });
 
@@ -1733,7 +1733,7 @@ describe('engine', () => {
     const base = onSwitch(manualSiding());
     buildEngine({ ...base, cells: base.cells.map((c): Cell => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'straight' } : c)) });
     controller.placeTrain('t1', 'home', 2, 1, 2);
-    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is under t1');
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('3, 2 is under t1');
     controller.unplaceTrain('t1');
     await controller.setManualSwitch(2, 1, 'turn');
     expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('turn');

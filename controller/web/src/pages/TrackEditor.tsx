@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
-import { BLOCK_COLORS, SPEED_CLASSES, PLAIN_TRACK, SYMBOL_KINDS, cellAt, openEnds, points } from '../../../server/src/layout/geometry.ts';
+import { BLOCK_COLORS, SPEED_CLASSES, PLAIN_TRACK, SYMBOL_KINDS, cellAt, cellLabel, openEnds, points } from '../../../server/src/layout/geometry.ts';
 import type { Cell, Hand, Layout, Point, SpeedClass, SymbolKind } from '../../../server/src/layout/geometry.ts';
 import { ASPECTS } from '../../../server/src/lights.ts';
 import { t } from '../i18n/i18n.ts';
@@ -324,7 +324,7 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
   function labelOf(cell: Cell): string {
     const item = switchOf(cell.switchId);
     const name = item ? `, ${item.name || t('switch')}` : isBroken(cell) ? `, ${t('missingLink')}` : '';
-    return `${pieceName(cell.kind, cell.hand)}, ${cell.x + 1}, ${cell.y + 1}${name}`;
+    return `${pieceName(cell.kind, cell.hand)}, ${cellLabel(cell)}${name}`;
   }
 
   const refusalAlert = refusal && (

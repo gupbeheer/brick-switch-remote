@@ -2,7 +2,7 @@
 import type { KeyboardEvent } from 'react';
 import type { Position } from '../../../server/src/controller.ts';
 import type { Aspect } from '../../../server/src/drivers/types.ts';
-import { openEnds, paths, points, usedBounds } from '../../../server/src/layout/geometry.ts';
+import { cellLabel, openEnds, paths, points, usedBounds } from '../../../server/src/layout/geometry.ts';
 import type { Cell, Lamp, Layout, LayoutSensor, LayoutSignal, Path, Point, StopPoint } from '../../../server/src/layout/geometry.ts';
 import { BASE_CELL_PX } from './zoom.ts';
 
@@ -378,7 +378,7 @@ export function TrackDrawing(props: Props) {
             {...(tappable && {
               role: 'button',
               tabIndex: 0,
-              'aria-label': cell ? (labelOf?.(cell) ?? cell.kind) : `${x + 1}, ${y + 1}`,
+              'aria-label': cell ? (labelOf?.(cell) ?? cell.kind) : cellLabel({ x, y }),
               onClick: () => onCellTap(x, y),
               onKeyDown: onKeyDown(x, y),
               style: { cursor: 'pointer' },

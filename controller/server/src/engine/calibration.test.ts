@@ -374,7 +374,7 @@ describe('calibration', () => {
     const ctx = setup(line(), [train('t1', 'Train 1')]);
     ctx.engine.place('t1', 'a', 2, 0, 6);
     await ctx.engine.calibrate('t1', 'start');
-    expect(ctx.reports).toEqual(['Train 1: track ends at 0,0']);
+    expect(ctx.reports).toEqual(['Train 1: track ends at 1, 1']);
     expect(ctx.run()).toBe('idle');
     expect(ctx.engine.state().trains.t1.place).toEqual(place('a', 2, 0, 6));
     await ctx.advance(2000);
@@ -388,7 +388,7 @@ describe('calibration', () => {
     await ctx.engine.calibrate('t1', 'start');
     await ctx.advance(2000);
     await ctx.engine.calibrate('t1', 'passing');
-    expect(ctx.reports).toEqual(['Train 1: track ends at 7,0']);
+    expect(ctx.reports).toEqual(['Train 1: track ends at 8, 1']);
     expect(ctx.sent(2000, 2000)).toEqual([[2000, 0]]);
     await ctx.advance(2000);
     expect(ctx.sent(2001, 4000)).toEqual([]);

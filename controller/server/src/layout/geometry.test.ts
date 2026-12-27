@@ -7,6 +7,7 @@ import {
   SPEED_CLASSES,
   SYMBOL_KINDS,
   cellAt,
+  cellLabel,
   neighbour,
   openEnds,
   opposite,
@@ -20,6 +21,13 @@ import {
 const straight = { from: 6, to: 2 };
 const layout = (...cells: Cell[]) => ({ width: 8, height: 8, cells });
 const cell = (x: number, y: number, rotation: Point = 0): Cell => ({ x, y, kind: 'straight', rotation });
+
+describe('cellLabel', () => {
+  test('counts cells from 1, as a person does', () => {
+    expect(cellLabel({ x: 0, y: 0 })).toBe('1, 1');
+    expect(cellLabel({ x: 2, y: 4 })).toBe('3, 5');
+  });
+});
 
 describe('paths', () => {
   test('at rotation 0 follows the symbol table', () => {

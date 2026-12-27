@@ -143,7 +143,7 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 - A placed train that does not move (no leg under way, not calibrating) locks the switch
   or manual switch it stands on, in the position it has. One of unknown position is not
   locked: any throw is accepted, and the position thrown is then locked. A refusal for such
-  a switch reads "<x>,<y> is under <train>" (route-held switches keep "is on the route
+  a switch reads "<x>, <y> is under <train>" (cell counted from 1; route-held switches keep "is on the route
   of"). Its own leg may still throw it before departing. Another train's leg that
   needs it waits ("waiting for <switch> (<train>)"); it is free once the train departs or
   is unplaced (also by an emergency stop of a moving train).
@@ -183,7 +183,7 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   stop time of the way it came in (the same stretch, driven backwards), unless a `start`
   time for the new place exists. A train placed by hand and then reversed needs one.
   If the cell has no other end to face, the step fails: the plan ends with "cannot turn
-  round at <x>,<y>", and the train keeps its place and direction.
+  round at <x>, <y>" (counted from 1), and the train keeps its place and direction.
 - Pause: the current step finishes (a drive ends at its stop point, a wait runs out),
   then the plan holds. Resume continues with the next step.
 - Stop: brakes now; the plan ends; a train that was moving is no longer placed and its

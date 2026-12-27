@@ -2,7 +2,7 @@
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { backupPath } from '../backup.ts';
 import {
-  BLOCK_COLORS, GRID_DEFAULT, GRID_MAX, GRID_MIN, PLAIN_TRACK, SPEED_CLASSES, SYMBOL_KINDS, points,
+  BLOCK_COLORS, GRID_DEFAULT, GRID_MAX, GRID_MIN, PLAIN_TRACK, SPEED_CLASSES, SYMBOL_KINDS, cellLabel, points,
   type Block, type Cell, type Lamp, type Layout, type LayoutSensor, type LayoutSignal, type Point, type StopPoint,
 } from './geometry.ts';
 
@@ -214,9 +214,9 @@ export function parseLayout(
     const name = names?.get(sensorId) ?? sensorId;
     const cell = track.get(key(x, y));
     if (!cell || !PLAIN_TRACK.includes(cell.kind) || !taken.has(key(x, y))) {
-      throw new Error(`sensor ${name} at ${key(x, y)} is not on plain track in a block`);
+      throw new Error(`sensor ${name} at ${cellLabel({ x, y })} is not on plain track in a block`);
     }
-    if (sensorSquares.has(key(x, y))) throw new Error(`${key(x, y)} has two sensors`);
+    if (sensorSquares.has(key(x, y))) throw new Error(`${cellLabel({ x, y })} has two sensors`);
     sensorSquares.add(key(x, y));
     if (drawn.has(sensorId)) throw new Error(`sensor ${name} is drawn twice`);
     drawn.add(sensorId);

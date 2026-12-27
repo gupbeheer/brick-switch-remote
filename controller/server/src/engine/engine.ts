@@ -2,7 +2,7 @@
 import type { Config } from '../config.ts';
 import type { Position } from '../controller.ts';
 import type { Step, Timing } from '../drivers/types.ts';
-import { cellAt, neighbour, opposite, paths, points, type Cell, type Layout, type Point } from '../layout/geometry.ts';
+import { cellAt, cellLabel, neighbour, opposite, paths, points, type Cell, type Layout, type Point } from '../layout/geometry.ts';
 import {
   blockOf, findRoute, nextBlock, placeKey, portKey, reversed, type Place, type Port, type Route,
 } from './graph.ts';
@@ -242,7 +242,7 @@ export class Engine {
     const block = this.host.layout().blocks.find((b) => b.id === blockId);
     if (!block) throw new Error('no such block');
     if (!block.stopPoints.some((s) => s.x === x && s.y === y && s.toward === toward)) {
-      throw new Error(`${x},${y} is no stop point of ${block.name} in that direction`);
+      throw new Error(`${cellLabel({ x, y })} is no stop point of ${block.name} in that direction`);
     }
     const record = this.record(trainId);
     // A lost train's plan is paused: it is placed again on a block it still holds.
@@ -554,7 +554,7 @@ export class Engine {
         const turned = reversed(this.host.layout(), record.place, this.host.positions());
         // Flipping the motor without turning the place would drive against the route.
         if (turned.toward === record.place.toward) {
-          throw new Error(`cannot turn round at ${record.place.x},${record.place.y}`);
+          throw new Error(`cannot turn round at ${cellLabel(record.place)}`);
         }
         // The arrival stays: leaving again uses the stop time of the way in.
         record.place = turned;
@@ -1056,7 +1056,7 @@ export class Engine {
     const named = needed.switchId === null
       ? undefined
       : this.host.config().switches.find((s) => s.id === needed.switchId)?.name;
-    return named ?? (needed.switchId ?? `switch at ${needed.x},${needed.y}`);
+    return named ?? (needed.switchId ?? `switch at ${cellLabel(needed)}`);
   }
 
   private depart(trainId: string, record: TrainRecord, leg: Leg): void {
