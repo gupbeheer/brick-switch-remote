@@ -149,13 +149,29 @@ train:
   <name>". This is reported once, through the host's report path.
 - Other trains go on. A train that waits for a block the lost train holds shows the usual
   "waiting for <block> (<train>)".
+- For the length of the window that just closed (at least 1500 ms) after the loss, a hit on
+  a sensor in a block the lost train holds is taken as that train coasting on: the mark
+  flashes, with no report and no emergency stop. After that, such a hit is an emergency stop
+  as usual.
+
+A train can reach its stop point by the schedule while a pass is still pending, for example
+for a sensor just before the stop point whose window is still open. It is then sent speed 0
+(no ramp step follows), but it does not arrive yet: it holds every block of its leg, the
+release margins of blocks behind it wait, and it is not placed at the stop. A hit for that
+pass completes the arrival as usual: the train is placed and the waiting margins go on. If
+the window closes first, the train is lost as above.
 
 From there the user can:
 - **Place** the train, which now has to be on one of the blocks it still holds. The
   other blocks are released, and Resume runs the current step again from the new place.
+  If it was placed in the target block of the current drive step, that step counts as done
+  and Resume goes on with the next one.
 - **Remove** the train: it asks "Release the blocks of <train>? Make sure it is off the
   track." first. Then the blocks are released and the plan ends.
 - **Stop** the plan: the plan ends, but the blocks stay held until Place or Remove.
+
+Deleting the train in Settings is deliberate too: it releases the lost train's blocks, as
+Remove does. A layout save drops a lost train's hold on blocks that are no longer drawn.
 
 ## Timing check
 
@@ -163,7 +179,7 @@ When a leg anchors two sensors in a row, A and then B:
 - `measured` = the time between the two hits.
 - `predicted` = the time between their pass times in the schedule before any shift.
 
-If `|measured / predicted − 1| > 0.15`, the server keeps one suggestion per train, held in
+If `|measured − predicted| > 0.15 × predicted` (so exactly 0.85 or 1.15 is not enough), the server keeps one suggestion per train, held in
 memory and not saved: `{ trainId, ratio, blockIds }`. `blockIds` are the blocks from A's
 block up to B's block, and the suggestion only covers their `block` timings and those of the
 same speed. A newer suggestion for the same train replaces the older one.

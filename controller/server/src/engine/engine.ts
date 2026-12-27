@@ -126,6 +126,11 @@ interface Leg {
   startLeftAt: number | null;
   /** Fires when the window of the first pending pass has closed; cleared when the leg ends. */
   windowTimer: unknown;
+  /**
+   * Reached its stop with a pass still pending: speed 0 is sent, but it is not placed until
+   * that sensor sees it. The release margins of blocks behind it wait, with the time each ends.
+   */
+  arriving: Map<string, number> | null;
   finish(result: LegResult): void;
   fail(error: unknown): void;
 }
@@ -152,6 +157,8 @@ interface Suggestion {
 
 interface TrainRecord extends Omit<TrainEngineState, 'at' | 'speedError' | 'suggestion'> {
   suggestion: Suggestion | null;
+  /** Until when a hit in a block the lost train holds is taken as the train coasting on. */
+  coastUntil: number | null;
   /** How the train reached its place, for leaving it again; null when placed by hand. */
   arrival: Arrival | null;
   leg: Leg | null;
@@ -239,6 +246,7 @@ export class Engine {
     }
     this.releaseAll(trainId, record);
     record.lost = null;
+    record.coastUntil = null;
     // Its forward faces `toward`.
     record.place = { blockId, x, y, toward };
     record.backwards = false;
@@ -254,6 +262,7 @@ export class Engine {
       // Remove: its plan ends and every block it still holds is released.
       this.endPlan(record);
       record.lost = null;
+      record.coastUntil = null;
     } else if (this.isRunning(trainId)) throw new Error(`${train.name} is running`);
     this.releaseAll(trainId, record);
     record.place = null;
@@ -378,6 +387,7 @@ export class Engine {
         lastAnchor: null,
         startLeftAt: null,
         windowTimer: undefined,
+        arriving: null,
         finish: (result) => {
           if (leg.done) return;
           leg.done = true;
@@ -516,7 +526,8 @@ export class Engine {
           this.notify();
           await new Promise<void>((resume) => (run.wake = resume));
           if (record.plan !== run) return;
-          continue;
+          // Placed in the step's own target: that step is done.
+          if (record.place?.blockId !== step.blockId) continue;
         }
       } else if (step.kind === 'wait') {
         await new Promise<void>((done) => {
@@ -608,7 +619,7 @@ export class Engine {
         dropped = true;
       }
     }
-    if (dropped) this.notify();
+    if (dropped) this.reservationsChanged();
     const removed = new Set<string>();
     // A planned train that stood waiting or switching keeps its place: only its plan ends.
     const stopped = new Set<string>();
@@ -1084,7 +1095,7 @@ export class Engine {
     leg.windowTimer = this.clock.setTimeout(() => this.guard(() => {
       leg.windowTimer = undefined;
       if (record.leg !== leg || leg.done || leg.pending[0] !== pass) return;
-      this.lose(trainId, record, leg, pass.sensorId);
+      this.lose(trainId, record, leg, pass.sensorId, closes - passAt);
     }), closes + 1 - this.clock.now());
   }
 
@@ -1092,7 +1103,7 @@ export class Engine {
    * The train did not pass the sensor in time: speed 0 first, as `stopTrain` does, then it is
    * unplaced but keeps every block it holds, and its leg ends as lost.
    */
-  private lose(trainId: string, record: TrainRecord, leg: Leg, sensorId: string): void {
+  private lose(trainId: string, record: TrainRecord, leg: Leg, sensorId: string, windowLength: number): void {
     // No ramp step may follow the 0.
     this.clearRamp(leg);
     leg.speed = 0;
@@ -1106,6 +1117,8 @@ export class Engine {
     record.place = null;
     record.arrival = null;
     record.lost = { sensorId };
+    // It is most likely just short of the sensor and may still roll past it.
+    record.coastUntil = this.clock.now() + windowLength;
     record.leg = null;
     this.stopWaiting(record, false);
     record.manualSwitch = null;
@@ -1144,7 +1157,8 @@ export class Engine {
     // Neither may be 0: a ratio of 0, or from a zero prediction, means nothing.
     if (!(predicted > 0) || !(measured > 0)) return;
     const ratio = measured / predicted;
-    if (!Number.isFinite(ratio) || Math.abs(ratio - 1) <= 0.15) return;
+    // Not |ratio − 1|: in floating point that is just over 0.15 at 0.85 and just under at 1.15.
+    if (!Number.isFinite(ratio) || !(Math.abs(measured - predicted) > 0.15 * predicted)) return;
     const blockIds = [...new Set(leg.route.steps.slice(from.pass.step, to.step + 1).map((s) => s.blockId))];
     record.suggestion = { ratio, from: from.sensorId, to: to.sensorId, blockIds };
     this.notify();
@@ -1186,6 +1200,7 @@ export class Engine {
     const blockId = layout.blocks.find((b) => b.cells.some((c) => c.x === drawn.x && c.y === drawn.y))?.id;
     if (blockId !== undefined) {
       if (this.trainStandsIn(blockId, at)) return;
+      if (this.coastsIn(blockId, at)) return;
       const last = this.blockHits.get(blockId);
       if (last !== undefined && at - last < this.debounceOf(sensor.settings)) return;
     }
@@ -1205,6 +1220,12 @@ export class Engine {
     leg.lastAnchor = { sensorId, at, pass };
     this.blockHits.set(pass.blockId, at);
     if (previous) this.checkTiming(trainId, record, leg, previous, pass, at);
+    if (leg.arriving) {
+      // It stands at its stop already: no events are left to move.
+      if (leg.pending.length === 0) this.completeArrival(trainId, record, leg);
+      else this.setWindowTimer(trainId, record, leg);
+      return;
+    }
     // Events now in the past fire inside the shift: the leg may have ended there, so touch
     // nothing of it after this without checking `record.leg === leg` first.
     this.source.shift(trainId, delta);
@@ -1237,6 +1258,12 @@ export class Engine {
       if (leg.startLeftAt === null || at < leg.startLeftAt + margin) return true;
     }
     return false;
+  }
+
+  /** A train lost shortly before `at` still holds the block: the hit is that train coasting on. */
+  private coastsIn(blockId: string, at: number): boolean {
+    const holder = this.trains.get(this.reserved.get(blockId) ?? '');
+    return holder?.lost != null && holder.coastUntil !== null && at <= holder.coastUntil;
   }
 
   private debounceOf(settings: Record<string, unknown>): number {
@@ -1277,13 +1304,33 @@ export class Engine {
     this.clearRamp(leg);
     leg.speed = 0;
     this.send(trainId, record, leg, 0);
+    if (leg.pending.length > 0) {
+      // A sensor it should have passed has not seen it yet: hold every block until it does, or
+      // until its window closes and the train is lost.
+      leg.arriving = new Map();
+      for (const [blockId, { handle, at }] of record.releases) {
+        this.clockClear(handle);
+        leg.arriving.set(blockId, at);
+      }
+      record.releases.clear();
+      this.notify();
+      return;
+    }
+    this.completeArrival(trainId, record, leg);
+  }
+
+  /** The train stands at its stop, speed 0 sent: it is placed there and the leg ends. */
+  private completeArrival(trainId: string, record: TrainRecord, leg: Leg): void {
+    // Release margins held while it waited for its last sensor go on.
+    for (const [blockId, at] of leg.arriving ?? []) {
+      if (this.reserved.get(blockId) === trainId) this.releaseLater(trainId, record, blockId, Math.max(0, at - this.clock.now()));
+    }
+    leg.arriving = null;
     const last = leg.route.steps[leg.route.steps.length - 1];
     const entry = leg.schedule.entries[leg.schedule.entries.length - 1];
     record.place = leg.route.end;
     record.arrival = { wayIn: portKey(last.wayIn!), stopMs: leg.schedule.stopAt - entry.enterAt };
     record.leg = null;
-    // Sensors it did not pass any more do not count.
-    leg.pending = [];
     leg.finish('arrived');
     this.legEnded(trainId, leg);
     this.notify();
@@ -1449,7 +1496,7 @@ export class Engine {
     if (!record) {
       record = {
         place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
-        lost: null, suggestion: null, arrival: null, leg: null, plan: null, calibration: null, releases: new Map(),
+        lost: null, suggestion: null, coastUntil: null, arrival: null, leg: null, plan: null, calibration: null, releases: new Map(),
         waitText: null, waitSwitch: null,
       };
       this.trains.set(trainId, record);

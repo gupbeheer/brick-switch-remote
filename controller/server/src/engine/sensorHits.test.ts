@@ -639,6 +639,82 @@ describe('lost trains', () => {
   });
 });
 
+describe('a sensor shortly before the stop', () => {
+  // The pass at 3500 is within its window of the stop at 4500; the window closes at 5000.
+  const near = (): ReturnType<typeof setup> => setup({ plan: true, drawn: [{ x: 3, y: 4, sensorId: 's1' }] });
+
+  it('without a hit the train is lost and keeps its blocks', async () => {
+    const ctx = near();
+    ctx.engine.startPlan('t1');
+    await ctx.advance(4500);
+    expect(ctx.drives.at(-1)).toEqual([4500, 0]);
+    expect(ctx.ended).toEqual([]);
+    expect(ctx.engine.state().trains.t1.place).toEqual(NORTH);
+    await ctx.advance(9000 - 4500);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: null, lost: { sensorId: 's1' }, run: 'paused' });
+    // East was left at 3000; its margin would have ended at 5000, before the loss.
+    expect(heldBy(ctx.engine)).toEqual(['east', 'south']);
+    expect(ctx.reports).toEqual([LOST]);
+    expect(ctx.ended).toEqual([{ at: 5001, trainId: 't1' }]);
+    expect(ctx.drives.filter(([at]) => at > 4500)).toEqual([[5001, 0]]);
+  });
+
+  it('a hit after the stop completes the arrival', async () => {
+    const ctx = near();
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 4800);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null, run: 'idle' });
+    expect(ctx.ended).toEqual([{ at: 4800, trainId: 't1' }]);
+    expect(heldBy(ctx.engine)).toEqual(['east', 'south']);
+    // East's margin goes on: it ends at 5000, as it would have.
+    await ctx.advance(5000 - 4800);
+    expect(heldBy(ctx.engine)).toEqual(['south']);
+    await ctx.advance(5000);
+    expect(ctx.reports).toEqual([]);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.drives.filter(([at]) => at > 4500)).toEqual([]);
+  });
+
+  it('Resume after Place in the target block goes on with the next step', async () => {
+    const ctx = near();
+    ctx.engine.startPlan('t1');
+    await ctx.advance(9000);
+    ctx.engine.place('t1', 'south', SOUTH_STOP.x, SOUTH_STOP.y, SOUTH_STOP.toward);
+    expect(heldBy(ctx.engine)).toEqual(['south']);
+    ctx.engine.resumePlan('t1');
+    await ctx.advance(10_000);
+    expect(ctx.started).toHaveLength(1);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, run: 'idle', step: null });
+    expect(ctx.reports).toEqual([LOST]);
+  });
+});
+
+describe('a lost train coasting on', () => {
+  // Lost at 3501 after a window of 1500 ms: hits in its blocks up to 5001 are its own.
+  it('a hit in its block within the window is ignored', async () => {
+    const ctx = lostSetup();
+    await lose(ctx);
+    await ctx.hit('s1', 5001);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.reports).toEqual([LOST]);
+  });
+
+  it('a hit in its block after the window stops everything', async () => {
+    const ctx = lostSetup();
+    await lose(ctx);
+    await ctx.hit('s1', 5002);
+    expect(ctx.emergencies).toEqual([EMERGENCY]);
+  });
+
+  it('a hit after it is placed again stops everything', async () => {
+    const ctx = lostSetup();
+    await lose(ctx);
+    ctx.engine.place('t1', 'south', SOUTH_STOP.x, SOUTH_STOP.y, SOUTH_STOP.toward);
+    await ctx.hit('s1', 4000);
+    expect(ctx.emergencies).toEqual([EMERGENCY]);
+  });
+});
+
 describe('timing check', () => {
   const two = (): ReturnType<typeof setup> => setup({
     plan: true,
@@ -680,6 +756,22 @@ describe('timing check', () => {
     await ctx.hit('s1', 2000);
     ctx.engine.sensorHit('s2', 2000);
     expect(ctx.engine.state().trains.t1.suggestion).toBeNull();
+  });
+
+  it('exactly 0.85 and exactly 1.15 give no suggestion', async () => {
+    // s1 passes at 2000 and s3 at 4500: 2500 ms predicted, 2125 and 2875 measured.
+    for (const second of [4125, 4875]) {
+      const ctx = setup({
+        plan: true,
+        drawn: [{ x: 4, y: 2, sensorId: 's1' }, { x: 2, y: 4, sensorId: 's3' }],
+        sensors: [gate, { id: 's3', name: 'Gate 3', deviceId: 'd-sensors', settings: { debounceMs: 2000 } }],
+      });
+      ctx.engine.startPlan('t1');
+      await ctx.hit('s1', 2000);
+      await ctx.hit('s3', second);
+      expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, suggestion: null });
+      expect(ctx.emergencies).toEqual([]);
+    }
   });
 
   async function suggested(): Promise<ReturnType<typeof setup>> {
