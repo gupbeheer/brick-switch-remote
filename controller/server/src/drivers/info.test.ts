@@ -51,7 +51,15 @@ describe('driver infos', () => {
         deviceActions: ['pair'],
         driverActions: [],
       },
-      { roles: ['switch'], driver: ['boardPassword'], device: ['board', 'answerMs'], train: [], switch: ['index'], sensor: [], deviceActions: [], driverActions: [] },
+      {
+        roles: ['switch', 'sensor'],
+        driver: ['boardPassword'],
+        device: ['board', 'answerMs'],
+        train: [],
+        switch: ['index'],
+        sensor: ['index'], deviceActions: [],
+        driverActions: [],
+      },
     ]);
   });
 
@@ -62,6 +70,7 @@ describe('driver infos', () => {
     expect(defaults(MQTT_INFO.driverFields)).toEqual({ boardPassword: '' });
     expect(defaults(MQTT_INFO.deviceFields)).toEqual({ board: '', answerMs: 2000 });
     expect(defaults(MQTT_INFO.switchFields)).toEqual({ index: 0 });
+    expect(defaults(MQTT_INFO.sensorFields)).toEqual({ index: 0 });
   });
 
   // The web page imports these, so they must not pull server code in.

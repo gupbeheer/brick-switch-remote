@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { connect, type MqttClient } from 'mqtt';
 import type { Position } from '../../controller.ts';
-import type { DeviceStatus, Driver, DriverConfig, LightConfig, SwitchConfig } from '../types.ts';
+import type { DeviceStatus, Driver, DriverConfig, LightConfig, SensorConfig, SwitchConfig } from '../types.ts';
 import { SERVER_USER, startBroker } from './broker.ts';
 import { MQTT_INFO } from './info.ts';
 
@@ -24,12 +24,13 @@ interface Waiter {
   done(error?: Error): void;
 }
 
-/** Switches on boards that speak MQTT. The driver is a client of the built-in or an outside broker. */
+/** Switches and sensors on boards that speak MQTT. The driver is a client of the built-in or an outside broker. */
 export class MqttDriver implements Driver {
   readonly info = MQTT_INFO;
   private readonly options: Options;
   private client: MqttClient | undefined;
   private config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [], sensors: [] };
+  private sensors: SensorConfig[] = [];
   private closing = false;
   /** What the boards said, by board name and by `board/index`; forgotten when the link drops. */
   private readonly online = new Set<string>();
@@ -39,6 +40,7 @@ export class MqttDriver implements Driver {
   private readonly unsent = new Set<number>();
   private changed: () => void = () => {};
   private positioned: (switchId: string, position: Position | null) => void = () => {};
+  private sensed: (sensorId: string) => void = () => {};
 
   constructor(options: Options) {
     this.options = options;
@@ -61,7 +63,8 @@ export class MqttDriver implements Driver {
       const fail = () => reject(new Error('could not connect to the MQTT broker'));
       client.once('close', fail);
       client.on('connect', () => {
-        client.subscribe(['seinhuis/+/status', 'seinhuis/+/switch/+/state'], { qos: 1 }, (error) => {
+        const topics = ['seinhuis/+/status', 'seinhuis/+/switch/+/state', 'seinhuis/+/sensor/+/hit'];
+        client.subscribe(topics, { qos: 1 }, (error) => {
           if (error) return fail();
           client.off('close', fail);
           resolve();
@@ -94,6 +97,13 @@ export class MqttDriver implements Driver {
       if (switches.has(key)) problems.add(`${key} is used twice`);
       switches.add(key);
     }
+    const sensors = new Set<string>();
+    for (const item of config.sensors) {
+      const device = config.devices.find((d) => d.id === item.deviceId);
+      const key = `board ${device?.settings['board']} sensor ${item.settings['index']}`;
+      if (sensors.has(key)) problems.add(`${key} is used twice`);
+      sensors.add(key);
+    }
     return [...problems].join('\n') || null;
   }
 
@@ -111,6 +121,10 @@ export class MqttDriver implements Driver {
       // Later, so that whoever is configuring is done with the change first.
       if (old !== undefined || position !== null) queueMicrotask(() => this.positioned(item.id, position));
     }
+  }
+
+  configureSensors(sensors: SensorConfig[]): void {
+    this.sensors = sensors;
   }
 
   status(): { devices: Record<string, DeviceStatus>; found: { id: string; name: string }[] } {
@@ -187,11 +201,15 @@ export class MqttDriver implements Driver {
     this.positioned = cb;
   }
 
-  private boardOf(item: SwitchConfig): string {
+  onSensor(cb: (sensorId: string) => void): void {
+    this.sensed = cb;
+  }
+
+  private boardOf(item: { deviceId: string }): string {
     return String(this.config.devices.find((d) => d.id === item.deviceId)?.settings['board']);
   }
 
-  private keyOf(item: SwitchConfig): string {
+  private keyOf(item: SwitchConfig | SensorConfig): string {
     return `${this.boardOf(item)}/${item.settings['index']}`;
   }
 
@@ -199,6 +217,14 @@ export class MqttDriver implements Driver {
     const [, board = '', kind, index] = topic.split('/');
     if (kind === 'status') {
       this.setOnline(board, payload === 'online');
+      return;
+    }
+    if (kind === 'sensor') {
+      // A retained hit is an old pass, not one that happens now.
+      if (payload !== 'hit' || retained) return;
+      for (const item of this.sensors) {
+        if (this.keyOf(item) === `${board}/${index}`) this.sensed(item.id);
+      }
       return;
     }
     if (payload !== 'straight' && payload !== 'turn' && payload !== 'unknown') return;

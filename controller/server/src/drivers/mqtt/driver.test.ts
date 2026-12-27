@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:net';
 import { Aedes } from 'aedes';
 import { connectAsync, type MqttClient } from 'mqtt';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DeviceConfig, DriverConfig, SwitchConfig } from '../types.ts';
+import type { DeviceConfig, DriverConfig, SensorConfig, SwitchConfig } from '../types.ts';
 import { driverContract } from '../contract.ts';
 import { startBroker } from './broker.ts';
 import { createMqtt, MqttDriver } from './driver.ts';
@@ -25,6 +25,7 @@ const PASSWORD = 'board-password';
 const device: DeviceConfig = { id: 'd1', name: 'Yard board', driver: 'mqtt', settings: { board: 'b1', answerMs: 500 } };
 const west: SwitchConfig = { id: 's1', name: 'West switch', deviceId: 'd1', settings: { index: 3 } };
 const config: DriverConfig = { settings: { boardPassword: PASSWORD }, devices: [device], trains: [], switches: [west], lights: [], sensors: [] };
+const gate: SensorConfig = { id: 'g1', name: 'Gate', deviceId: 'd1', settings: { debounceMs: 2000, index: 3 } };
 const boards = () => ({ names: new Set(['b1']), password: PASSWORD });
 
 let cleanups: (() => Promise<unknown>)[] = [];
@@ -103,8 +104,9 @@ describe('MQTT driver', () => {
     const second = { ...device, id: 'd2' };
     const third = { ...device, id: 'd3', settings: { ...device.settings, board: 'b2' } };
     const made = new MqttDriver(clientOptions(1));
-    expect(made.check({ ...config, devices: [device, second, third, { ...third, id: 'd4' }] })).toBe(
-      'board b1 is used twice\nboard b2 is used twice',
+    const sensors = [gate, { ...gate, id: 'g2' }];
+    expect(made.check({ ...config, devices: [device, second, third, { ...third, id: 'd4' }], sensors })).toBe(
+      'board b1 is used twice\nboard b2 is used twice\nboard b1 sensor 3 is used twice',
     );
   });
 
@@ -199,6 +201,42 @@ describe('MQTT driver', () => {
     await expect.poll(() => positions).toEqual([['s1', 'straight']]);
     await fake.state(3, 'unknown');
     await expect.poll(() => positions.at(-1)).toEqual(['s1', null]);
+  });
+
+  it('passes on a sensor hit', async () => {
+    const { port } = await broker();
+    const settings = { ...config, sensors: [gate] };
+    const { driver: made } = await driver(port, settings);
+    const hits: string[] = [];
+    made.onSensor((id) => hits.push(id));
+    made.configureSensors(settings.sensors);
+    const client = await connectAsync(`mqtt://127.0.0.1:${port}`, { username: 'b1', password: PASSWORD, reconnectPeriod: 0 });
+    cleanups.push(() => client.endAsync(true));
+    const publish = (index: number, payload: string, retain = false) =>
+      client.publishAsync(`seinhuis/b1/sensor/${index}/hit`, payload, { qos: 0, retain });
+    await publish(3, 'hit');
+    await expect.poll(() => hits).toEqual(['g1']);
+    await publish(3, 'clear');
+    await publish(4, 'hit');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(hits).toEqual(['g1']);
+  });
+
+  it('ignores a retained sensor hit', async () => {
+    const { port } = await broker();
+    const client = await connectAsync(`mqtt://127.0.0.1:${port}`, { username: 'b1', password: PASSWORD, reconnectPeriod: 0 });
+    cleanups.push(() => client.endAsync(true));
+    await client.publishAsync('seinhuis/b1/sensor/3/hit', 'hit', { qos: 1, retain: true });
+    // Configured before it subscribes, so the retained hit reaches a driver that knows the sensor.
+    const made = new MqttDriver(clientOptions(port));
+    const hits: string[] = [];
+    made.onSensor((id) => hits.push(id));
+    made.configure({ ...config, sensors: [gate] });
+    made.configureSensors([gate]);
+    await made.start();
+    cleanups.push(() => made.close());
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(hits).toEqual([]);
   });
 
   it('sets the switches of a board that goes offline to unknown', async () => {
