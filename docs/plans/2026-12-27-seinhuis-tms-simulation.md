@@ -81,11 +81,11 @@
 
 **Security flag:** security (new commands: PIN and input checks)
 
-- [ ] **Step 1: Tests:** both new messages need the PIN and validate input (unknown train, factor not in SPEED_UPS, cellsPerSecond out of 0.1–20, non-numbers); both refused with "only in test mode" outside it; `setSpeedUp` changes `State.simulation.speedUp` and a running leg arrives sooner (FakeClock base); `estimateTimings` keeps existing times, adds missing ones, clears `timingsStale` only when nothing is missing ("missing" means a key `estimateTimings` produces that the train has no time for; turn-round departures that no time can cover do not count), then `startPlan` runs; cellsPerSecond is checked to be in 0.1–20 before `estimateTimings` is called; `State.simulation` is null outside test mode; `simulateMode`/`simulationDir`. A config naming the `simulated` driver is refused ("unknown driver") when loaded with `driverInfos(false)`, and a real driver is refused with `driverInfos(true)`.
-- [ ] **Step 2:** run those test files → FAIL.
-- [ ] **Step 3:** implement; main.ts in test mode: data dir = `simulationDir(dataDir(env))`, drivers `[new SimulatedDriver()]`, infos `driverInfos(true)`, a `ScaledClock(systemClock)` passed to the controller, no MQTT/advertiser created, and the console line. Grep the engine and controller for a global `setTimeout`/`Date.now`/`performance.now` on the engine's time path and route it through the clock.
-- [ ] **Step 4:** → PASS; `npm test && npx tsc -p server && npx tsc -p web` (shared contract: State).
-- [ ] **Step 5: Commit** `Server: test mode with simulated hardware and speed-up`.
+- [x] **Step 1: Tests:** both new messages need the PIN and validate input (unknown train, factor not in SPEED_UPS, cellsPerSecond out of 0.1–20, non-numbers); both refused with "only in test mode" outside it; `setSpeedUp` changes `State.simulation.speedUp` and a running leg arrives sooner (FakeClock base); `estimateTimings` keeps existing times, adds missing ones, clears `timingsStale` only when nothing is missing ("missing" means a key `estimateTimings` produces that the train has no time for; turn-round departures that no time can cover do not count), then `startPlan` runs; cellsPerSecond is checked to be in 0.1–20 before `estimateTimings` is called; `State.simulation` is null outside test mode; `simulateMode`/`simulationDir`. A config naming the `simulated` driver is refused ("unknown driver") when loaded with `driverInfos(false)`, and a real driver is refused with `driverInfos(true)`.
+- [x] **Step 2:** run those test files → FAIL.
+- [x] **Step 3:** implement; main.ts in test mode: data dir = `simulationDir(dataDir(env))`, drivers `[new SimulatedDriver()]`, infos `driverInfos(true)`, a `ScaledClock(systemClock)` passed to the controller, no MQTT/advertiser created, and the console line. Grep the engine and controller for a global `setTimeout`/`Date.now`/`performance.now` on the engine's time path and route it through the clock.
+- [x] **Step 4:** → PASS; `npm test && npx tsc -p server && npx tsc -p web` (shared contract: State).
+- [x] **Step 5: Commit** `Server: test mode with simulated hardware and speed-up`.
 
 ### Task 5: Web: banner and estimate controls
 
@@ -97,11 +97,11 @@
 
 **Security flag:** none
 
-- [ ] **Step 1: Tests:** banner only when `state.simulation` is set, shows "Test mode: no hardware is used", four buttons with the current one `aria-pressed`, a click sends `setSpeedUp`; Settings shows the cells-per-second field and Estimate button per train only in test mode, default 2, remembered in localStorage, sends `estimateTimings`, a refusal shows under it; Dutch texts exist.
-- [ ] **Step 2:** `npx vitest run web/src` → FAIL.
-- [ ] **Step 3:** implement, matching the existing styles.
-- [ ] **Step 4:** → PASS; `npx tsc -p web` and `npm run build:web`.
-- [ ] **Step 5: Commit** `Web: test mode banner, speed-up and time estimate`.
+- [x] **Step 1: Tests:** banner only when `state.simulation` is set, shows "Test mode: no hardware is used", four buttons with the current one `aria-pressed`, a click sends `setSpeedUp`; Settings shows the cells-per-second field and Estimate button per train only in test mode, default 2, remembered in localStorage, sends `estimateTimings`, a refusal shows under it; Dutch texts exist.
+- [x] **Step 2:** `npx vitest run web/src` → FAIL.
+- [x] **Step 3:** implement, matching the existing styles.
+- [x] **Step 4:** → PASS; `npx tsc -p web` and `npm run build:web`.
+- [x] **Step 5: Commit** `Web: test mode banner, speed-up and time estimate`.
 
 ### Task 6: Docs and final checks
 
