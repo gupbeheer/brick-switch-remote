@@ -1,5 +1,7 @@
 # Seinhuis TMS part 4: sensors
 
+Status: built on branch tms-sensors
+
 Part 4 of [Seinhuis TMS](2026-12-25-seinhuis-tms-design.md). Trackside sensors tell the server
 when a train passes a point on the track. They correct the timings of part 3
 ([spec](2026-12-26-seinhuis-tms-part3-design.md)); they do not replace them.
@@ -110,7 +112,9 @@ If no train is expected, the hit is ignored in these cases:
 - A train calibrates, or a train moves without a plan (speed is not 0 and it has no leg or
   calibration). Their positions are not known well enough to judge.
 - The sensor is in a block where a train stands, or in a block whose pass is less than
-  `debounceMs` ago. That covers a long train, or a second magnet passing a hall sensor.
+  `debounceMs` ago. That covers a long train, or a second magnet passing a hall sensor. A train
+  that drives off still counts as standing in its start block until it has left it and the
+  safety margin has passed.
 
 A hit ignored for either reason is shown on the sensor's mark (it flashes) but not reported.
 Any other unexpected hit is an emergency stop, the same as the button: "Sensor <name> saw a
@@ -184,8 +188,8 @@ When a leg anchors two sensors in a row, A and then B:
 
 If `|measured − predicted| > 0.15 × predicted` (so exactly 0.85 or 1.15 is not enough), the server keeps one suggestion per train, held in
 memory and not saved: `{ trainId, ratio, blockIds }`. `blockIds` are the blocks from A's
-block up to B's block, and the suggestion only covers their `block` timings and those of the
-same speed. A newer suggestion for the same train replaces the older one.
+block up to B's block, and the suggestion only covers their `block` timings (all of them,
+whatever the direction). A newer suggestion for the same train replaces the older one.
 
 The train's card shows: "<train> ran <n>% slower|faster than its times between <A> and
 <B>". It has two buttons:
@@ -212,8 +216,8 @@ A layout save, or calibrating the train, drops its suggestion.
 
 `State` gains these fields:
 - `sensorHits: Record<sensorId, number>`: the time of each sensor's last hit, for the flash.
-- per train in `engine`: `lost: boolean`, `suggestion: {ratio, from, to} | null`, and in test
-  mode `speedError`.
+- per train in `engine`: `lost: {sensorId} | null`, `suggestion: {ratio, from, to} | null`,
+  and in test mode `speedError`.
 
 New commands, all needing the PIN:
 - `acceptSuggestion {trainId}` and `dismissSuggestion {trainId}`.
@@ -285,3 +289,8 @@ New commands, all needing the PIN:
 3. Covering a light gate (or unplugging the sensor) makes that train lost; the other train
    keeps running.
 4. Moving a train by hand over a sensor while a plan runs stops everything.
+5. A reversing train may have its magnet at the rear, so its hits come a train length late.
+   Check that they still fall within the window (at least 1500 ms).
+6. Bluetooth writes take time. Drive a train by hand (speed slider) over a sensor while a
+   plan runs, start and stop it close to the sensor, and check that the "driven by hand" rule
+   does not give a false emergency stop.

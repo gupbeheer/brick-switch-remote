@@ -21,11 +21,11 @@ Both need Node 24 or newer. Check with `node --version`.
 
 **Something that moves your trains and switches**
 
-| Box or board | Trains | Switches | Lights |
-|---|---|---|---|
-| Powered Up hub (88009) | yes | no | no |
-| "A Series" box (outputs A and B) | yes | yes | yes |
-| MQTT board, such as an ESP32 (optional) | no | yes | no |
+| Box or board | Trains | Switches | Lights | Sensors |
+|---|---|---|---|---|
+| Powered Up hub (88009) | yes | no | no | no |
+| "A Series" box (outputs A and B) | yes | yes | yes | no |
+| MQTT board, such as an ESP32 (optional) | no | yes | no | yes |
 
 About the A Series boxes: at the moment, every paired box obeys the same
 command. Output A on one box does the same as output A on all other boxes. So
@@ -150,7 +150,7 @@ the `"pin"` line to `"pin": null` and start the server again.
 ## 3. Test mode first
 
 Test mode runs the server with pretend hardware. No Bluetooth is used and no
-MQTT broker is started. You can draw a track, add switches, signals and plans,
+MQTT broker is started. You can draw a track, add switches, signals, sensors and plans,
 and watch the trains drive, before you build anything.
 
 ```sh
@@ -216,8 +216,8 @@ Simulated driver.
 
 Everything is on **Settings** > **General**.
 
-A **device** is a real box, hub or board. A **train**, **switch** or **light**
-is something connected to a device. So add the device first.
+A **device** is a real box, hub or board. A **train**, **switch**, **light** or
+**sensor** is something connected to a device. So add the device first.
 
 ### Powered Up hub (for a train)
 
@@ -257,13 +257,18 @@ server cannot tell if it is off. If nothing moves, switch the box on and press
 The board connects to the server on port 1883. Its user name is the board name
 and its password is the board password. It shows **Online** when connected.
 
-For firmware writers, with `<board>` the board name and `<n>` the switch number:
+For firmware writers, with `<board>` the board name and `<n>` the switch or
+sensor number:
 
 | Topic | Payload | Sent by | Retained |
 |---|---|---|---|
 | `seinhuis/<board>/switch/<n>/set` | `straight` or `turn` | server | no |
 | `seinhuis/<board>/switch/<n>/state` | `straight`, `turn` or `unknown` | board | yes |
+| `seinhuis/<board>/sensor/<n>/hit` | `hit` | board | no |
 | `seinhuis/<board>/status` | `online`, or `offline` as last will | board | yes |
+
+Send `hit` once when a train passes: when the magnet passes a hall sensor, or
+when the beam of a light gate breaks. Send it with QoS 0 and not retained.
 
 ### Switches
 
@@ -430,6 +435,8 @@ In **Settings** > **Track**, choose **Lights**.
 Press **Save**. On the **Drive** page you can tap a manual lamp or a manual
 signal in the drawing.
 
+The third tool here, **Sensor**, is described in [Sensors](#9-sensors).
+
 ## 7. Placing trains and measuring times
 
 ### Using the Drive page
@@ -522,8 +529,9 @@ Under **Safety margin** you set how long a block stays taken after a train has
 left it: 0 to 10 seconds, default 2. Raise it if your trains are long or your
 times are rough.
 
-**There are no sensors.** The server guesses where trains are from the measured
-times. A block can be freed too early. Watch your trains.
+The server works out where trains are from the measured times.
+[Sensors](#9-sensors) can correct this, but only at the places where they are. A
+block can be freed too early. Watch your trains.
 
 ### Running a plan
 
@@ -582,7 +590,111 @@ The server will not solve this. You have to move one train out of the way.
 
 To prevent it, give trains a place to pass, and add **Wait** steps.
 
-## 9. Troubleshooting
+## 9. Sensors
+
+A sensor tells the server that a train passes a certain point. This can be a
+hall sensor (with a magnet under the train) or a light gate, on an MQTT board.
+Sensors are optional. They do not tell which train passed: the server knows that
+from its plans.
+
+Sensors correct the times, they do not replace them. A train still needs its
+measured (or estimated) times, and it still brakes and stops on time, not on a
+sensor.
+
+### Adding and drawing sensors
+
+1. Under **Settings** > **General** > **Sensors**, in **New sensor**, type a
+   name, choose the **Device**, fill in the fields and press **Add**.
+2. Go to **Settings** > **Track**, choose **Lights** and then **Sensor**.
+3. Tap a square with straight or curved track that is in a block. Then choose
+   the sensor. Press **Save**.
+
+| Device | Field | Meaning |
+|---|---|---|
+| all | **Ignore repeats within** | Hits closer together than this count as one. Default 2000 ms. |
+| MQTT board | **Sensor number** | 0 to 31, as your board numbers it |
+| Simulated | **Broken** | The sensor sends nothing, to try out a lost train |
+
+One square can have one sensor, and a sensor can be on one square only. A sensor
+cannot be on a switch, crossing or buffer. To remove one from the drawing, tap
+its square and then tap it again.
+
+A sensor shows as a small orange dot in the corner of its square. On the
+**Drive** page it flashes when the sensor reports a hit.
+
+### What happens while a train drives
+
+While a train runs a plan, the server knows when it should pass each sensor on
+its way. When the sensor reports it a bit earlier or later, the server moves the
+rest of the drive by that difference. So the train brakes and stops more
+exactly. A sensor at or beyond the stop point is not waited for.
+
+The train may be early or late by 1.5 seconds, or by a quarter of the time since
+the last sensor (or since it left) when that is more.
+
+Hits are ignored while a train calibrates or while you drive a train with the
+speed slider. So are hits in a block where a train stands.
+
+### Lost trains
+
+When a train should have passed a sensor and the sensor saw nothing, the server
+stops that train. Its card shows **Red did not pass sensor Bridge**, with your
+own names. The server no longer knows where the train is. So it keeps every
+block the train held, and the drawing shows the train in each of them, marked
+**(lost)**. Its plan pauses. Other trains go on, but wait for those blocks.
+
+Find the train and see why it was not seen. Did it stop or derail? Is the magnet
+still there? Is the sensor working? Then choose one:
+
+- **Place**: put the train on a stop point in one of the blocks it still holds,
+  press **Place** and tap that stop point. The other blocks are released. Press
+  **Resume** and the plan does the current step again from there. If you placed
+  it in the block it was driving to, that step is done and the plan goes on with
+  the next one.
+- **Remove**: take the train off the track first. The page asks **Release the
+  blocks of Red? Make sure it is off the track.** The blocks are released and
+  the plan ends.
+- **Stop**: ends the plan only. The blocks stay held until you use **Place** or
+  **Remove**.
+
+### A hit that nobody expects
+
+When a sensor sees a train and no plan explains it, **every train is stopped**,
+just as with the emergency stop. The page shows **Sensor Bridge saw a train no
+plan expects. Every train is stopped.** This happens for example when you push
+a train by hand over a sensor in a block where no train is placed, or when a
+train is far too early. It also happens when no plan is running.
+
+### Suggested times
+
+When a train passes two sensors in a row during one drive, the server compares
+the time between them with your times. When they differ by more than 15%, the
+train's card shows, for example, **Red ran 20% slower than its times between
+Bridge and Station**.
+
+- **Adjust times** changes the times of the blocks from the first sensor to the
+  second to match what was measured, and saves them.
+- **Dismiss** leaves your times as they are.
+
+The suggestion is also dropped when you save the track or calibrate the train.
+
+### Trying sensors in test mode
+
+In [test mode](#3-test-mode-first) the sensors are pretend ones. Add them with a
+**Simulated** device, draw them, estimate the times and start a plan.
+
+- **Speed error.** Under **Settings** > **General** > **Trains**, each train has
+  **Speed error in test mode (%)**, from -50 to 50 in steps of 5. Positive means
+  slower. Press **Apply**. From its next departure the train's sensor hits come
+  late or early, as if it really ran that much slower or faster. At 20 you
+  should see the drive being corrected and a suggestion after two sensors.
+- **Broken sensor.** Tick **Broken** on a sensor and press **Save**. The next
+  train that should pass it gets lost, and you can try **Place** and
+  **Remove**.
+
+The speed error is forgotten when the server restarts.
+
+## 10. Troubleshooting
 
 Errors appear as red bars at the top of the page. Press **Dismiss** to close
 one. Some start with "Error:".
@@ -611,7 +723,7 @@ the left, the second from the top. `0,0` is the top left square.
 | stop the A Series trains first | Stop them, then pair. |
 | *switch* did not answer | The MQTT board did not confirm in time. Check the board, or raise **Answer time**. |
 | A Series output A is used by a train and a switch (or similar) | Give one of them another output, or use another kind of device. |
-| device still has trains, switches or lights | Delete or move those first. |
+| device still has trains, switches, lights or sensors | Delete or move those first. |
 
 ### Plans and calibration
 
@@ -635,6 +747,10 @@ the left, the second from the top. `0,0` is the top left square.
 | *train* is not placed | Place it. |
 | *train*: removed from the drawing by a layout change | Place it again. |
 | *train*: plan stopped by a layout change | Start the plan again. |
+| *train* did not pass sensor *name* | See [Lost trains](#lost-trains). |
+| *block* is not held by *train* | Place a lost train in one of the blocks it still holds. |
+| Sensor *name* saw a train no plan expects. Every train is stopped. | See [A hit that nobody expects](#a-hit-that-nobody-expects). Place the trains that were moving again. |
+| Sensor *name* is not on the track drawing | Draw it under **Lights** > **Sensor**, or delete it. |
 
 ### Saving
 
@@ -647,14 +763,17 @@ the left, the second from the top. `0,0` is the top left square.
 | light *name* follows this | Change that light's **Follow** first. |
 | signal *name* uses this | Change or delete that signal first. |
 | Unlink or relink the missing switches first | A linked switch was deleted. Fix it under **Links**. |
-| Remove or replace the missing lamps and signals first | Fix them under **Lights**. |
+| Remove or replace the missing lamps, signals and sensors first | Fix them under **Lights**. |
+| sensor is used in the track layout | Remove it from the drawing and save first. |
+| sensor *name* at 4,2 is not on plain track in a block | Move it to straight or curved track in a block. |
+| board b1 sensor 3 is used twice | Give one sensor another **Sensor number**. |
 | Unusable layout, moved to ... (or a similar message about the config) | The file was damaged. The server kept a copy with `.bak` in the name. Restore your backup. |
 
 ### Other
 
 | Message | What to do |
 |---|---|
-| only in test mode | Speed-up and estimating work only with `npm run simulate`. Reload the page. |
+| only in test mode | Speed-up, estimating and the speed error work only with `npm run simulate`. Reload the page. |
 
 ## Trademarks
 
