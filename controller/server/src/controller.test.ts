@@ -218,7 +218,7 @@ const fail = (message: string) => async () => {
 
 describe('drivers', () => {
   it('are configured with their own part of the config', () => {
-    expect(hubs.config).toEqual({ settings: {}, devices: [HUB], trains: [testConfig().trains[0]], switches: [], lights: [] });
+    expect(hubs.config).toEqual({ settings: {}, devices: [HUB], trains: [testConfig().trains[0]], switches: [], lights: [], sensors: [] });
     expect(boxes.config.trains.map(({ id }) => id)).toEqual(['t2']);
     expect(boxes.config.switches.map(({ id }) => id)).toEqual(['s1']);
     expect(boards.config).toMatchObject({ settings: { boardPassword: '' }, devices: [BOARD] });

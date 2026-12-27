@@ -9,6 +9,7 @@ export const SIMULATED_INFO: DriverInfo = {
   trainFields: [],
   switchFields: [],
   lightFields: [],
+  sensorFields: [],
   deviceActions: [],
   driverActions: [],
   statuses: ['online'],

@@ -5,7 +5,7 @@ import { SIMULATED_INFO } from './info.ts';
 /** No hardware: every device is online, and every command is done at once. */
 export class SimulatedDriver implements Driver {
   readonly info = SIMULATED_INFO;
-  #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [] };
+  #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [], sensors: [] };
   #changed: () => void = () => {};
   #positioned: (switchId: string, position: Position | null) => void = () => {};
 

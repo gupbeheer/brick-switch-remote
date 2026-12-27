@@ -24,7 +24,7 @@ vi.mock('./broker.ts', async (original) => {
 const PASSWORD = 'board-password';
 const device: DeviceConfig = { id: 'd1', name: 'Yard board', driver: 'mqtt', settings: { board: 'b1', answerMs: 500 } };
 const west: SwitchConfig = { id: 's1', name: 'West switch', deviceId: 'd1', settings: { index: 3 } };
-const config: DriverConfig = { settings: { boardPassword: PASSWORD }, devices: [device], trains: [], switches: [west], lights: [] };
+const config: DriverConfig = { settings: { boardPassword: PASSWORD }, devices: [device], trains: [], switches: [west], lights: [], sensors: [] };
 const boards = () => ({ names: new Set(['b1']), password: PASSWORD });
 
 let cleanups: (() => Promise<unknown>)[] = [];

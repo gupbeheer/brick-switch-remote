@@ -5,6 +5,7 @@ import { defaults } from './fields.ts';
 import { DRIVER_INFOS } from './index.ts';
 import { MQTT_INFO } from './mqtt/info.ts';
 import { POWERED_UP_INFO } from './poweredUp/info.ts';
+import { SIMULATED_INFO } from './simulated/info.ts';
 
 describe('driver infos', () => {
   it('lists poweredUp, aseries and mqtt', () => {
@@ -23,6 +24,10 @@ describe('driver infos', () => {
     expect(MQTT_INFO.lightFields).toEqual([]);
   });
 
+  it.each([...DRIVER_INFOS, SIMULATED_INFO])('$id has sensor fields only for the sensor role', (info) => {
+    expect(info.sensorFields.length > 0).toBe(info.roles.includes('sensor'));
+  });
+
   it('has the roles, fields and actions of each driver', () => {
     const summary = DRIVER_INFOS.map((info) => ({
       roles: info.roles,
@@ -30,21 +35,23 @@ describe('driver infos', () => {
       device: info.deviceFields.map((field) => field.key),
       train: info.trainFields.map((field) => field.key),
       switch: info.switchFields.map((field) => field.key),
+      sensor: info.sensorFields.map((field) => field.key),
       deviceActions: info.deviceActions,
       driverActions: info.driverActions,
     }));
     expect(summary).toEqual([
-      { roles: ['train'], driver: [], device: ['hubId'], train: ['port'], switch: [], deviceActions: ['connect'], driverActions: ['scan'] },
+      { roles: ['train'], driver: [], device: ['hubId'], train: ['port'], switch: [], sensor: [], deviceActions: ['connect'], driverActions: ['scan'] },
       {
         roles: ['train', 'switch', 'light'],
         driver: [],
         device: [],
         train: ['output', 'reverse'],
         switch: ['output', 'power', 'ms', 'straightIsForward'],
+        sensor: [],
         deviceActions: ['pair'],
         driverActions: [],
       },
-      { roles: ['switch'], driver: ['boardPassword'], device: ['board', 'answerMs'], train: [], switch: ['index'], deviceActions: [], driverActions: [] },
+      { roles: ['switch'], driver: ['boardPassword'], device: ['board', 'answerMs'], train: [], switch: ['index'], sensor: [], deviceActions: [], driverActions: [] },
     ]);
   });
 

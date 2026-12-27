@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blankSecrets, defaults, parseSettings } from './fields.ts';
+import { blankSecrets, defaults, parseSettings, SENSOR_FIELDS, sensorFieldsOf } from './fields.ts';
 import type { Field, Settings } from './types.ts';
 
 const AT = 'devices[0].settings';
@@ -103,6 +103,14 @@ describe('parseSettings', () => {
 describe('defaults', () => {
   it('gives every field its default', () => {
     expect(defaults([number, choice, found])).toEqual({ power: 60, port: 'A', hubId: '' });
+  });
+});
+
+describe('sensorFieldsOf', () => {
+  it('sensorFieldsOf puts debounceMs first', () => {
+    const indexField: Field = { key: 'index', type: 'number', min: 0, max: 31, step: 1, default: 0 };
+    expect(sensorFieldsOf({ sensorFields: [indexField] }).map((field) => field.key)).toEqual(['debounceMs', 'index']);
+    expect(defaults(SENSOR_FIELDS)).toEqual({ debounceMs: 2000 });
   });
 });
 

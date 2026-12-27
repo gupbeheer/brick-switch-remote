@@ -27,6 +27,7 @@ const config = (part: Partial<DriverConfig> = {}): DriverConfig => ({
   trains: [],
   switches: [],
   lights: [],
+  sensors: [],
   ...part,
 });
 

@@ -14,7 +14,7 @@ type Fault = { message: string; stopAll?: boolean };
 export class PoweredUpDriver implements Driver {
   readonly info = POWERED_UP_INFO;
   #hubs: Hubs;
-  #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [] };
+  #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [], sensors: [] };
 
   #faultCallbacks: ((fault: Fault) => void)[] = [];
 

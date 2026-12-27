@@ -98,6 +98,7 @@ function partFor(config: Config, driver: string): DriverConfig {
     trains: config.trains.filter((train) => own.has(train.deviceId)),
     switches: config.switches.filter((item) => own.has(item.deviceId)),
     lights: config.lights.filter((light) => own.has(light.deviceId)),
+    sensors: config.sensors.filter((item) => own.has(item.deviceId)),
   };
 }
 

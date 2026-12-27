@@ -30,8 +30,8 @@ const mast = (id: string, name: string) => ({
 function state(saved: Layout = layout()): State {
   return {
     config: {
-      version: 4, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [], trains: [], hasPin: false,
-      lights: [lamp('l1', 'Platform'), lamp('l2', 'Shed')],
+      version: 5, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [], trains: [], hasPin: false,
+      lights: [lamp('l1', 'Platform'), lamp('l2', 'Shed')], sensors: [],
       signals: [mast('g1', 'Entry'), mast('g2', '')],
       switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')],
     },

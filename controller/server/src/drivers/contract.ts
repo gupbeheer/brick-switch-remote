@@ -43,6 +43,18 @@ export function driverContract(name: string, make: () => Promise<Subject>): void
         if (!info.roles.includes('light')) expect(info.lightFields).toEqual([]);
       }));
 
+    it('has sensor fields only for its role', () =>
+      withDriver(({ info }) => {
+        if (!info.roles.includes('sensor')) expect(info.sensorFields).toEqual([]);
+      }));
+
+    it('has configureSensors and onSensor with the sensor role', () =>
+      withDriver((driver) => {
+        if (!driver.info.roles.includes('sensor')) return;
+        expect(driver.configureSensors).toBeTypeOf('function');
+        expect(driver.onSensor).toBeTypeOf('function');
+      }));
+
     it('rejects setLight without the light role', () =>
       withDriver(async (driver, config) => {
         if (driver.info.roles.includes('light')) return;

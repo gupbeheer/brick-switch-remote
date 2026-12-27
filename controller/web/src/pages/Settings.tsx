@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { defaults } from '../../../server/src/drivers/fields.ts';
 import type {
-  Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, PlanConfig, Role, Settings as Values, SignalConfig, Step,
+  Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, PlanConfig, Settings as Values, SignalConfig, Step,
   SwitchConfig, TrainConfig,
 } from '../../../server/src/drivers/types.ts';
 import { estimateTimings, timingKey, withEstimate } from '../../../server/src/engine/estimate.ts';
@@ -353,10 +353,13 @@ const ITEMS = {
   light: { fields: 'lightFields', list: 'lights', title: 'newLight', unnamed: 'light' },
 } as const;
 
+/** The roles that have a list on this page. */
+type ItemRole = keyof typeof ITEMS;
+
 const SPEED_LABELS = { fast: 'speedFast', normal: 'speedNormal', slow: 'speedSlow', crawl: 'speedCrawl' } as const;
 
 interface ItemProps {
-  role: Role;
+  role: ItemRole;
   /** Absent for the form that adds one. */
   item?: TrainConfig | SwitchConfig | LightConfig;
   state: State;
@@ -567,7 +570,7 @@ function formKey(item: TrainConfig | SwitchConfig | LightConfig): string {
   return JSON.stringify(rest);
 }
 
-function Items({ role, title, state, send }: { role: Role; title: ReactNode; state: State; send: Send }) {
+function Items({ role, title, state, send }: { role: ItemRole; title: ReactNode; state: State; send: Send }) {
   const items = state.config[ITEMS[role].list];
   return (
     <>

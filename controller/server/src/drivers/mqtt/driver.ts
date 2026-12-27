@@ -29,7 +29,7 @@ export class MqttDriver implements Driver {
   readonly info = MQTT_INFO;
   private readonly options: Options;
   private client: MqttClient | undefined;
-  private config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [] };
+  private config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [], sensors: [] };
   private closing = false;
   /** What the boards said, by board name and by `board/index`; forgotten when the link drops. */
   private readonly online = new Set<string>();

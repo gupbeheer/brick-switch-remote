@@ -1,6 +1,15 @@
-import type { Field, Settings } from './types.ts';
+import type { DriverInfo, Field, Settings } from './types.ts';
 
 const MAX_FOUND_LENGTH = 64;
+
+/** The fields every sensor has, whatever its driver. */
+export const SENSOR_FIELDS: readonly Field[] = [
+  { key: 'debounceMs', type: 'number', min: 200, max: 10000, step: 100, unit: 'ms', default: 2000 },
+];
+
+export function sensorFieldsOf(info: Pick<DriverInfo, 'sensorFields'>): Field[] {
+  return [...SENSOR_FIELDS, ...info.sensorFields];
+}
 
 // By code point, as the pattern counts them.
 function length(value: string): number {

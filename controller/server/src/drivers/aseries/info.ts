@@ -20,6 +20,7 @@ export const ASERIES_INFO: DriverInfo = {
     { key: 'output', type: 'choice', options: ['A', 'B'], default: 'A' },
     { key: 'power', type: 'number', min: 1, max: 100, step: 1, unit: '%', default: 100, tuning: true },
   ],
+  sensorFields: [],
   deviceActions: ['pair'],
   driverActions: [],
   statuses: ['paired', 'notPaired'],

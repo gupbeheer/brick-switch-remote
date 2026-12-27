@@ -12,6 +12,7 @@ export const MQTT_INFO: DriverInfo = {
   trainFields: [],
   switchFields: [{ key: 'index', type: 'number', min: 0, max: 31, step: 1, default: 0 }],
   lightFields: [],
+  sensorFields: [],
   deviceActions: [],
   driverActions: [],
   statuses: ['online', 'offline'],

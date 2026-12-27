@@ -25,7 +25,7 @@ function state(
 ): State {
   return {
     config: {
-      version: 4, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [box], trains: [], switches: [points], lights, signals, hasPin: false,
+      version: 5, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [box], trains: [], switches: [points], lights, sensors: [], signals, hasPin: false,
     },
     layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
     drivers: [...DRIVER_INFOS],

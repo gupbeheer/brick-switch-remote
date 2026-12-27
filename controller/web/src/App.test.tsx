@@ -71,7 +71,7 @@ describe('App with unsaved track changes', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const state = {
       config: {
-        version: 4, devices: [], drivers: {}, switches: [], trains: [], lights: [], signals: [],
+        version: 5, devices: [], drivers: {}, switches: [], trains: [], lights: [], sensors: [], signals: [],
         plans: [], engine: { marginMs: 2000 }, hasPin: false,
       },
       layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
@@ -118,7 +118,7 @@ describe('App in test mode', () => {
   const receive = (simulation: unknown) => {
     const state = {
       config: {
-        version: 4, devices: [], drivers: {}, switches: [], trains: [], lights: [], signals: [],
+        version: 5, devices: [], drivers: {}, switches: [], trains: [], lights: [], sensors: [], signals: [],
         plans: [], engine: { marginMs: 2000 }, hasPin: false,
       },
       layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
