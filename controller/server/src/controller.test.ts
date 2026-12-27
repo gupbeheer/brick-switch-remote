@@ -1527,16 +1527,38 @@ describe('engine', () => {
     buildEngine();
     await runPlan();
     const before = boxes.commands.length;
+    // The plan has thrown it already: nothing to send.
     await controller.throwSwitch('s1', 'straight');
     expect(controller.state().errors).toEqual([]);
-    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'straight']]);
+    expect(boxes.commands).toHaveLength(before);
+    expect(controller.state().switchPositions.s1).toBe('straight');
     await controller.throwSwitch('s1', 'turn');
     expect(controller.state().errors).toContain('Yard is on the route of t1');
-    expect(boxes.commands.slice(before)).toHaveLength(1);
+    expect(boxes.commands).toHaveLength(before);
     // The plan goes on.
     clock.advance(10_000);
     await vi.advanceTimersByTimeAsync(0);
     expect(controller.state().engine.trains.t1!.place?.blockId).toBe('main');
+  });
+
+  it('does nothing for a throw or record of a held switch to the position it has', async () => {
+    buildEngine(onSwitch(siding()));
+    boxes.positioned('s1', 'straight');
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    const before = boxes.commands.length;
+    const changes = vi.fn();
+    controller.onChange(changes);
+    await controller.throwSwitch('s1', 'straight');
+    expect(boxes.commands).toHaveLength(before);
+    expect(controller.state().switchPositions.s1).toBe('straight');
+    expect(controller.state().errors).toEqual([]);
+
+    const base = onSwitch(manualSiding());
+    buildEngine({ ...base, cells: base.cells.map((c): Cell => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'straight' } : c)) });
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    const saves = savedLayouts.length;
+    await controller.setManualSwitch(2, 1, 'straight');
+    expect(savedLayouts).toHaveLength(saves);
   });
 
   it('records a manual switch on the route in the position the route needs', async () => {
@@ -1557,7 +1579,8 @@ describe('engine', () => {
     await controller.throwSwitch('s1', 'turn');
     expect(controller.state().errors).toContain('Yard is on the route of t1');
     await controller.throwSwitch('s1', 'straight');
-    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'straight']]);
+    expect(boxes.commands).toHaveLength(before);
+    expect(controller.state().errors).toEqual(['Yard is on the route of t1']);
     await controller.calibrate('t1', 'stop');
   });
 
@@ -1573,20 +1596,29 @@ describe('engine', () => {
     controller.placeTrain('t1', 'home', 2, 1, 2);
     const before = boxes.commands.length;
     await controller.throwSwitch('s1', 'turn');
-    expect(controller.state().errors).toContain('Yard is on the route of t1');
-    await controller.throwSwitch('s1', 'straight');
-    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'straight']]);
+    expect(controller.state().errors).toContain('2,1 is under t1');
+    expect(boxes.commands).toHaveLength(before);
     controller.unplaceTrain('t1');
     await controller.throwSwitch('s1', 'turn');
-    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'straight'], ['throwSwitch', 's1', 'turn']]);
+    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'turn']]);
+  });
+
+  it('lets any throw through to a switch of unknown position under a standing train, then locks it', async () => {
+    buildEngine(onSwitch(siding()));
+    controller.placeTrain('t1', 'home', 2, 1, 2);
+    const before = boxes.commands.length;
+    await controller.throwSwitch('s1', 'turn');
+    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'turn']]);
+    await controller.throwSwitch('s1', 'straight');
+    expect(controller.state().errors).toContain('2,1 is under t1');
+    expect(boxes.commands.slice(before)).toHaveLength(1);
   });
 
   it('locks a manual switch under a standing train in its recorded position', async () => {
     const base = onSwitch(manualSiding());
     buildEngine({ ...base, cells: base.cells.map((c): Cell => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'straight' } : c)) });
     controller.placeTrain('t1', 'home', 2, 1, 2);
-    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is on the route of t1');
-    await controller.setManualSwitch(2, 1, 'straight');
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is under t1');
     controller.unplaceTrain('t1');
     await controller.setManualSwitch(2, 1, 'turn');
     expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('turn');
@@ -1787,6 +1819,17 @@ describe('engine', () => {
     expect(controller.state().layout.version).toBe(1);
     expect(controller.state().engine.trains.t2!.place?.blockId).toBe('main');
     expect(controller.state().errors).toEqual([]);
+  });
+
+  it('names unnamed trains and signals in a layout save refusal', async () => {
+    const config = engineConfig();
+    buildEngine(siding(), { lights: [lamp('red'), lamp('green')], trains: config.trains.map((t) => (t.id === 't1' ? { ...t, name: '' } : t)) });
+    await controller.savePlan(toMain);
+    const rules: SignalConfig['rules'] = [{ aspect: 'go', when: [{ kind: 'block', blockId: 'main', state: 'free' }] }];
+    await controller.saveSignal(signal({ name: '', mode: 'auto', rules }));
+    const layout = siding();
+    await expect(controller.saveLayout({ ...layout, blocks: layout.blocks.filter((b) => b.id !== 'main') }, 1))
+      .rejects.toThrow('block Main is used by plan (unnamed), signal (unnamed)');
   });
 
   it('saves a layout that keeps a used block under another name', async () => {

@@ -132,14 +132,18 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   position (as `setManualSwitch`) and retries.
 - While reserved, a switch on the route cannot be thrown or a manual switch recorded
   differently: refused with "<switch> is on the route of <train>". Throwing or recording it
-  to the position the route needs is accepted, and done as usual (`Engine.neededPosition(x,
-  y)` gives that position and the train).
+  to the position the route needs is accepted (`Engine.neededPosition(x, y)` gives that
+  position and the train). When a held switch is already known to be in that position, the
+  throw or record does nothing and succeeds: nothing goes to the driver, and its position
+  does not become unknown for the while a throw takes.
 - A calibrating train locks the switches on its path in the same way: those ahead of it,
   up to the next block, and those behind it until their block is released. It needs them
   in the position they had (as it follows them); one of unknown position cannot be thrown.
 - A placed train that does not move (no leg under way, not calibrating) locks the switch
-  or manual switch it stands on, in the position it has; one of unknown position cannot
-  be thrown. Its own leg may still throw it before departing. Another train's leg that
+  or manual switch it stands on, in the position it has. One of unknown position is not
+  locked: any throw is accepted, and the position thrown is then locked. A refusal for such
+  a switch reads "<x>,<y> is under <train>" (route-held switches keep "is on the route
+  of"). Its own leg may still throw it before departing. Another train's leg that
   needs it waits ("waiting for <switch> (<train>)"); it is free once the train departs or
   is unplaced (also by an emergency stop of a moving train).
 - A calibrating train also holds the block it is heading into: another train's leg waits
@@ -176,7 +180,7 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 - A layout save that drops a block (by id) that a plan's `driveTo` step or a signal's block
   condition uses is refused with "block <name> is used by <users>", e.g. "block Main is
   used by plan Red, signal S1" (plans by their train's name, each user once; the name is
-  the block's in the current layout). Nothing is saved and the engine is not told. Renaming
+  the block's in the current layout; an empty name reads "(unnamed)"). Nothing is saved and the engine is not told. Renaming
   a block keeps its id and is accepted. The refusal shows as the page's error alert, and
   the editor keeps the draft.
 

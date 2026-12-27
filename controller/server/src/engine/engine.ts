@@ -117,6 +117,13 @@ interface TrainRecord extends Omit<TrainEngineState, 'at'> {
   releases: Map<string, { handle: unknown; at: number }>;
 }
 
+/** A train holding a switch, the position it needs it in (null: unknown), and whether it stands on it. */
+interface Holder {
+  trainId: string;
+  position: Position | null;
+  standing: boolean;
+}
+
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class Engine {
@@ -220,22 +227,27 @@ export class Engine {
     return { trainId: holders[0].trainId, position };
   }
 
+  /** The train that stands on the switch in the cell at x,y and holds it there, else null. */
+  standsOn(x: number, y: number): string | null {
+    return this.holdersOf(x, y).find((h) => h.standing)?.trainId ?? null;
+  }
+
   /**
    * Every train whose route or calibration path holds the switch in the cell at x,y, or that
    * stands on it, with the position it needs (null: unknown).
    */
-  private holdersOf(x: number, y: number): Array<{ trainId: string; position: Position | null }> {
+  private holdersOf(x: number, y: number): Holder[] {
     const layout = this.host.layout();
     const cell = cellAt(layout, x, y);
     if (cell?.kind !== 'switch' && cell?.kind !== 'manualSwitch') return [];
-    const holders: Array<{ trainId: string; position: Position | null }> = [];
+    const holders: Holder[] = [];
     for (const [trainId, { leg, calibration, place }] of this.trains) {
       if (calibration) {
         const on = (path: Array<{ x: number; y: number }>): boolean => path.some((c) => c.x === x && c.y === y);
         const held = calibration.left.some((l) => this.reserved.get(l.blockId) === trainId && on(l.path));
         // The path follows the switches as they are, and nobody else may throw them.
         if (on(calibration.path) || held) {
-          holders.push({ trainId, position: this.positionOf(cell) });
+          holders.push({ trainId, position: this.positionOf(cell), standing: false });
           continue;
         }
       }
@@ -243,10 +255,15 @@ export class Engine {
         ? leg.route.switches.find((s) =>
           s.x === x && s.y === y && this.reserved.get(blockOf(layout, s.x, s.y) ?? '') === trainId)
         : undefined;
-      if (needed) holders.push({ trainId, position: needed.position });
-      // A train that does not move holds the switch under it as it is; its own leg may throw it.
-      else if (!calibration && place?.x === x && place.y === y && leg?.phase !== 'moving') {
-        holders.push({ trainId, position: this.positionOf(cell) });
+      if (needed) {
+        holders.push({ trainId, position: needed.position, standing: false });
+        continue;
+      }
+      // A train that does not move holds the switch under it as it is, once that is known; its
+      // own leg may throw it.
+      const position = this.positionOf(cell);
+      if (!calibration && place?.x === x && place.y === y && leg?.phase !== 'moving' && position !== null) {
+        holders.push({ trainId, position, standing: true });
       }
     }
     return holders;

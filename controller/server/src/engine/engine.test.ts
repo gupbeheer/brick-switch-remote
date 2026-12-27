@@ -747,13 +747,17 @@ describe('a standing train', () => {
     expect(ctx.engine.routeOf('w1')).toBe('t1');
     expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
     expect(ctx.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'straight' });
+    expect(ctx.engine.standsOn(2, 1)).toBe('t1');
     expect(ctx.engine.routeOf('w2')).toBeNull();
-    // Unknown: held, but no position may be thrown.
+    // Unknown: not held, so it can be thrown; the position thrown is then held.
     ctx.positions.w1 = null;
-    expect(ctx.engine.routeOfCell(2, 1)).toBe('t1');
-    expect(ctx.engine.neededPosition(2, 1)).toBeNull();
+    expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+    expect(ctx.engine.standsOn(2, 1)).toBeNull();
+    ctx.positions.w1 = 'turn';
+    expect(ctx.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'turn' });
     ctx.engine.unplace('t1');
     expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
+    expect(ctx.engine.standsOn(2, 1)).toBeNull();
   });
 
   it('holds a manual switch under it in its recorded position', () => {

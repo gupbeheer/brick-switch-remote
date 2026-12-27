@@ -148,6 +148,9 @@ function conditionBlocks(signal: unknown): unknown[] {
   });
 }
 
+/** Stands in for an empty name in a message. */
+const UNNAMED = '(unnamed)';
+
 interface Waiter {
   resolve(): void;
   reject(error: unknown): void;
@@ -344,8 +347,12 @@ export class Controller {
     if (!item) return this.report('unknown switch');
     if (position !== 'straight' && position !== 'turn') return this.report('invalid position');
     const cells = this.#layout.cells.filter((cell) => cell.kind === 'switch' && cell.switchId === switchId);
-    const holder = this.#holderAgainst(cells, position);
-    if (holder !== null) return this.report(`${item.name} is on the route of ${this.#trainName(holder)}`);
+    const against = this.#holderAgainst(cells, position);
+    if (against?.standing) return this.report(`${against.x},${against.y} is under ${this.#trainName(against.trainId)}`);
+    if (against) return this.report(`${item.name} is on the route of ${this.#trainName(against.trainId)}`);
+    // Held and already there: throwing again would only make its position unknown for a while.
+    const held = cells.some((cell) => this.#engine.routeOfCell(cell.x, cell.y) !== null);
+    if (held && this.#positions.get(switchId) === position) return;
     const { device, driver } = this.#deviceOf(this.#config, item.deviceId)!;
     if (!this.#ready(driver, device.id)) return this.report(`${device.name} is not ready`);
     try {
@@ -771,30 +778,36 @@ export class Controller {
       const users = [
         ...this.#config.plans
           .filter((plan) => plan.steps.some((step) => step.kind === 'driveTo' && step.blockId === block.id))
-          .map((plan) => `plan ${this.#trainName(plan.trainId)}`),
+          .map((plan) => `plan ${this.#trainName(plan.trainId) || UNNAMED}`),
         ...this.#config.signals
           .filter((item) => item.rules.some((rule) => rule.when.some((c) => c.kind === 'block' && c.blockId === block.id)))
-          .map((item) => `signal ${item.name}`),
+          .map((item) => `signal ${item.name || UNNAMED}`),
       ];
-      if (users.length > 0) throw new Error(`block ${block.name} is used by ${[...new Set(users)].join(', ')}`);
+      if (users.length > 0) throw new Error(`block ${block.name || UNNAMED} is used by ${[...new Set(users)].join(', ')}`);
     }
   }
 
   /** Records where a switch was put by hand; the version stays, so a draft can still be saved. */
   async setManualSwitch(x: number, y: number, position: Position): Promise<void> {
-    const holder = this.#holderAgainst([{ x, y }], position);
-    if (holder !== null) throw new Error(`${x},${y} is on the route of ${this.#trainName(holder)}`);
+    const against = this.#holderAgainst([{ x, y }], position);
+    if (against?.standing) throw new Error(`${x},${y} is under ${this.#trainName(against.trainId)}`);
+    if (against) throw new Error(`${x},${y} is on the route of ${this.#trainName(against.trainId)}`);
+    // Held and recorded so already: nothing to record.
+    if (this.#engine.routeOfCell(x, y) !== null && this.#manualSwitch(x, y)?.manualPosition === position) return;
     await this.#recordManualSwitch(x, y, position);
   }
 
   /**
    * The train that holds the switch in one of these cells and needs it in another position
-   * (or in one it does not know), else null.
+   * (or in one it does not know), with that cell and whether the train stands on it; else null.
    */
-  #holderAgainst(cells: Array<{ x: number; y: number }>, position: Position): string | null {
+  #holderAgainst(
+    cells: Array<{ x: number; y: number }>, position: Position,
+  ): { trainId: string; x: number; y: number; standing: boolean } | null {
     for (const { x, y } of cells) {
-      const holder = this.#engine.routeOfCell(x, y);
-      if (holder !== null && this.#engine.neededPosition(x, y)?.position !== position) return holder;
+      const trainId = this.#engine.routeOfCell(x, y);
+      if (trainId === null || this.#engine.neededPosition(x, y)?.position === position) continue;
+      return { trainId, x, y, standing: this.#engine.standsOn(x, y) === trainId };
     }
     return null;
   }
