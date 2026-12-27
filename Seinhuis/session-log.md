@@ -220,3 +220,31 @@ Decisions:
 - Circular waits are detected and reported only; trains stay put, the user resolves it (user's choice).
 Rejected: auto-stopping the later plan on a circular wait.
 Open: tms-deadlock in review; hand checks on real trains at home.
+
+## 2026-12-27 18:00 [saved]
+Goal: Part 4 sensors design, small fixes and user guide while the user is away.
+Decisions:
+- Sensors correct timings (anchor: shift remaining events), do not replace them; braking stays timed.
+- Missed sensor: only that train stops, is "lost", keeps its held blocks; plan pauses.
+- Unexpected hit: emergency stop for all, except while calibrating or hand driving (ignored).
+- Timing check: >15% off between two sensors gives a suggestion; the user accepts or dismisses.
+Rejected: sensors replacing timings (needs a sensor before every stop point).
+Open: user approval of the extra part 4 choices; 0- vs 1-based cell numbers in messages.
+
+## 2026-12-27 19:30 [saved]
+Goal: Merge fixes and guide; start building part 4 sensors.
+Decisions:
+- Stuck trains are reported per strongly connected group, once per set of trains; no circle listing.
+- Part 4 approved as designed; sensors read from state.config, no separate State.sensors.
+Rejected: listing every circle with a cap (could hide a circle and flooded reports).
+Open: 0- vs 1-based cell numbers in messages vs editor labels.
+
+## 2026-12-27 21:30 [saved]
+Goal: Finish, check and merge part 4 sensors; decide cell numbering.
+Decisions:
+- A hit in an arriving train's target block completes its arrival, never an emergency stop.
+- A layout save recomputes the sensor passes of every moving leg; the simulation follows.
+- Test-mode speed error is a fixed true speed: accepting a suggestion divides it by the ratio.
+- Messages count cells from 1, like the editor; stored data and keys stay 0-based (user's choice).
+Rejected: speed error relative to the current times (endless suggestions in test mode).
+Open: tms-cells in progress; hand checks at home (rear magnet window, Bluetooth delay).
