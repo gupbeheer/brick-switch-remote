@@ -33,6 +33,16 @@ describe('ScaledClock', () => {
     expect(fired).toEqual(['a 200 1000']);
   });
 
+  it.each([Number.NaN, -5])('counts a delay of %s as 0, and later timers still fire', (ms) => {
+    const { base, fired, timer } = setup(2);
+    timer('a', ms);
+    timer('b', 100);
+    base.advance(0);
+    expect(fired).toEqual(['a 0 0']);
+    base.advance(50);
+    expect(fired).toEqual(['a 0 0', 'b 50 100']);
+  });
+
   it('speeds up a running timer', () => {
     const { base, clock, fired, timer } = setup(1);
     timer('a', 1000);

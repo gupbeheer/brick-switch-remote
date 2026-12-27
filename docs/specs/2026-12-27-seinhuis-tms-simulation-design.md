@@ -24,7 +24,7 @@ Try a track, its switches, signals and plans before building it, with no real ha
 ## Clock and speed-up
 - `ScaledClock` (`server/src/engine/scaledClock.ts`) wraps a base `Clock` and has `factor` (1, 2, 5 or 10) and `setFactor(f)`.
   - `now()` = scaled time: it advances `factor` times as fast as the base clock, continuously across factor changes (rebased at each change).
-  - `setTimeout(fn, ms)` fires after `ms` of scaled time. On `setFactor` every pending timer is rescheduled so it still fires at the same scaled time.
+  - `setTimeout(fn, ms)` fires after `ms` of scaled time; a NaN or negative `ms` counts as 0. On `setFactor` every pending timer is rescheduled so it still fires at the same scaled time.
 - In test mode the controller and engine get this clock; outside it, `systemClock` as today. Speeds sent to drivers are not scaled.
 
 ## Times from the drawing

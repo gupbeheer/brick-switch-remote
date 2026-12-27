@@ -53,7 +53,8 @@ export class ScaledClock implements Clock {
 
   setTimeout(fn: () => void, ms: number): unknown {
     const now = this.now();
-    const timer: ScaledTimer = { at: now + Math.max(0, ms), fn };
+    // NaN, too, counts as 0: a NaN due time would hold up every later timer.
+    const timer: ScaledTimer = { at: now + (ms > 0 ? ms : 0), fn };
     const later = this.timers.findIndex((other) => other.at > timer.at);
     this.timers.splice(later < 0 ? this.timers.length : later, 0, timer);
     if (this.timers[0] === timer) this.arm(now);
