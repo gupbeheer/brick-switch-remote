@@ -1,0 +1,43 @@
+controller/server/src/controller.test.ts
+  s_904cad706d0095::t_717e5d46c78c1a 14-15,20,22,185,522,524,536,2239-2512
+controller/server/src/controller.ts
+  s_904cad706d0095::t_e267d99a0c8b02 4-5,8,14,40-41,158-163,217-218,220-225,242-246,256-260,269-271,319-322,345-346,539-540,669-696,768-769,842-896,1119-1121
+controller/server/src/main.test.ts
+  s_904cad706d0095::t_1370f54c1df4c5 54
+controller/server/src/main.ts
+  s_904cad706d0095::t_e6b812b44e4a99 57-61,64,72
+controller/server/src/protocol.test.ts
+  s_904cad706d0095::t_b2198d68647c43 51-55,110-115
+controller/server/src/protocol.ts
+  s_904cad706d0095::t_457ebf14c23c49 3,48-53,122-127
+controller/server/src/server.test.ts
+  s_904cad706d0095::t_40135b3d5beb53 109,119-120,146-148,173,324-325
+controller/server/src/server.ts
+  s_904cad706d0095::t_cdb1f7812100ea 118-127
+controller/web/src/App.test.tsx
+  s_904cad706d0095::t_88f71da28a3714 78,126
+controller/web/src/pages/Drive.test.tsx
+  s_904cad706d0095::t_2d8f432f5e21be 42
+controller/web/src/pages/Settings.test.tsx
+  s_904cad706d0095::t_1ea2efd1b59aeb 55
+controller/web/src/pages/TrackEditor.test.tsx
+  s_904cad706d0095::t_abeb16285a67b3 51
+controller/web/src/track/DriveTrack.test.tsx
+  s_904cad706d0095::t_df85d47cd18c74 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5720d820075250e1ee4a882ed7a43de103186ae0",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
