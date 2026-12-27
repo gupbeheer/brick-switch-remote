@@ -106,6 +106,118 @@ describe('TimingSource', () => {
     clock.advance(10_000);
     expect(log).toHaveLength(count);
   });
+  it('a later shift moves every pending event', () => {
+    const { clock, source, log, events } = setup();
+    source.follow('t1', leg, events);
+    clock.advance(1500);
+    source.shift('t1', 500);
+    clock.advance(20_000);
+    expect(log).toEqual([
+      ...whole('t1').slice(0, 2),
+      '3500 t1 entered c 2',
+      '3500 t1 left b 1',
+      '4000 t1 brake',
+      '4500 t1 atStop',
+    ]);
+  });
+
+  it('an earlier shift', () => {
+    const { clock, source, log, events } = setup();
+    source.follow('t1', leg, events);
+    clock.advance(1500);
+    source.shift('t1', -1000);
+    clock.advance(20_000);
+    expect(log).toEqual([
+      ...whole('t1').slice(0, 2),
+      '2000 t1 entered c 2',
+      '2000 t1 left b 1',
+      '2500 t1 brake',
+      '3000 t1 atStop',
+    ]);
+  });
+
+  it('an event moved into the past fires at once, in order', () => {
+    const { clock, source, log, events } = setup();
+    source.follow('t1', leg, events);
+    clock.advance(2000);
+    source.shift('t1', -1500);
+    const atOnce = [...whole('t1').slice(0, 2), '2000 t1 entered c 2', '2000 t1 left b 1', '2000 t1 brake'];
+    expect(log).toEqual(atOnce);
+    clock.advance(20_000);
+    expect(log).toEqual([...atOnce, '2500 t1 atStop']);
+  });
+
+  it('a second shift counts from the shifted times', () => {
+    const { clock, source, log, events } = setup();
+    source.follow('t1', leg, events);
+    source.shift('t1', 500);
+    clock.advance(100);
+    source.shift('t1', 200);
+    clock.advance(20_000);
+    expect(log).toEqual(whole('t1', 700));
+  });
+
+  it('shift stops when an event it fires cancels the leg', () => {
+    const { clock, source, log, events } = setup();
+    source.follow('t1', leg, {
+      ...events,
+      brake: (train) => {
+        events.brake(train);
+        source.cancel(train);
+      },
+    });
+    clock.advance(2000);
+    source.shift('t1', -10_000);
+    clock.advance(20_000);
+    expect(log.at(-1)).toBe('2000 t1 brake');
+  });
+
+  it('shift stops when an event it fires starts another leg', () => {
+    const { clock, source, log, events } = setup();
+    source.follow('t1', leg, {
+      ...events,
+      entered: (train, block, index) => {
+        events.entered(train, block, index);
+        // The new leg gets the plain events, so it does not start another.
+        if (block === 'c') source.follow(train, leg, events);
+      },
+    });
+    clock.advance(2000);
+    source.shift('t1', -10_000);
+    clock.advance(20_000);
+    expect(log).toEqual([...whole('t1').slice(0, 2), '2000 t1 entered c 2', ...whole('t1', 2000)]);
+  });
+
+  it('a shift from an event fired by a shift fires nothing twice', () => {
+    const { clock, source, log, events } = setup();
+    source.follow('t1', leg, {
+      ...events,
+      entered: (train, block, index) => {
+        events.entered(train, block, index);
+        if (block === 'c') source.shift(train, 600);
+      },
+    });
+    clock.advance(2000);
+    source.shift('t1', -1500);
+    clock.advance(20_000);
+    expect(log).toEqual([
+      ...whole('t1').slice(0, 2),
+      '2000 t1 entered c 2',
+      '2100 t1 left b 1',
+      '2600 t1 brake',
+      '3100 t1 atStop',
+    ]);
+  });
+
+  it('after cancel there is nothing to shift', () => {
+    const { clock, source, log, events } = setup();
+    source.follow('t1', leg, events);
+    source.cancel('t1');
+    source.shift('t1', 100);
+    source.shift('t2', 100);
+    clock.advance(10_000);
+    expect(log).toEqual([]);
+  });
 });
 
 describe('FakeClock', () => {

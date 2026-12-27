@@ -1,4 +1,4 @@
-// Tells the engine where trains are. This source goes by the clock; sensors can replace it later.
+// Tells the engine where trains are. This source goes by the clock; a sensor hit shifts its events.
 import type { Schedule } from './timing.ts';
 
 export interface Clock {
@@ -66,12 +66,22 @@ export interface PositionSource {
   /** Replaces what the train was following. */
   follow(trainId: string, schedule: Schedule, events: PositionEvents): void;
   cancel(trainId: string): void;
+  /** Moves the events still to come by `deltaMs`; those then due happen at once, in order. */
+  shift(trainId: string, deltaMs: number): void;
+}
+
+interface PendingEvent {
+  /** When it is due, on the clock. */
+  at: number;
+  emit: () => void;
+  handle?: unknown;
 }
 
 /** Emits the events of a schedule at its measured times, counted from `follow`. */
 export class TimingSource implements PositionSource {
   private readonly clock: Clock;
-  private readonly pending = new Map<string, unknown[]>();
+  /** Per train, the events still to come, first due first. */
+  private readonly pending = new Map<string, PendingEvent[]>();
 
   constructor(clock: Clock) {
     this.clock = clock;
@@ -87,7 +97,6 @@ export class TimingSource implements PositionSource {
       if (next) due.push([next.enterAt, () => events.entered(trainId, next.blockId, index + 1)]);
       if (leaveAt !== null) due.push([leaveAt, () => events.left(trainId, blockId, index)]);
     }
-    due.sort((a, b) => a[0] - b[0]);
     due.push([brakeAt, () => events.brake(trainId)]);
     due.push([
       stopAt,
@@ -97,14 +106,44 @@ export class TimingSource implements PositionSource {
         events.atStop(trainId);
       },
     ]);
-    this.pending.set(
-      trainId,
-      due.map(([at, emit]) => this.clock.setTimeout(emit, at)),
-    );
+    // Stable, so events due at the same time keep the order above.
+    due.sort((a, b) => a[0] - b[0]);
+    const now = this.clock.now();
+    const list: PendingEvent[] = due.map(([at, emit]) => ({ at: now + at, emit }));
+    this.pending.set(trainId, list);
+    for (const event of list) this.schedule(list, event);
   }
 
   cancel(trainId: string): void {
-    for (const handle of this.pending.get(trainId) ?? []) this.clock.clearTimeout(handle);
+    for (const { handle } of this.pending.get(trainId) ?? []) this.clock.clearTimeout(handle);
     this.pending.delete(trainId);
+  }
+
+  shift(trainId: string, deltaMs: number): void {
+    const list = this.pending.get(trainId);
+    if (!list) return;
+    for (const event of list) {
+      this.clock.clearTimeout(event.handle);
+      event.at += deltaMs;
+    }
+    while (list.length > 0 && list[0].at <= this.clock.now()) {
+      this.fire(list, list[0]);
+      // Its handler may have cancelled this leg or started another.
+      if (this.pending.get(trainId) !== list) return;
+    }
+    for (const event of list) this.schedule(list, event);
+  }
+
+  /** (Re)sets the timer of an event. */
+  private schedule(list: PendingEvent[], event: PendingEvent): void {
+    // A handler may have shifted again and set one already.
+    this.clock.clearTimeout(event.handle);
+    event.handle = this.clock.setTimeout(() => this.fire(list, event), event.at - this.clock.now());
+  }
+
+  private fire(list: PendingEvent[], event: PendingEvent): void {
+    this.clock.clearTimeout(event.handle);
+    list.splice(list.indexOf(event), 1);
+    event.emit();
   }
 }
