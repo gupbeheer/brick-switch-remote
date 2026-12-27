@@ -231,5 +231,7 @@
   "drivers.mqtt.fields.answerMs": "Answer time",
   "drivers.mqtt.fields.index": "Switch number",
   "drivers.mqtt.status.online": "Online",
-  "drivers.mqtt.status.offline": "Offline"
+  "drivers.mqtt.status.offline": "Offline",
+  "drivers.simulated.name": "Simulated",
+  "drivers.simulated.status.online": "Online"
 }

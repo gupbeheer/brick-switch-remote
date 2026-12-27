@@ -231,5 +231,7 @@
   "drivers.mqtt.fields.answerMs": "Antwoordtijd",
   "drivers.mqtt.fields.index": "Wisselnummer",
   "drivers.mqtt.status.online": "Online",
-  "drivers.mqtt.status.offline": "Offline"
+  "drivers.mqtt.status.offline": "Offline",
+  "drivers.simulated.name": "Gesimuleerd",
+  "drivers.simulated.status.online": "Online"
 }

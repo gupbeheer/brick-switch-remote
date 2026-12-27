@@ -58,7 +58,7 @@ describe('driver infos', () => {
   });
 
   // The web page imports these, so they must not pull server code in.
-  it.each(['types.ts', 'fields.ts', 'poweredUp/info.ts', 'aseries/info.ts', 'mqtt/info.ts'])(
+  it.each(['types.ts', 'fields.ts', 'poweredUp/info.ts', 'aseries/info.ts', 'mqtt/info.ts', 'simulated/info.ts'])(
     '%s imports only types',
     async (file) => {
       const text = await readFile(new URL(file, import.meta.url), 'utf8');
