@@ -885,73 +885,72 @@ export class Engine {
   }
 
   /**
-   * Finds trains that wait for each other in a circle: each gets the text "<names> are
-   * waiting for each other", reported once while that circle remains. Others show their own
-   * text. A new circle starts with `closer`, the train whose wait closed it.
+   * Finds every circle of trains waiting for each other. Each train on one gets the text
+   * "<names> are waiting for each other" of a circle it is on (the one it showed, else the
+   * shortest), and each circle is reported once while it remains. Others show their own text.
+   * A new circle starts with `closer`, the train whose wait closed it, if it is on it.
    */
   private updateCircles(closer: string | null, notify = true): void {
     const edges = new Map([...this.trains.keys()].map((id) => [id, this.waitsOf(id)]));
     const waits = (id: string): string[] => edges.get(id) ?? [];
     const found = new Map<string, string[]>();
-    const taken = new Set<string>();
     // A circle that still stands keeps its order.
     for (const [key, members] of this.circles) {
-      if (!members.every((id, i) => waits(id).includes(members[(i + 1) % members.length]))) continue;
-      found.set(key, members);
-      for (const id of members) taken.add(id);
+      if (members.every((id, i) => waits(id).includes(members[(i + 1) % members.length]))) found.set(key, members);
     }
-    const starts = [...this.trains.keys()].filter((id) => waits(id).length > 0);
-    if (closer !== null && starts.includes(closer)) starts.unshift(closer);
-    for (const start of starts) {
-      if (taken.has(start)) continue;
-      const circle = this.shortestCircle(start, waits, taken);
-      if (!circle) continue;
-      found.set([...circle].sort().join(','), circle);
-      for (const id of circle) taken.add(id);
+    const order = [...this.trains.keys()];
+    for (const circle of this.allCircles(order, waits)) {
+      const key = [...circle].sort().join(',');
+      if (found.has(key)) continue;
+      const first = closer !== null && circle.includes(closer)
+        ? closer
+        : order.find((id) => circle.includes(id))!;
+      const at = circle.indexOf(first);
+      found.set(key, [...circle.slice(at), ...circle.slice(0, at)]);
     }
     const fresh = [...found].filter(([key]) => !this.circles.has(key)).map(([, members]) => members);
     this.circles.clear();
     for (const [key, members] of found) this.circles.set(key, members);
 
+    const textOf = (members: string[]): string => `${this.listNames(members)} are waiting for each other`;
     let changed = false;
-    const texts = new Map<string, string>();
-    for (const members of found.values()) {
-      const text = `${this.listNames(members)} are waiting for each other`;
-      for (const id of members) texts.set(id, text);
-    }
     for (const [id, record] of this.trains) {
-      const text = texts.get(id) ?? record.waitText;
+      const mine = [...found.values()].filter((members) => members.includes(id))
+        .sort((a, b) => a.length - b.length).map(textOf);
+      const text = mine.length === 0 ? record.waitText : mine.includes(record.waiting ?? '') ? record.waiting : mine[0];
       if (record.waiting === text) continue;
       record.waiting = text;
       changed = true;
     }
     if (changed && notify) this.notify();
-    for (const members of fresh) {
-      this.guard(() => this.host.report(`${this.listNames(members)} are waiting for each other`));
-    }
+    for (const members of fresh) this.guard(() => this.host.report(textOf(members)));
   }
 
-  /** The shortest chain of waits from `start` back to it, avoiding `taken`, else null. */
-  private shortestCircle(start: string, waits: (id: string) => string[], taken: Set<string>): string[] | null {
-    const before = new Map<string, string>();
-    let ring = [start];
-    while (ring.length > 0) {
-      const next: string[] = [];
-      for (const id of ring) {
+  /**
+   * Every simple circle of waits, each once, starting at its member earliest in `order`.
+   * Trains are few, but a cap keeps a dense tangle of waits from taking long.
+   */
+  private allCircles(order: string[], waits: (id: string) => string[]): string[][] {
+    const MAX_CIRCLES = 100;
+    const rank = new Map(order.map((id, i) => [id, i]));
+    const circles: string[][] = [];
+    for (const start of order) {
+      const path = [start];
+      const visit = (id: string): void => {
         for (const to of waits(id)) {
-          if (to === start) {
-            const circle = [id];
-            while (circle[0] !== start) circle.unshift(before.get(circle[0])!);
-            return circle;
+          if (circles.length >= MAX_CIRCLES) return;
+          if (to === start) circles.push([...path]);
+          else if ((rank.get(to) ?? -1) > rank.get(start)! && !path.includes(to)) {
+            path.push(to);
+            visit(to);
+            path.pop();
           }
-          if (taken.has(to) || before.has(to)) continue;
-          before.set(to, id);
-          next.push(to);
         }
-      }
-      ring = next;
+      };
+      visit(start);
     }
-    return null;
+    // Shortest first, as they are reported.
+    return circles.sort((a, b) => a.length - b.length);
   }
 
   /** "A", "A and B", "A, B and C". */

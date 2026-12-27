@@ -158,8 +158,10 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   train to train; when they come back round, the trains in that circle all show "<names>
   are waiting for each other" (for example "Red train, Blue train and Green train are
   waiting for each other"), in circle order from the train whose wait closed it, instead of
-  their "waiting for …" text. It is reported once (`host.report`, so it reaches the error
-  list) while that circle remains. Nothing else happens: no train moves, no plan stops, and
+  their "waiting for …" text. Every circle is found, also circles that share trains: a
+  train on more than one shows the text of one of them (the one it showed, else the
+  shortest). Each circle is reported once (`host.report`, so it reaches the error
+  list) while it remains. Nothing else happens: no train moves, no plan stops, and
   the legs keep retrying, so stopping a plan, unplacing or moving a train clears it. A train
   that waits on a circle without being in it keeps its own text. A calibrating train never
   waits, so a chain ends there.
