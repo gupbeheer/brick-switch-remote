@@ -1,0 +1,21 @@
+controller/server/src/engine/sensors.test.ts
+  s_b417bd57984b16::t_49b0bb5f953c1e 1-207
+controller/server/src/engine/sensors.ts
+  s_b417bd57984b16::t_95f28f2d2a3756 1-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3744b3078dc9414060dfbfce0f76f1c310163a06",
+  "prompts": {},
+  "sessions": {
+    "s_b417bd57984b16": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ac87c767c72d054a2",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
