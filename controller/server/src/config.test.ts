@@ -342,6 +342,7 @@ describe('parseConfig plans, engine and train fields', () => {
         timing,
         { blockId: 'b1', kind: 'stop', from: '1,2,6', to: null, ms: 1 },
         { blockId: 'b1', kind: 'start', from: '3,2,2', to: '4,2,0', ms: 900 },
+        { blockId: 'b1', kind: 'start', from: '3,2,6', to: '4,2,0', ms: 700, estimated: true },
       ],
       timingsStale: true,
     };
@@ -365,6 +366,11 @@ describe('parseConfig plans, engine and train fields', () => {
     expect(config.trains[0]!.timings).toStrictEqual([timing]);
     expect(config.plans).toStrictEqual([{ trainId: 't1', steps: [{ kind: 'reverse' }], repeat: true }]);
     expect(config.engine).toStrictEqual({ marginMs: 0 });
+  });
+
+  it('keeps an estimated time as estimated, and reads estimated false as measured', () => {
+    const config = parse(withTrain({ timings: [{ ...timing, estimated: true }, { ...timing, from: '3,2,6', estimated: false }] }));
+    expect(config.trains[0]!.timings).toStrictEqual([{ ...timing, estimated: true }, { ...timing, from: '3,2,6' }]);
   });
 
   it('fills train defaults', () => {
@@ -399,6 +405,8 @@ describe('parseConfig plans, engine and train fields', () => {
     [{ timings: [{ ...timing, ms: 0 }] }, 'trains[0].timings[0].ms'],
     [{ timings: [{ ...timing, ms: -5 }] }, 'trains[0].timings[0].ms'],
     [{ timings: [{ ...timing, ms: 1.5 }] }, 'trains[0].timings[0].ms'],
+    [{ timings: [{ ...timing, estimated: 'yes' }] }, 'trains[0].timings[0].estimated'],
+    [{ timings: [{ ...timing, estimated: null }] }, 'trains[0].timings[0].estimated'],
     [{ timingsStale: 'yes' }, 'trains[0].timingsStale'],
   ])('refuses bad values: a train with %o', (change, message) => {
     expect(() => parse(withTrain(change))).toThrow(`invalid config: ${message}`);
@@ -594,6 +602,13 @@ describe('loadConfig and saveConfig', () => {
   it('round-trips', async () => {
     await save(sample());
     expect(await load()).toEqual({ config: sample(), warning: null });
+  });
+
+  it('round-trips an estimated time', async () => {
+    const estimated = { blockId: 'b1', kind: 'block', from: '1,2,6', to: '4,2,2', ms: 4200, estimated: true } as const;
+    const config = { ...sample(), trains: sample().trains.map((t) => ({ ...t, timings: [estimated] })) };
+    await save(config);
+    expect((await load()).config.trains[0]!.timings).toStrictEqual([estimated]);
   });
 
   it('replaces the file by renaming a temporary file', async () => {

@@ -14,8 +14,10 @@ import type {
   Aspect, DeviceStatus, Driver, DriverConfig, DriverInfo, Follow, LightConfig, PlanConfig, SignalConfig, SwitchConfig,
   Timing, TrainConfig,
 } from './drivers/types.ts';
+import { estimateTimings } from './engine/estimate.ts';
 import { findRoute, placeKey, portKey, type Place } from './engine/graph.ts';
 import { FakeClock } from './engine/positions.ts';
+import { ScaledClock } from './engine/scaledClock.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { PAIRING, STOP, packet } from './hardware/aSeries.ts';
 import { FakeHubs } from './hardware/hubs.ts';
@@ -26,6 +28,11 @@ import { emptyLayout } from './layout/layout.ts';
 vi.mock('node:crypto', async (original) => {
   const actual = await original<typeof import('node:crypto')>();
   return { ...actual, timingSafeEqual: vi.fn(actual.timingSafeEqual) };
+});
+
+vi.mock('./engine/estimate.ts', async (original) => {
+  const actual = await original<typeof import('./engine/estimate.ts')>();
+  return { ...actual, estimateTimings: vi.fn(actual.estimateTimings) };
 });
 
 type Fault = { message: string; stopAll?: boolean };
@@ -171,10 +178,14 @@ let savedLayouts: Layout[];
 let saveLayout: (l: Layout) => Promise<void>;
 
 function build(
-  options: { config?: Config; layout?: Layout; layoutWarning?: string; drivers?: Driver[]; clock?: FakeClock } = {},
+  options: {
+    config?: Config; layout?: Layout; layoutWarning?: string; drivers?: Driver[]; clock?: FakeClock;
+    simulation?: { clock: ScaledClock };
+  } = {},
 ): Controller {
   return new Controller({
     clock: options.clock,
+    simulation: options.simulation,
     drivers: options.drivers ?? [hubs, boxes, boards],
     config: options.config ?? testConfig(),
     save: (c) => save(c),
@@ -1883,5 +1894,241 @@ describe('engine', () => {
     expect(timings.find((t) => t.kind === 'stop' && t.blockId === 'main')!.ms).toBe(1);
     const written = JSON.parse(JSON.stringify(saved.at(-1)));
     expect(parseConfig(written, [POWERED_UP_INFO, ASERIES_INFO, MQTT_INFO]).trains[0]!.timings).toEqual(timings);
+  });
+  describe('test mode', () => {
+    let scaled: ScaledClock;
+    const estimated = vi.mocked(estimateTimings);
+    const keyOf = ({ blockId, kind, from, to }: Timing) => JSON.stringify([blockId, kind, from, to]);
+    const t1 = () => controller.state().config.trains.find((t) => t.id === 't1')!;
+
+    function buildTest(layout: Layout = siding(), more: Partial<Config> = {}): Controller {
+      scaled = new ScaledClock(clock);
+      controller = build({ config: engineConfig(layout, more), layout, simulation: { clock: scaled } });
+      return controller;
+    }
+
+    beforeEach(() => {
+      estimated.mockClear();
+    });
+
+    it('is null in the state outside test mode, and gives the speed-up in it', () => {
+      buildEngine();
+      expect(controller.state().simulation).toBeNull();
+      buildTest();
+      expect(controller.state().simulation).toEqual({ speedUp: 1 });
+    });
+
+    it('refuses both commands outside test mode', async () => {
+      buildEngine();
+      expect(() => controller.setSpeedUp(5)).toThrow('only in test mode');
+      await expect(controller.estimateTimings('t1', 2)).rejects.toThrow('only in test mode');
+      expect(estimated).not.toHaveBeenCalled();
+      expect(saved).toEqual([]);
+    });
+
+    it('sets the speed-up and tells the browsers', () => {
+      buildTest();
+      const changes = vi.fn();
+      controller.onChange(changes);
+      controller.setSpeedUp(10);
+      expect(scaled.factor).toBe(10);
+      expect(controller.state().simulation).toEqual({ speedUp: 10 });
+      expect(changes).toHaveBeenCalled();
+    });
+
+    it.each([3, 0, -1, 1.5, 100, Number.NaN, Number.POSITIVE_INFINITY, '5', null, undefined])(
+      'refuses the speed-up %s',
+      (factor) => {
+        buildTest();
+        controller.setSpeedUp(5);
+        expect(() => controller.setSpeedUp(factor)).toThrow('invalid speed-up');
+        expect(scaled.factor).toBe(5);
+      },
+    );
+
+    /** Places t1 at home, runs its plan to main, and gives the base time it took to get there. */
+    async function arrival(speedUp: (elapsed: number) => void): Promise<number> {
+      await runPlan();
+      let elapsed = 0;
+      while (t1Place() !== 'main' && elapsed < 60_000) {
+        speedUp(elapsed);
+        clock.advance(10);
+        elapsed += 10;
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      return elapsed;
+    }
+    const t1Place = () => controller.state().engine.trains.t1!.place?.blockId;
+
+    it('brings a running leg in sooner after a speed-up', async () => {
+      buildTest();
+      const normal = await arrival(() => {});
+      expect(normal).toBeGreaterThan(1000);
+      expect(controller.state().errors).toEqual([]);
+
+      clock = new FakeClock();
+      buildTest();
+      // Halfway through the leg, ten times as fast.
+      const faster = await arrival((elapsed) => {
+        if (elapsed >= normal / 2 && scaled.factor === 1) controller.setSpeedUp(10);
+      });
+      expect(faster).toBeLessThan(normal * 0.6);
+      expect(faster).toBeGreaterThanOrEqual(normal / 2);
+      expect(controller.state().errors).toEqual([]);
+      clock.advance(normal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.state().engine.reserved).toEqual({ main: 't1' });
+      expect(runOf('t1')).toBe('idle');
+    });
+
+    it.each([0, 0.09, 20.01, -2, Number.NaN, Number.POSITIVE_INFINITY, '2', null])(
+      'refuses %s cells per second before estimating',
+      async (cellsPerSecond) => {
+        buildTest();
+        await expect(controller.estimateTimings('t1', cellsPerSecond)).rejects.toThrow('cellsPerSecond must be 0.1 to 20');
+        expect(estimated).not.toHaveBeenCalled();
+        expect(saved).toEqual([]);
+      },
+    );
+
+    it('takes 0.1 and 20 cells per second', async () => {
+      buildTest();
+      await controller.estimateTimings('t1', 0.1);
+      await controller.estimateTimings('t1', 20);
+      expect(estimated.mock.calls.map(([, , cps]) => cps)).toEqual([0.1, 20]);
+    });
+
+    it('refuses an unknown train', async () => {
+      buildTest();
+      await expect(controller.estimateTimings('nope', 2)).rejects.toThrow('no such train');
+      await expect(controller.estimateTimings(5, 2)).rejects.toThrow('no such train');
+      expect(saved).toEqual([]);
+    });
+
+    it('keeps measured times, adds estimates for the other keys and saves', async () => {
+      const layout = siding();
+      buildTest(layout);
+      const before = t1();
+      expect(before.timings.length).toBeGreaterThan(0);
+      expect(before.timings.some((t) => t.estimated)).toBe(false);
+      const t2 = controller.state().config.trains.find((t) => t.id === 't2')!;
+
+      await controller.estimateTimings('t1', 2);
+      const after = t1();
+      const expected = estimateTimings(layout, before.classSpeeds, 2);
+      expect(estimated).toHaveBeenCalledWith(layout, before.classSpeeds, 2);
+      // Every measured time is kept as it was.
+      for (const old of before.timings) expect(after.timings).toContainEqual(old);
+      // Every estimated key has a time now, and the estimate only fills the gaps.
+      const keys = new Set(after.timings.map(keyOf));
+      for (const t of expected) expect(keys.has(keyOf(t))).toBe(true);
+      expect(after.timings).toHaveLength(new Set([...before.timings, ...expected].map(keyOf)).size);
+      const added = after.timings.filter((t) => !before.timings.some((old) => keyOf(old) === keyOf(t)));
+      expect(added.length).toBeGreaterThan(0);
+      for (const t of added) expect(expected).toContainEqual(t);
+      expect(saved.at(-1)!.trains.find((t) => t.id === 't1')).toEqual(after);
+      expect(controller.state().config.trains.find((t) => t.id === 't2')).toEqual(t2);
+    });
+
+    /** t1's estimated times, by key. */
+    const estimates = () => new Map(t1().timings.filter((t) => t.estimated).map((t) => [keyOf(t), t.ms]));
+    const measured = () => t1().timings.filter((t) => !t.estimated);
+
+    it('replaces earlier estimates on a second estimate with other cells per second, and keeps measured times', async () => {
+      buildTest();
+      const before = measured();
+      await controller.estimateTimings('t1', 2);
+      const first = estimates();
+      expect(first.size).toBeGreaterThan(0);
+      await controller.estimateTimings('t1', 10);
+      const second = estimates();
+      expect([...second.keys()]).toEqual([...first.keys()]);
+      for (const [key, ms] of second) expect(ms).toBeLessThan(first.get(key)!);
+      expect(measured()).toEqual(before);
+    });
+
+    it('replaces earlier estimates after new class speeds', async () => {
+      const layout = siding();
+      buildTest(layout);
+      await controller.estimateTimings('t1', 2);
+      const first = estimates();
+      expect(first.size).toBeGreaterThan(0);
+      const speeds = { fast: 20, normal: 20, slow: 20, crawl: 20 };
+      await controller.saveTrain({ ...t1(), classSpeeds: speeds });
+      await controller.estimateTimings('t1', 2);
+      expect(estimated).toHaveBeenLastCalledWith(layout, speeds, 2);
+      const second = estimates();
+      expect(second.size).toBe(first.size);
+      for (const [key, ms] of second) expect(ms).toBeGreaterThan(first.get(key)!);
+    });
+
+    it('keeps stale times stale while measured ones remain', async () => {
+      buildTest();
+      await controller.saveTrain({ ...t1(), classSpeeds: { fast: 80, normal: 50, slow: 40, crawl: 25 } });
+      expect(t1().timingsStale).toBe(true);
+      await controller.estimateTimings('t1', 2);
+      expect(measured().length).toBeGreaterThan(0);
+      expect(t1().timingsStale).toBe(true);
+    });
+
+    it('clears stale when the train has only estimated times', async () => {
+      const layout = siding();
+      const config = engineConfig(layout);
+      buildTest(layout, { trains: config.trains.map((t) => ({ ...t, timings: [] })) });
+      await controller.estimateTimings('t1', 2);
+      await controller.saveTrain({ ...t1(), classSpeeds: { fast: 80, normal: 50, slow: 40, crawl: 25 } });
+      expect(t1().timingsStale).toBe(true);
+      await controller.estimateTimings('t1', 2);
+      expect(measured()).toEqual([]);
+      expect(t1().timingsStale).toBe(false);
+    });
+
+    it('leaves times that are not stale not stale', async () => {
+      buildTest();
+      await controller.estimateTimings('t1', 2);
+      expect(t1().timingsStale).toBe(false);
+    });
+
+    it('replaces an estimated time with a calibrated one, which is not estimated', async () => {
+      const layout = siding();
+      const config = engineConfig(layout);
+      buildTest(layout, { trains: config.trains.map((t) => ({ ...t, timings: [] })) });
+      await controller.estimateTimings('t1', 2);
+      const before = t1().timings;
+      expect(before.every((t) => t.estimated)).toBe(true);
+      boxes.positioned('s1', 'straight');
+      boards.positioned('s2', 'straight');
+      controller.placeTrain('t1', 'home', 4, 4, 6);
+      await controller.calibrate('t1', 'start');
+      clock.advance(1234);
+      await controller.calibrate('t1', 'passing');
+      await controller.calibrate('t1', 'stop');
+      await vi.advanceTimersByTimeAsync(0);
+      const after = t1().timings;
+      const calibrated = after.filter((t) => !t.estimated);
+      expect(calibrated.length).toBeGreaterThan(0);
+      expect(calibrated.find((t) => t.kind === 'start')!.ms).toBe(1234);
+      for (const t of calibrated) {
+        expect('estimated' in t).toBe(false);
+        expect(before.some((old) => keyOf(old) === keyOf(t))).toBe(true);
+      }
+      expect(after).toHaveLength(before.length);
+    });
+
+    it('runs a plan right after estimating, for a train with no times', async () => {
+      const layout = siding();
+      const config = engineConfig(layout);
+      buildTest(layout, { trains: config.trains.map((t) => ({ ...t, timings: [] })) });
+      await controller.estimateTimings('t1', 2);
+      controller.setSpeedUp(10);
+      await runPlan();
+      expect(runOf('t1')).toBe('plan');
+      for (let i = 0; i < 100 && t1Place() !== 'main'; i++) {
+        clock.advance(100);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(t1Place()).toBe('main');
+      expect(controller.state().errors).toEqual([]);
+    });
   });
 });

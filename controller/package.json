@@ -12,6 +12,7 @@
     "dev:server": "node --watch server/src/main.ts",
     "build:web": "npm run build --workspace web",
     "start": "node server/src/main.ts",
+    "simulate": "SIMULATE=1 node server/src/main.ts",
     "hardware-check": "node server/scripts/hardware-check.ts"
   },
   "devDependencies": {

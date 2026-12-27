@@ -50,7 +50,7 @@ export function blockOf(layout: Layout, x: number, y: number): string | null {
 }
 
 /** The ways on from `entry`, by ascending exit point. A buffer has none. */
-function exits(cell: Cell, entry: Point): Array<{ exit: Point; role: Position | null }> {
+export function exits(cell: Cell, entry: Point): Array<{ exit: Point; role: Position | null }> {
   return paths(cell)
     .flatMap(({ from, to, role }) => {
       if (from === entry) return [{ exit: to, role }];

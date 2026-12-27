@@ -45,6 +45,7 @@ function state(changes: Partial<State> = {}): State {
     busy: [],
     engine: { trains: {}, reserved: {} },
     errors: [],
+    simulation: null,
     ...changes,
   };
 }
@@ -647,5 +648,182 @@ describe('Settings class speeds, plans, margin and block rules', () => {
     change(form('Entry'), 'Condition', 'block');
     submit('Entry');
     expect(send.mock.calls[0][0].signal.rules[0].when).toEqual([{ kind: 'block', blockId: 'b1', state: 'reserved' }]);
+  });
+});
+
+describe('Settings in test mode', () => {
+  const stored = new Map<string, string>();
+  const cargo: TrainConfig = {
+    id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
+    classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+  };
+  const testMode = { config: { ...state().config, trains: [cargo] }, simulation: { speedUp: 1 as const } };
+  const CELLS = 'Cells per second at 100%';
+  const ESTIMATE = 'Estimate times from the drawing';
+
+  beforeEach(() => {
+    stored.clear();
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en');
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('offers no estimate on real hardware', () => {
+    settings({ config: testMode.config });
+    expect(screen.queryByLabelText(CELLS)).toBeNull();
+    expect(screen.queryByRole('button', { name: ESTIMATE })).toBeNull();
+  });
+
+  it('estimates the times of a train, at 2 cells per second unless changed', () => {
+    const send = settings(testMode);
+    expect(field('Estimate for Cargo', CELLS).value).toBe('2');
+    submit('Estimate for Cargo');
+    change(form('Estimate for Cargo'), CELLS, '3.5');
+    fireEvent.click(form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }));
+    expect(send.mock.calls).toEqual([
+      [{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 }],
+      [{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 3.5 }],
+    ]);
+  });
+
+  it('remembers the cells per second of each train', () => {
+    const two = { ...testMode, config: { ...testMode.config, trains: [cargo, { ...cargo, id: 't2', name: 'Mail' }] } };
+    settings(two);
+    change(form('Estimate for Cargo'), CELLS, '4');
+    // Not a number the server takes: the last good one stays.
+    change(form('Estimate for Cargo'), CELLS, '');
+    cleanup();
+    settings(two);
+    expect(field('Estimate for Cargo', CELLS).value).toBe('4');
+    expect(field('Estimate for Mail', CELLS).value).toBe('2');
+  });
+
+  it('works when the browser blocks storage', () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    const send = settings(testMode);
+    change(form('Estimate for Cargo'), CELLS, '5');
+    submit('Estimate for Cargo');
+    expect(send.mock.calls).toEqual([[{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 5 }]]);
+  });
+
+  it('shows a refusal under the estimate that was refused', () => {
+    const send = vi.fn();
+    const shown = state(testMode);
+    const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    rerender(<Settings state={shown} send={send} serverError="no such train" />);
+    expect(form('Estimate for Cargo').getByRole('alert').textContent).toBe('Error: no such train');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  const estimated = { blockId: 'b1', kind: 'block', from: '1,2,6', to: '4,2,2', ms: 4000, estimated: true } as const;
+  const withTimings = (train: TrainConfig) => ({ ...testMode, config: { ...testMode.config, trains: [train] } });
+
+  it('keeps unsaved edits of the train when an estimate changes its times', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    change(form('Cargo'), 'Name', 'Freight');
+    rerender(<Settings state={state(withTimings({ ...cargo, timings: [estimated], timingsStale: true }))} send={send} serverError={null} />);
+    expect(field('Cargo', 'Name').value).toBe('Freight');
+  });
+
+  it('sends the times it has now when the train is saved after an estimate', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    rerender(<Settings state={state(withTimings({ ...cargo, timings: [estimated] }))} send={send} serverError={null} />);
+    submit('Cargo');
+    expect(send.mock.calls.at(-1)![0].train.timings).toEqual([estimated]);
+  });
+
+  it('asks to save unsaved class speeds before estimating', () => {
+    settings(testMode);
+    const button = () => form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }) as HTMLButtonElement;
+    expect(button().disabled).toBe(false);
+    expect(form('Estimate for Cargo').queryByText('Save the class speeds first.')).toBeNull();
+    change(form('Cargo'), 'Fast', '33');
+    expect(button().disabled).toBe(true);
+    expect(form('Estimate for Cargo').getByText('Save the class speeds first.')).toBeTruthy();
+    change(form('Cargo'), 'Fast', String(DEFAULT_CLASS_SPEEDS.fast));
+    expect(button().disabled).toBe(false);
+  });
+
+  it('estimates again once the new class speeds are saved', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    change(form('Cargo'), 'Fast', '33');
+    const classSpeeds = { ...DEFAULT_CLASS_SPEEDS, fast: 33 };
+    rerender(<Settings state={state(withTimings({ ...cargo, classSpeeds }))} send={send} serverError={null} />);
+    expect((form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  const { estimated: _estimated, ...measuredTime } = { ...estimated, from: '3,2,6' };
+  const times = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ ...estimated, from: `${i + 1},2,6` }));
+
+  it('says how many times the train has estimated once the estimate is in', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+    const after = state(withTimings({ ...cargo, timings: [measuredTime, ...times(12)] }));
+    rerender(<Settings state={after} send={send} serverError={null} />);
+    expect(form('Estimate for Cargo').getByRole('status').textContent).toBe('12 times estimated');
+  });
+
+  it.each([[0, 'No times estimated'], [1, '1 time estimated']])('says %i times as "%s"', (count, text) => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    rerender(<Settings state={state(withTimings({ ...cargo, timings: times(count) }))} send={send} serverError={null} />);
+    expect(form('Estimate for Cargo').getByRole('status').textContent).toBe(text);
+  });
+
+  it('shows no result for a refused estimate', () => {
+    const send = vi.fn();
+    const shown = state(testMode);
+    const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    rerender(<Settings state={shown} send={send} serverError="no such train" />);
+    rerender(<Settings state={state(testMode)} send={send} serverError="no such train" />);
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+  });
+
+  it('shows no result before an estimate', () => {
+    settings(withTimings({ ...cargo, timings: times(3) }));
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+  });
+
+  it('is in Dutch too', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    settings(testMode);
+    const estimate = form('Schatting voor Cargo');
+    expect(estimate.getByLabelText('Vakken per seconde bij 100%')).toBeTruthy();
+    expect(estimate.getByRole('button', { name: 'Tijden schatten uit de tekening' })).toBeTruthy();
+    change(form('Cargo'), 'Snel', '33');
+    expect(estimate.getByText('Sla eerst de snelheden per klasse op.')).toBeTruthy();
+  });
+
+  it('gives the result in Dutch too', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    submit('Schatting voor Cargo');
+    rerender(<Settings state={state(withTimings({ ...cargo, timings: times(12) }))} send={send} serverError={null} />);
+    expect(form('Schatting voor Cargo').getByRole('status').textContent).toBe('12 tijden geschat');
+    for (const [count, text] of [[0, 'Geen tijden geschat'], [1, '1 tijd geschat']] as const) {
+      submit('Schatting voor Cargo');
+      rerender(<Settings state={state(withTimings({ ...cargo, timings: times(count) }))} send={send} serverError={null} />);
+      expect(form('Schatting voor Cargo').getByRole('status').textContent).toBe(text);
+    }
   });
 });

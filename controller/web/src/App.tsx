@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { SPEED_UPS } from '../../server/src/engine/scaledClock.ts';
 import { EmergencyStop } from './components/EmergencyStop.tsx';
 import { t } from './i18n/i18n.ts';
 import { Drive } from './pages/Drive.tsx';
@@ -76,6 +77,24 @@ export function App() {
                 </button>
               ))}
             </nav>
+          )}
+          {state?.simulation && status !== 'authRequired' && (
+            <div className="testmode">
+              <p>{t('testMode')}</p>
+              <div role="group" aria-label={t('speedUp')}>
+                {SPEED_UPS.map((factor) => (
+                  <button
+                    key={factor}
+                    type="button"
+                    aria-pressed={state.simulation?.speedUp === factor}
+                    disabled={status !== 'open'}
+                    onClick={() => send({ type: 'setSpeedUp', factor })}
+                  >
+                    {factor}×
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
         </div>
       </header>

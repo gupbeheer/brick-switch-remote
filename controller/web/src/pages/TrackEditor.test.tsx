@@ -50,6 +50,7 @@ function state(saved: Layout = layout()): State {
     busy: [],
     engine: { trains: {}, reserved: {} },
     errors: [],
+    simulation: null,
   };
 }
 

@@ -56,6 +56,8 @@ export interface Timing {
   from: string;
   to: string | null; // null only for `stop`
   ms: number;
+  /** Worked out from the drawing in test mode, not measured; a new estimate replaces it. */
+  estimated?: true;
 }
 
 export interface TrainConfig {

@@ -360,10 +360,12 @@ interface ItemProps {
   item?: TrainConfig | SwitchConfig | LightConfig;
   state: State;
   send: Send;
+  /** Shown after the form, told whether the class speeds have unsaved edits. */
+  after?: (speedsEdited: boolean) => ReactNode;
 }
 
 /** A train, switch or light: a device whose driver has the role, and that driver's fields. */
-function ItemForm({ role, item, state, send }: ItemProps) {
+function ItemForm({ role, item, state, send, after }: ItemProps) {
   const [name, setName] = useState(item?.name ?? '');
   const [deviceId, setDeviceId] = useState(item?.deviceId);
   const [follow, setFollow] = useState<Follow>(item && 'follow' in item ? item.follow : { kind: 'manual' });
@@ -410,56 +412,142 @@ function ItemForm({ role, item, state, send }: ItemProps) {
   const fallback = item ? unnamed : title;
   // Its signal switches a light in a signal, so it follows nothing.
   const signal = role === 'light' && item ? state.config.signals.find((other) => Object.values(other.lights).includes(item.id)) : undefined;
+  const speedsEdited = !!item && 'classSpeeds' in item && SPEED_CLASSES.some((speed) => speeds[speed] !== item.classSpeeds[speed]);
 
   return (
-    <form className="card" aria-label={item?.name || t(fallback)} onSubmit={submit(save)}>
-      {!item && <h3>{t(title)}</h3>}
-      <NameField value={name} onChange={setName} />
+    <>
+      <form className="card" aria-label={item?.name || t(fallback)} onSubmit={submit(save)}>
+        {!item && <h3>{t(title)}</h3>}
+        <NameField value={name} onChange={setName} />
+        <label>
+          {t('device')}
+          <select value={device.id} onChange={({ target }) => setDeviceId(target.value)}>
+            {devices.map((other) => (
+              <option key={other.id} value={other.id}>
+                {other.name || driverName(other.driver)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <FieldsForm
+          driver={driver.id}
+          fields={fields}
+          value={settings}
+          found={state.found[driver.id]}
+          onChange={(next) => setEdited({ driver: driver.id, settings: next })}
+        />
+        {role === 'train' && (
+          <fieldset>
+            <legend>{t('classSpeeds')}</legend>
+            {SPEED_CLASSES.map((speed) => (
+              <label key={speed}>
+                {t(SPEED_LABELS[speed])}
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  required
+                  value={speeds[speed] || ''}
+                  onChange={({ target }) => setSpeeds({ ...speeds, [speed]: Number(target.value) })}
+                />
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {role === 'light' &&
+          (signal ? (
+            <p>{t('inSignal', { name: signal.name || t('signal') })}</p>
+          ) : (
+            <FollowField follow={follow} state={state} onChange={setFollow} />
+          ))}
+        <Buttons onDelete={item && remove} />
+        {refusal}
+      </form>
+      {after?.(speedsEdited)}
+    </>
+  );
+}
+
+const DEFAULT_CELLS_PER_SECOND = '2';
+const cellsKey = (trainId: string) => `seinhuis-tms.cellsPerSecond.${trainId}`;
+/** The range the server takes. */
+const isCellsPerSecond = (text: string) => Number(text) >= 0.1 && Number(text) <= 20;
+
+// A browser that blocks storage throws; the value is then only not remembered.
+function storedCells(trainId: string): string {
+  try {
+    const stored = localStorage.getItem(cellsKey(trainId));
+    return stored !== null && isCellsPerSecond(stored) ? stored : DEFAULT_CELLS_PER_SECOND;
+  } catch {
+    return DEFAULT_CELLS_PER_SECOND;
+  }
+}
+
+function storeCells(trainId: string, text: string): void {
+  try {
+    if (isCellsPerSecond(text)) localStorage.setItem(cellsKey(trainId), text);
+  } catch {
+    // Not remembered.
+  }
+}
+
+/** Test mode only: estimates a train's times from the drawing, at its saved class speeds. */
+function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig; state: State; send: Send; speedsEdited: boolean }) {
+  const [cells, setCells] = useState(() => storedCells(train.id));
+  const [refusal, sentSave] = useRefusal();
+  /** The state when the estimate was sent: the server answers an accepted one with a new state. */
+  const [sentAt, setSentAt] = useState<State | null>(null);
+  const done = sentAt !== null && state !== sentAt && !refusal;
+  // The number in the state, so it is the one of the latest estimate once that is in.
+  const count = train.timings.filter((timing) => timing.estimated).length;
+  const title = t('estimateFor', { name: train.name || t('unnamed') });
+  const hintId = `estimate-hint-${train.id}`;
+  const estimate = () => {
+    // Enter in the field submits a form whose button is disabled too.
+    if (speedsEdited) return;
+    send({ type: 'estimateTimings', trainId: train.id, cellsPerSecond: Number(cells) });
+    sentSave();
+    setSentAt(state);
+  };
+  return (
+    <form className="card" aria-label={title} onSubmit={submit(estimate)}>
+      <h3>{title}</h3>
       <label>
-        {t('device')}
-        <select value={device.id} onChange={({ target }) => setDeviceId(target.value)}>
-          {devices.map((other) => (
-            <option key={other.id} value={other.id}>
-              {other.name || driverName(other.driver)}
-            </option>
-          ))}
-        </select>
+        {t('cellsPerSecond')}
+        <input
+          type="number"
+          min={0.1}
+          max={20}
+          step="any"
+          required
+          value={cells}
+          onChange={({ target }) => {
+            setCells(target.value);
+            storeCells(train.id, target.value);
+            setSentAt(null);
+          }}
+        />
       </label>
-      <FieldsForm
-        driver={driver.id}
-        fields={fields}
-        value={settings}
-        found={state.found[driver.id]}
-        onChange={(next) => setEdited({ driver: driver.id, settings: next })}
-      />
-      {role === 'train' && (
-        <fieldset>
-          <legend>{t('classSpeeds')}</legend>
-          {SPEED_CLASSES.map((speed) => (
-            <label key={speed}>
-              {t(SPEED_LABELS[speed])}
-              <input
-                type="number"
-                min={1}
-                max={100}
-                required
-                value={speeds[speed] || ''}
-                onChange={({ target }) => setSpeeds({ ...speeds, [speed]: Number(target.value) })}
-              />
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {role === 'light' &&
-        (signal ? (
-          <p>{t('inSignal', { name: signal.name || t('signal') })}</p>
-        ) : (
-          <FollowField follow={follow} state={state} onChange={setFollow} />
-        ))}
-      <Buttons onDelete={item && remove} />
+      <div className="row">
+        <button type="submit" disabled={speedsEdited} aria-describedby={speedsEdited ? hintId : undefined}>
+          {t('estimateTimes')}
+        </button>
+      </div>
+      {speedsEdited && <p id={hintId}>{t('saveSpeedsFirst')}</p>}
+      {done && <p role="status">{count === 0 ? t('noTimesEstimated') : t(count === 1 ? 'timeEstimated' : 'timesEstimated', { count })}</p>}
       {refusal}
     </form>
   );
+}
+
+/**
+ * A form starts again when its item changes on the server, but not for new times: an estimate
+ * must not throw away unsaved edits.
+ */
+function formKey(item: TrainConfig | SwitchConfig | LightConfig): string {
+  if (!('timings' in item)) return JSON.stringify(item);
+  const { timings: _timings, timingsStale: _stale, ...rest } = item;
+  return JSON.stringify(rest);
 }
 
 function Items({ role, title, state, send }: { role: Role; title: ReactNode; state: State; send: Send }) {
@@ -468,7 +556,16 @@ function Items({ role, title, state, send }: { role: Role; title: ReactNode; sta
     <>
       <h2>{title}</h2>
       {items.map((item) => (
-        <ItemForm key={JSON.stringify(item)} role={role} item={item} state={state} send={send} />
+        <ItemForm
+          key={formKey(item)}
+          role={role}
+          item={item}
+          state={state}
+          send={send}
+          after={state.simulation && role === 'train'
+            ? (speedsEdited) => <EstimateForm train={item as TrainConfig} state={state} send={send} speedsEdited={speedsEdited} />
+            : undefined}
+        />
       ))}
       <ItemForm role={role} state={state} send={send} />
     </>

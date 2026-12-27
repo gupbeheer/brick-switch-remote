@@ -47,6 +47,7 @@ function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): 
     busy: [],
     engine: { trains: {}, reserved: {} },
     errors: [],
+    simulation: null,
     ...changes,
   };
 }

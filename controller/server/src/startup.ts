@@ -1,4 +1,5 @@
 import type { networkInterfaces } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Config } from './config.ts';
 
@@ -9,6 +10,16 @@ export function defaultDataDir(): string {
 
 export function dataDir(env: NodeJS.ProcessEnv): string {
   return env.DATA_DIR || defaultDataDir();
+}
+
+/** Test mode: simulated hardware only, with its own data. */
+export function simulateMode(env: NodeJS.ProcessEnv): boolean {
+  return env.SIMULATE === '1';
+}
+
+/** Test mode's own data folder, so the real config and layout are never read or written. */
+export function simulationDir(dataDir: string): string {
+  return join(dataDir, 'simulation');
 }
 
 /** The addresses to open the web page on. The Host check in server.ts has to accept them. */

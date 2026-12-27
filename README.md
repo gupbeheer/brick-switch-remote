@@ -52,6 +52,7 @@ Not yet tried on real hardware. Setup: [`controller/CLAUDE.md`](controller/CLAUD
 
 - Lights and signals on A Series outputs: by hand, from the drawing, or following a switch or train.
 - Plans: trains drive to blocks, wait and reverse on their own, with routes, block reservation and switch setting, positioned by times you measure once per train.
+- Test mode: try a track, its switches, signals and plans on simulated hardware before you build it (`npm run simulate`).
 
 ## Status
 

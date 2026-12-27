@@ -10,6 +10,7 @@ A Node server with a web page that drives trains and throws track switches throu
 - Server with restart on change: `npm run dev:server`
 - Build the web page: `npm run build:web`
 - Start: `npm start`
+- Test mode: `npm run simulate` (see [Test mode](#test-mode))
 - Hardware check: `npm run hardware-check -- [hubCount=3] [seconds=30]`, run by the user in a terminal with Bluetooth access
 
 Environment: `PORT` (default 8080), `DATA_DIR` (default `server/data`), `MQTT_PORT` (default 1883); `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` use an outside broker instead of the built-in one. `DATA_DIR` holds `config.json` (drivers, devices, trains, switches, PIN) and `layout.json` (the track drawing); a bad file is moved to `.bak`, and a part 1 config is converted once, with the original kept as `config.v1.json.bak`. A version 2 or 3 config is converted to version 4 (plans, timings, class speeds) in the same way, keeping the original as `config.v2.json.bak` or `config.v3.json.bak`; these copies never overwrite an earlier one.
@@ -23,6 +24,14 @@ Lights and signals ([spec](../docs/specs/2026-12-26-seinhuis-tms-lights-design.m
 Plans (part 3, [spec](../docs/specs/2026-12-26-seinhuis-tms-part3-design.md)): `server/src/engine/` holds the pure route finder (`graph.ts`) and leg schedule (`timing.ts`), the position events (`positions.ts`, timings now, sensors in part 4) and the `Engine`, which reaches hardware only through the controller's `EngineHost`. Tests use `FakeClock`. Positions are not saved: after a restart every train is placed again.
 
 At startup the server prints its URLs. Open the page as `http://<hostname>.local:8080` or by IP address; other names (such as a router's `pi.lan`) are refused.
+
+## Test mode
+To try a track, its switches, signals and plans before building it ([spec](../docs/specs/2026-12-27-seinhuis-tms-simulation-design.md)). Run `npm run build:web` once, then `npm run simulate`, which starts the server with `SIMULATE=1`. It uses no Bluetooth, unlike `npm start` and `dev:server`: there is no advertiser, no Powered Up scan and no MQTT broker.
+
+- Data: its own `config.json` and `layout.json` (and so its own PIN) in `<dataDir>/simulation`, created if missing; the real ones are never read or written. `DATA_DIR` and `PORT` still apply (`<dataDir>` is `DATA_DIR`), so give one of the two another `PORT` to run test mode next to the real server.
+- Hardware: the only driver is Simulated (`server/src/drivers/simulated/`), for trains, switches and lights. Every device is online, every command is done at once and a thrown switch reports its position. Manual switches still ask you to throw them by hand. `main.ts` loads the real drivers with `import()` only outside test mode; `main.test.ts` checks that its static imports reach no hardware code or Bluetooth/MQTT package, so keep hardware imports out of the files it loads.
+- Speed-up: 1×, 2×, 5× or 10× in the banner. The engine then runs on a `ScaledClock`; the speeds sent to drivers are not scaled.
+- Block times: "Estimate times from the drawing" in Settings, per train, works out times from the cells per second at 100% and the train's class speeds (`server/src/engine/estimate.ts`). They are marked `estimated: true` and a new estimate replaces them; measured times (no `estimated`) are kept, and calibrating replaces an estimated time. "Recalibrate" stays only while measured times remain. Calibrating by hand works as usual, but do it at 1×: the Passing presses are timed on the sped-up clock, so marks pressed at 10× give times 10 times too long.
 
 ## Rules
 - Tests never touch Bluetooth; they use `FakeAdvertiser` and `FakeHubs`.
