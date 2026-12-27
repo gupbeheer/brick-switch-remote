@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App.tsx';
 import { forgetDraft } from './pages/TrackEditor.tsx';
@@ -97,5 +97,64 @@ describe('App with unsaved track changes', () => {
     click('Track');
     expect(placed()).toBeNull();
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('App in test mode', () => {
+  const stored = new Map<string, string>();
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', MockSocket);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null, setItem: () => {}, removeItem: () => {},
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  const receive = (simulation: unknown) => {
+    const state = {
+      config: {
+        version: 4, devices: [], drivers: {}, switches: [], trains: [], lights: [], signals: [],
+        plans: [], engine: { marginMs: 2000 }, hasPin: false,
+      },
+      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
+      drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [],
+      busy: [], engine: { trains: {}, reserved: {} }, errors: [], simulation,
+    };
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));
+  };
+  const banner = () => screen.queryByText('Test mode: no hardware is used');
+  const speedUps = () => within(screen.getByRole('group', { name: 'Speed-up' })).getAllByRole('button');
+
+  it('has no banner on real hardware', () => {
+    render(<App />);
+    receive(null);
+    expect(banner()).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Speed-up' })).toBeNull();
+  });
+
+  it('shows the banner on every page, with the current speed-up pressed', () => {
+    render(<App />);
+    receive({ speedUp: 2 });
+    expect(banner()).not.toBeNull();
+    expect(speedUps().map((button) => [button.textContent, button.getAttribute('aria-pressed')])).toEqual([
+      ['1×', 'false'], ['2×', 'true'], ['5×', 'false'], ['10×', 'false'],
+    ]);
+    fireEvent.click(speedUps()[3]!);
+    expect(MockSocket.last.sent).toEqual([{ type: 'setSpeedUp', factor: 10 }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(banner()).not.toBeNull();
+  });
+
+  it('says it in Dutch', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    render(<App />);
+    receive({ speedUp: 1 });
+    expect(screen.getByText('Testmodus: er wordt geen hardware gebruikt')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Versnelling' })).toBeTruthy();
   });
 });

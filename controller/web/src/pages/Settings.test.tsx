@@ -650,3 +650,87 @@ describe('Settings class speeds, plans, margin and block rules', () => {
     expect(send.mock.calls[0][0].signal.rules[0].when).toEqual([{ kind: 'block', blockId: 'b1', state: 'reserved' }]);
   });
 });
+
+describe('Settings in test mode', () => {
+  const stored = new Map<string, string>();
+  const cargo: TrainConfig = {
+    id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
+    classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+  };
+  const testMode = { config: { ...state().config, trains: [cargo] }, simulation: { speedUp: 1 as const } };
+  const CELLS = 'Cells per second at 100%';
+  const ESTIMATE = 'Estimate times from the drawing';
+
+  beforeEach(() => {
+    stored.clear();
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en');
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+    });
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('offers no estimate on real hardware', () => {
+    settings({ config: testMode.config });
+    expect(screen.queryByLabelText(CELLS)).toBeNull();
+    expect(screen.queryByRole('button', { name: ESTIMATE })).toBeNull();
+  });
+
+  it('estimates the times of a train, at 2 cells per second unless changed', () => {
+    const send = settings(testMode);
+    expect(field('Estimate for Cargo', CELLS).value).toBe('2');
+    submit('Estimate for Cargo');
+    change(form('Estimate for Cargo'), CELLS, '3.5');
+    fireEvent.click(form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }));
+    expect(send.mock.calls).toEqual([
+      [{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 }],
+      [{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 3.5 }],
+    ]);
+  });
+
+  it('remembers the cells per second of each train', () => {
+    const two = { ...testMode, config: { ...testMode.config, trains: [cargo, { ...cargo, id: 't2', name: 'Mail' }] } };
+    settings(two);
+    change(form('Estimate for Cargo'), CELLS, '4');
+    // Not a number the server takes: the last good one stays.
+    change(form('Estimate for Cargo'), CELLS, '');
+    cleanup();
+    settings(two);
+    expect(field('Estimate for Cargo', CELLS).value).toBe('4');
+    expect(field('Estimate for Mail', CELLS).value).toBe('2');
+  });
+
+  it('works when the browser blocks storage', () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    const send = settings(testMode);
+    change(form('Estimate for Cargo'), CELLS, '5');
+    submit('Estimate for Cargo');
+    expect(send.mock.calls).toEqual([[{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 5 }]]);
+  });
+
+  it('shows a refusal under the estimate that was refused', () => {
+    const send = vi.fn();
+    const shown = state(testMode);
+    const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    rerender(<Settings state={shown} send={send} serverError="no such train" />);
+    expect(form('Estimate for Cargo').getByRole('alert').textContent).toBe('Error: no such train');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('is in Dutch too', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    settings(testMode);
+    const estimate = form('Schatting voor Cargo');
+    expect(estimate.getByLabelText('Vakken per seconde bij 100%')).toBeTruthy();
+    expect(estimate.getByRole('button', { name: 'Tijden schatten uit de tekening' })).toBeTruthy();
+  });
+});

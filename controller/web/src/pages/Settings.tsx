@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { Fragment, createContext, useContext, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { defaults } from '../../../server/src/drivers/fields.ts';
@@ -462,13 +462,74 @@ function ItemForm({ role, item, state, send }: ItemProps) {
   );
 }
 
+const DEFAULT_CELLS_PER_SECOND = '2';
+const cellsKey = (trainId: string) => `seinhuis-tms.cellsPerSecond.${trainId}`;
+/** The range the server takes. */
+const isCellsPerSecond = (text: string) => Number(text) >= 0.1 && Number(text) <= 20;
+
+// A browser that blocks storage throws; the value is then only not remembered.
+function storedCells(trainId: string): string {
+  try {
+    const stored = localStorage.getItem(cellsKey(trainId));
+    return stored !== null && isCellsPerSecond(stored) ? stored : DEFAULT_CELLS_PER_SECOND;
+  } catch {
+    return DEFAULT_CELLS_PER_SECOND;
+  }
+}
+
+function storeCells(trainId: string, text: string): void {
+  try {
+    if (isCellsPerSecond(text)) localStorage.setItem(cellsKey(trainId), text);
+  } catch {
+    // Not remembered.
+  }
+}
+
+/** Test mode only: fills in a train's missing times from the drawing. */
+function EstimateForm({ train, send }: { train: TrainConfig; send: Send }) {
+  const [cells, setCells] = useState(() => storedCells(train.id));
+  const [refusal, sentSave] = useRefusal();
+  const title = t('estimateFor', { name: train.name || t('unnamed') });
+  const estimate = () => {
+    send({ type: 'estimateTimings', trainId: train.id, cellsPerSecond: Number(cells) });
+    sentSave();
+  };
+  return (
+    <form className="card" aria-label={title} onSubmit={submit(estimate)}>
+      <h3>{title}</h3>
+      <label>
+        {t('cellsPerSecond')}
+        <input
+          type="number"
+          min={0.1}
+          max={20}
+          step="any"
+          required
+          value={cells}
+          onChange={({ target }) => {
+            setCells(target.value);
+            storeCells(train.id, target.value);
+          }}
+        />
+      </label>
+      <div className="row">
+        <button type="submit">{t('estimateTimes')}</button>
+      </div>
+      {refusal}
+    </form>
+  );
+}
+
 function Items({ role, title, state, send }: { role: Role; title: ReactNode; state: State; send: Send }) {
   const items = state.config[ITEMS[role].list];
   return (
     <>
       <h2>{title}</h2>
       {items.map((item) => (
-        <ItemForm key={JSON.stringify(item)} role={role} item={item} state={state} send={send} />
+        <Fragment key={item.id}>
+          <ItemForm key={JSON.stringify(item)} role={role} item={item} state={state} send={send} />
+          {state.simulation && role === 'train' && <EstimateForm train={item as TrainConfig} send={send} />}
+        </Fragment>
       ))}
       <ItemForm role={role} state={state} send={send} />
     </>
