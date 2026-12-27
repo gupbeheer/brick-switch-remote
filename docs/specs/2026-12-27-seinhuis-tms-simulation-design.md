@@ -49,5 +49,3 @@ Try a track, its switches, signals and plans before building it, with no real ha
 
 ## Not tested by the simulation
 Real distances, train length, whether a train fits a block, radio range and lost packets.
-
-The engine also does not detect two plans that wait for each other, in test mode or with real hardware. A browser test found such a case: each train waits for the block the other one stands in.

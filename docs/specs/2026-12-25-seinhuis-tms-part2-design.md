@@ -129,6 +129,7 @@ from part 1, and throws switches by tapping them in the drawing on the Drive pag
 - Tap a linked switch: throws it to its other position. When its position is unknown,
   a small choice opens: Straight / Turn. While its box is not paired, the switch shows a
   red outline and a tap shows "Pair the box first" instead of throwing.
+  (Replaced by "<device name> is not ready"; see the drivers spec.)
 - Tap a manual switch: records the other position (or asks when unknown), with a
   "by hand" mark so it never looks like a motorised switch.
 - The drawing shows each switch's position (the active path drawn solid, the other

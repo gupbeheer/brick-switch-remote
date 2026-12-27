@@ -280,7 +280,7 @@ mqtt.js 5) connected to it, so the same code works against an outside broker:
 
 ## Settings page
 
-Hardware tab, built only from `State.drivers` and the field lists:
+General tab, built only from `State.drivers` and the field lists:
 
 - **Devices**: a list; "Add device" asks for the driver first, then name and the device
   fields. Each device shows its status and its action buttons. Driver actions (Scan)
