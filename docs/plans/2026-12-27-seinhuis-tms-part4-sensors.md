@@ -381,7 +381,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 **Interfaces:**
 - Consumes: Tasks 1–9.
 - Produces:
-  - `State.sensors: SensorConfig[]` (from the config) and `State.sensorHits: Record<string, number>` (the engine clock's time of each sensor's last hit passed on)
+  - `State.sensorHits: Record<string, number>` (the engine clock's time of each sensor's last hit passed on)
   - `Controller.saveSensor(s: SensorConfig)`, `deleteSensor(id: string)`, `acceptSuggestion(trainId: unknown)`, `dismissSuggestion(trainId: unknown)`, `setSpeedError(trainId: unknown, percent: unknown)`
   - controller deps `simulation?: { clock: ScaledClock; hit?: (sensorId: string) => void }`
   - messages `saveSensor {sensor}`, `deleteSensor {id}`, `acceptSuggestion {trainId}`, `dismissSuggestion {trainId}`, `setSpeedError {trainId, percent}`
@@ -427,7 +427,7 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 - Test: `controller/web/src/track/TrackDrawing.test.tsx`, `track/draft.test.ts`, `pages/TrackEditor.test.tsx`
 
 **Interfaces:**
-- Consumes: `Layout.sensors`, `PLAIN_TRACK` (Task 2); `State.sensors` (Task 10).
+- Consumes: `Layout.sensors`, `PLAIN_TRACK` (Task 2); `State.config.sensors` (Task 1).
 - Produces:
   - `TrackDrawing` props `flashing?: ReadonlySet<string>` (sensor ids drawn lit) and draws every `layout.sensors` entry as `<circle data-sensor={id}>` at `((x + 0.8) × SIZE, (y + 0.8) × SIZE)`, radius 4, fill `SENSOR_COLOR = '#f08c00'`, class `flash` when flashing; `export const SENSOR_COLOR`. `drawnBounds` includes sensors.
   - `Edit` gains `{ type: 'sensor'; x: number; y: number; sensorId: string | null }`.

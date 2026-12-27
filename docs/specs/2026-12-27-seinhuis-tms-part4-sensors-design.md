@@ -190,7 +190,6 @@ A layout save, or calibrating the train, drops its suggestion.
 ## State and protocol
 
 `State` gains these fields:
-- `sensors`: from the config.
 - `sensorHits: Record<sensorId, number>`: the time of each sensor's last hit, for the flash.
 - per train in `engine`: `lost: boolean`, `suggestion: {ratio, from, to} | null`, and in test
   mode `speedError`.
