@@ -1197,6 +1197,25 @@ describe('light and signal edits', () => {
     expect(savedLayouts).toHaveLength(1);
   });
 
+  it('refuse a layout with a sensor, naming it as Settings does', async () => {
+    const sensors = [
+      { id: 'n1', name: 'Gate', deviceId: 'm1', settings: { debounceMs: 2000 } },
+      { id: 'n2', name: '', deviceId: 'm1', settings: { debounceMs: 2000 } },
+    ];
+    // No real driver has sensors yet.
+    const sensing = new FakeDriver({ ...MQTT_INFO, roles: [...MQTT_INFO.roles, 'sensor'] });
+    controller = build({ config: { ...testConfig(), sensors }, drivers: [hubs, boxes, sensing] });
+    const layout = (sensorId: string): Layout => ({ ...emptyLayout(), sensors: [{ x: 1, y: 1, sensorId }] });
+    for (const [sensorId, message] of [
+      ['n1', 'sensor Gate at 1,1 is not on plain track in a block'],
+      ['n2', 'sensor n2 at 1,1 is not on plain track in a block'],
+      ['gone', 'sensor gone is not in Settings'],
+    ]) {
+      await expect(controller.saveLayout(layout(sensorId!), 0)).rejects.toThrow(message);
+    }
+    expect(savedLayouts).toEqual([]);
+  });
+
   it('take a layout that names a light or signal that is gone without harm', async () => {
     const layout: Layout = {
       ...emptyLayout(),
@@ -1370,7 +1389,7 @@ function block(id: string, name: string, cells: Array<[number, number]>, stops: 
 /** A loop with a passing siding between switches s1 at (2,1) and s2 at (6,1). */
 function siding(): Layout {
   return {
-    version: 1, width: 16, height: 16, lamps: [], signals: [],
+    version: 1, width: 16, height: 16, lamps: [], signals: [], sensors: [],
     cells: [
       switchCell(2, 1, 0, 'right', 's1'),
       switchCell(6, 1, 4, 'left', 's2'),

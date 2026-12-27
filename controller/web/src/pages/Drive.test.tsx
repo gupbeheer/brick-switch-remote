@@ -27,7 +27,7 @@ function state(
     config: {
       version: 5, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [box], trains: [], switches: [points], lights, sensors: [], signals, hasPin: false,
     },
-    layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
+    layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
     drivers: [...DRIVER_INFOS],
     devices: { d1: { ready: true, status: 'paired' } },
     found: {},

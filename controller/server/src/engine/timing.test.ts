@@ -8,7 +8,7 @@ const block = (id: string, name: string, speedClass: SpeedClass): Block =>
   ({ id, name, color: '#e6194b', speedClass, cells: [], stopPoints: [] });
 
 const layout: Layout = {
-  version: 1, width: 16, height: 16, cells: [], lamps: [], signals: [],
+  version: 1, width: 16, height: 16, cells: [], lamps: [], signals: [], sensors: [],
   blocks: [block('a', 'Yard', 'slow'), block('b', 'Main', 'fast'), block('c', 'Station', 'crawl')],
 };
 

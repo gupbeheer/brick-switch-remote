@@ -26,6 +26,7 @@ const sample = (): Layout => ({
   // One lamp on track, one on an empty square.
   lamps: [{ x: 0, y: 0, lightId: 'l1' }, { x: 5, y: 5, lightId: 'l2' }],
   signals: [{ x: 0, y: 0, signalId: 'g1', toward: 2 }, { x: 3, y: 0, signalId: 'g2', toward: 6 }],
+  sensors: [],
 });
 
 const links = () => ({ lightIds: new Set(['l1', 'l2']), signalIds: new Set(['g1', 'g2']) });
@@ -53,7 +54,7 @@ afterEach(async () => {
 
 describe('emptyLayout', () => {
   it('is a 24 x 16 grid at version 0 with nothing on it', () => {
-    expect(emptyLayout()).toEqual({ version: 0, width: 24, height: 16, cells: [], blocks: [], lamps: [], signals: [] });
+    expect(emptyLayout()).toEqual({ version: 0, width: 24, height: 16, cells: [], blocks: [], lamps: [], signals: [], sensors: [] });
     expect(parseLayout(emptyLayout())).toEqual(emptyLayout());
   });
 });
@@ -209,6 +210,62 @@ describe('parseLayout', () => {
       .toThrow('lamps[0].lightId: no such light');
     expect(() => parseLayout(sample(), undefined, { ...links(), signalIds: new Set(['g1']) }))
       .toThrow('signals[1].signalId: no such signal');
+  });
+
+  const gate = (x: number, y: number, sensorId = 'g1') => ({ x, y, sensorId });
+  const sensorLinks = () => ({ ...links(), sensorNames: new Map([['g1', 'Gate'], ['g2', 'Bridge']]) });
+  const withSensors = (...sensors: unknown[]) => changed((l) => (l.sensors = sensors));
+
+  it('keeps sensors on plain track in a block', () => {
+    expect(parseLayout(withSensors(gate(0, 0)), undefined, sensorLinks())).toStrictEqual({ ...sample(), sensors: [gate(0, 0)] });
+    expect(parseLayout(withSensors({ ...gate(0, 0), note: 'x' })).sensors).toStrictEqual([gate(0, 0)]);
+    const old = changed((l) => delete l.sensors);
+    expect(parseLayout(old, undefined, sensorLinks()).sensors).toEqual([]);
+  });
+
+  it('refuses a sensor on a switch', () => {
+    expect(() => parseLayout(withSensors(gate(1, 0)), undefined, sensorLinks()))
+      .toThrow('sensor Gate at 1,0 is not on plain track in a block');
+  });
+
+  it('refuses a sensor on a cell without a block and on an empty square', () => {
+    const loose = changed((l) => {
+      l.blocks.pop();
+      l.sensors = [gate(3, 0)];
+    });
+    expect(() => parseLayout(loose, undefined, sensorLinks())).toThrow('sensor Gate at 3,0 is not on plain track in a block');
+    expect(() => parseLayout(withSensors(gate(5, 5)), undefined, sensorLinks()))
+      .toThrow('sensor Gate at 5,5 is not on plain track in a block');
+  });
+
+  it('refuses a sensor drawn twice', () => {
+    expect(() => parseLayout(withSensors(gate(0, 0), gate(3, 0)), undefined, sensorLinks()))
+      .toThrow('sensor Gate is drawn twice');
+  });
+
+  it('refuses two sensors on one cell', () => {
+    expect(() => parseLayout(withSensors(gate(0, 0), gate(0, 0, 'g2')), undefined, sensorLinks()))
+      .toThrow('0,0 has two sensors');
+  });
+
+  it('refuses a sensor not in Settings, when the names are given', () => {
+    expect(() => parseLayout(withSensors(gate(0, 0, 'g9')), undefined, sensorLinks()))
+      .toThrow('sensor g9 is not in Settings');
+    // Loading a file, and callers that give no sensor names.
+    expect(parseLayout(withSensors(gate(0, 0, 'g9'))).sensors).toEqual([gate(0, 0, 'g9')]);
+    expect(parseLayout(withSensors(gate(0, 0, 'g9')), undefined, links()).sensors).toEqual([gate(0, 0, 'g9')]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['sensors that are no list', {}, 'sensors: must be a list'],
+    ['sensors that are null', null, 'sensors: must be a list'],
+    ['a sensor that is no object', [7], 'sensors[0]: must be an object'],
+    ['a sensor right of the grid', [gate(24, 0)], 'sensors[0].x: must be 0..23'],
+    ['a sensor below the grid', [gate(0, 16)], 'sensors[0].y: must be 0..15'],
+    ['a fractional sensor position', [gate(0.5, 0)], 'sensors[0].x'],
+    ['an empty sensorId', [gate(0, 0, '')], 'sensors[0].sensorId: must be a non-empty text'],
+  ])('refuses %s, naming the field', (_, sensors, message) => {
+    expect(() => parseLayout(changed((l) => (l.sensors = sensors)))).toThrow(message);
   });
 
   it('parses a full 64 x 64 grid', () => {

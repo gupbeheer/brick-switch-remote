@@ -12,7 +12,7 @@ const straight: Cell = { x: 2, y: 1, kind: 'straight', rotation: 0 };
 const points: Cell = { x: 5, y: 3, kind: 'switch', rotation: 0, hand: 'right' };
 
 function layout(cells: Cell[], blocks: Layout['blocks'] = []): Layout {
-  return { version: 1, width: 24, height: 16, cells, blocks, lamps: [], signals: [] };
+  return { version: 1, width: 24, height: 16, cells, blocks, lamps: [], signals: [], sensors: [] };
 }
 
 const at = (container: HTMLElement, x: number, y: number) =>

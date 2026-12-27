@@ -36,7 +36,7 @@ function block(id: string, cells: Array<[number, number]>, stops: Array<[number,
 }
 
 const layout = (cells: Cell[], blocks: Block[]): Layout =>
-  ({ version: 1, width: 16, height: 16, cells, blocks, lamps: [], signals: [] });
+  ({ version: 1, width: 16, height: 16, cells, blocks, lamps: [], signals: [], sensors: [] });
 
 const place = (blockId: string, x: number, y: number, toward: Point): Place => ({ blockId, x, y, toward });
 

@@ -38,7 +38,7 @@ function state(changes: Partial<State> = {}): State {
       switches: [points],
       hasPin: false,
     },
-    layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
+    layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
     drivers: [...DRIVER_INFOS],
     devices: {
       d1: { ready: false, status: 'disconnected', battery: 55 },

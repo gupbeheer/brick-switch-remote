@@ -74,7 +74,7 @@ describe('App with unsaved track changes', () => {
         version: 5, devices: [], drivers: {}, switches: [], trains: [], lights: [], sensors: [], signals: [],
         plans: [], engine: { marginMs: 2000 }, hasPin: false,
       },
-      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
+      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
       drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [], busy: [], errors: [],
       simulation: null,
     };
@@ -121,7 +121,7 @@ describe('App in test mode', () => {
         version: 5, devices: [], drivers: {}, switches: [], trains: [], lights: [], sensors: [], signals: [],
         plans: [], engine: { marginMs: 2000 }, hasPin: false,
       },
-      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
+      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
       drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [],
       busy: [], engine: { trains: {}, reserved: {} }, errors: [], simulation,
     };

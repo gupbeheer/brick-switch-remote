@@ -807,6 +807,7 @@ export class Controller {
       const next = parseLayout(layout, new Set(this.#config.switches.map((s) => s.id)), {
         lightIds: new Set(this.#config.lights.map((l) => l.id)),
         signalIds: new Set(this.#config.signals.map((s) => s.id)),
+        sensorNames: new Map(this.#config.sensors.map((s) => [s.id, s.name || s.id])),
       });
       this.#refuseBlocksInUse(next);
       // The server knows where the manual switches are; a draft may be older than the last tap.

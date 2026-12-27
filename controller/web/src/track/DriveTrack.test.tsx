@@ -36,7 +36,7 @@ function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): 
       trains: [],
       hasPin: false,
     },
-    layout: { version: 1, width: 24, height: 16, cells, blocks: [], lamps: [], signals: [] },
+    layout: { version: 1, width: 24, height: 16, cells, blocks: [], lamps: [], signals: [], sensors: [] },
     drivers: [...DRIVER_INFOS],
     devices: { b: { ready: true, status: 'paired' } },
     found: {},
