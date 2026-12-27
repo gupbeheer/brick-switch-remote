@@ -1,9 +1,9 @@
 import type { DriverInfo } from '../types.ts';
 
-/** Switches on boards that speak MQTT, such as an ESP32. */
+/** Switches and sensors on boards that speak MQTT, such as an ESP32. */
 export const MQTT_INFO: DriverInfo = {
   id: 'mqtt',
-  roles: ['switch'],
+  roles: ['switch', 'sensor'],
   driverFields: [{ key: 'boardPassword', type: 'text', pattern: '.{8,64}', maxLength: 64, default: '', secret: true }],
   deviceFields: [
     { key: 'board', type: 'text', pattern: '[a-z0-9-]{1,32}', maxLength: 32, default: '' },
@@ -12,6 +12,7 @@ export const MQTT_INFO: DriverInfo = {
   trainFields: [],
   switchFields: [{ key: 'index', type: 'number', min: 0, max: 31, step: 1, default: 0 }],
   lightFields: [],
+  sensorFields: [{ key: 'index', type: 'number', min: 0, max: 31, step: 1, default: 0 }],
   deviceActions: [],
   driverActions: [],
   statuses: ['online', 'offline'],

@@ -113,7 +113,7 @@ export async function runHardwareCheck(check: HardwareCheck): Promise<number> {
     if (fault.stopAll && !end.signal.aborted) end.abort(new Error(fault.message));
     else fail(fault.message);
   });
-  points.configure({ settings: {}, devices: [box], trains: [], switches: [point], lights: [] });
+  points.configure({ settings: {}, devices: [box], trains: [], switches: [point], lights: [], sensors: [] });
 
   async function sequence(): Promise<void> {
     log(`Scanning for ${hubCount} hubs. Switch them on now.`);
@@ -126,7 +126,7 @@ export async function runHardwareCheck(check: HardwareCheck): Promise<number> {
       }
       hubs.push({ id: hub.id, name: hub.name, driver: 'poweredUp', settings: { hubId: hub.id } });
       running.push({ id: hub.id, name: hub.name, deviceId: hub.id, settings: { port: 'A' }, classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false });
-      trains.configure({ settings: {}, devices: hubs, trains: running, switches: [], lights: [] });
+      trains.configure({ settings: {}, devices: hubs, trains: running, switches: [], lights: [], sensors: [] });
       await step(() => trains.deviceAction(hub.id, 'connect'));
       log(`Connected: ${hub.name} (${hub.id})`);
     }

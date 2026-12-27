@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sensorFieldsOf } from '../../../server/src/drivers/fields.ts';
 import { DRIVER_INFOS, driverInfos } from '../../../server/src/drivers/index.ts';
 import en from './en.json' with { type: 'json' };
 import nl from './nl.json' with { type: 'json' };
@@ -11,6 +12,7 @@ describe('driver labels', () => {
     const keys = [
       'name',
       ...fields.map((field) => `fields.${field.key}`),
+      ...(info.roles.includes('sensor') ? sensorFieldsOf(info) : []).map((field) => `sensorFields.${field.key}`),
       ...info.statuses!.map((status) => `status.${status}`),
       ...[...info.deviceActions, ...info.driverActions].map((action) => `actions.${action}`),
       ...fields.flatMap((field) =>

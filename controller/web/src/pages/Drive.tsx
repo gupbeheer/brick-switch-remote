@@ -60,6 +60,7 @@ type EngineTrain = State['engine']['trains'][string];
 
 const IDLE: EngineTrain = {
   place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+  lost: null, suggestion: null,
 };
 const engineOf = (state: State, trainId: string): EngineTrain => state.engine.trains[trainId] ?? IDLE;
 
@@ -89,7 +90,7 @@ interface EngineProps {
 /** Placing the train, running its plan and calibrating it. */
 function EngineControls({ train, state, send, placing, onPlace }: EngineProps) {
   const engine = engineOf(state, train.id);
-  const { run, place, manualSwitch } = engine;
+  const { run, place, manualSwitch, lost, suggestion } = engine;
   const trainId = train.id;
   const idle = run === 'idle';
   const placed = idle && place !== null;
@@ -99,12 +100,37 @@ function EngineControls({ train, state, send, placing, onPlace }: EngineProps) {
       {t(label)}
     </button>
   );
+  const sensorName = (sensorId: string) =>
+    state.config.sensors.find((sensor) => sensor.id === sensorId)?.name || sensorId;
+  const name = train.name || t('unnamed');
+  const remove = () => {
+    // A lost train's blocks are released wherever it is, so the user has to look first.
+    if (lost && !window.confirm(t('drive.removeLostConfirm', { name }))) return;
+    send({ type: 'unplaceTrain', trainId });
+  };
   const calibrate = (mark: 'start' | 'passing' | 'atStop' | 'stop') => () =>
     send({ type: 'calibrate', trainId, mark });
 
   return (
     <>
+      {lost && <p>{t('drive.lost', { name, sensor: sensorName(lost.sensorId) })}</p>}
       {train.timingsStale && <p>{t('drive.recalibrate')}</p>}
+      {suggestion && (
+        <>
+          <p>
+            {t(suggestion.ratio > 1 ? 'drive.suggestionSlower' : 'drive.suggestionFaster', {
+              name,
+              n: Math.round(Math.abs(suggestion.ratio - 1) * 100),
+              from: sensorName(suggestion.from),
+              to: sensorName(suggestion.to),
+            })}
+          </p>
+          <div className="row">
+            {button('drive.adjustTimes', () => send({ type: 'acceptSuggestion', trainId }))}
+            {button('dismiss', () => send({ type: 'dismissSuggestion', trainId }))}
+          </div>
+        </>
+      )}
       {step && <p>{step}</p>}
       {engine.waiting && <p>{engine.waiting}</p>}
       {manualSwitch && (
@@ -117,17 +143,22 @@ function EngineControls({ train, state, send, placing, onPlace }: EngineProps) {
       )}
       {placing && <p>{t('drive.tapStopPoint')}</p>}
       <div className="row">
-        {(idle || placing) && (
+        {(idle || placing || lost) && (
           <button type="button" aria-pressed={placing} onClick={onPlace}>
             {t('drive.place')}
           </button>
         )}
-        {placed && button('remove', () => send({ type: 'unplaceTrain', trainId }))}
+        {(placed || lost) && button('remove', remove)}
         {placed &&
           state.config.plans.some((plan) => plan.trainId === trainId) &&
           button('drive.start', () => send({ type: 'startPlan', trainId }))}
         {run === 'plan' && button('drive.pause', () => send({ type: 'pausePlan', trainId }))}
-        {run === 'paused' && button('drive.resume', () => send({ type: 'resumePlan', trainId }))}
+        {run === 'paused' && (
+          // A lost train has to be placed first.
+          <button type="button" disabled={lost !== null} onClick={() => send({ type: 'resumePlan', trainId })}>
+            {t('drive.resume')}
+          </button>
+        )}
         {(run === 'plan' || run === 'paused') && button('stop', () => send({ type: 'stopPlan', trainId }))}
         {placed && button('drive.calibrate', calibrate('start'))}
         {run === 'calibrating' && (

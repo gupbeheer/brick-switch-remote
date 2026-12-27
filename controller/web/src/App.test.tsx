@@ -71,11 +71,11 @@ describe('App with unsaved track changes', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const state = {
       config: {
-        version: 4, devices: [], drivers: {}, switches: [], trains: [], lights: [], signals: [],
+        version: 5, devices: [], drivers: {}, switches: [], trains: [], lights: [], sensors: [], signals: [],
         plans: [], engine: { marginMs: 2000 }, hasPin: false,
       },
-      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
-      drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [], busy: [], errors: [],
+      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
+      drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [], busy: [], sensorHits: {}, errors: [],
       simulation: null,
     };
     render(<App />);
@@ -118,12 +118,12 @@ describe('App in test mode', () => {
   const receive = (simulation: unknown) => {
     const state = {
       config: {
-        version: 4, devices: [], drivers: {}, switches: [], trains: [], lights: [], signals: [],
+        version: 5, devices: [], drivers: {}, switches: [], trains: [], lights: [], sensors: [], signals: [],
         plans: [], engine: { marginMs: 2000 }, hasPin: false,
       },
-      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
+      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
       drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [],
-      busy: [], engine: { trains: {}, reserved: {} }, errors: [], simulation,
+      busy: [], sensorHits: {}, engine: { trains: {}, reserved: {} }, errors: [], simulation,
     };
     act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));
   };

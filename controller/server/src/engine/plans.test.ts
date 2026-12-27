@@ -39,7 +39,7 @@ function block(
 }
 
 const layoutOf = (cells: Cell[], blocks: Block[]): Layout =>
-  ({ version: 1, width: 16, height: 16, cells, blocks, lamps: [], signals: [] });
+  ({ version: 1, width: 16, height: 16, cells, blocks, lamps: [], signals: [], sensors: [] });
 
 /** An oval of twelve cells, clockwise: north (slow), east (fast), south (crawl), west (normal). */
 function oval(): Layout {
@@ -181,6 +181,11 @@ function setup(layout: Layout, trains: TrainConfig[], plans: PlanConfig[], posit
     saveTimings: async () => {},
     changed: () => {},
     report: (message) => {
+      reports.push(message);
+    },
+    speeds: () => ({}),
+    handDriven: () => false,
+    emergencyStop: (message) => {
       reports.push(message);
     },
   };

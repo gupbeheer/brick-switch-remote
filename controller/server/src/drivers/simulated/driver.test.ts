@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CLASS_SPEEDS } from '../../layout/geometry.ts';
 import { driverContract } from '../contract.ts';
 import { DRIVER_INFOS, driverInfos } from '../index.ts';
-import type { DriverConfig, LightConfig, SwitchConfig, TrainConfig } from '../types.ts';
+import type { DriverConfig, LightConfig, SensorConfig, SwitchConfig, TrainConfig } from '../types.ts';
 import { SimulatedDriver } from './driver.ts';
 import { SIMULATED_INFO } from './info.ts';
 
@@ -27,6 +27,7 @@ const config = (part: Partial<DriverConfig> = {}): DriverConfig => ({
   trains: [],
   switches: [],
   lights: [],
+  sensors: [],
   ...part,
 });
 
@@ -44,6 +45,19 @@ driverContract('simulated', async () => {
       expectOldStopped: () => expect(setSpeed.mock.calls.at(-1)).toEqual([old, 0]),
     },
   };
+});
+
+const sensor = (id: string, broken: boolean): SensorConfig => ({ id, name: id, deviceId: 'd1', settings: { broken } });
+
+it('sends no hit for a broken sensor', () => {
+  const driver = new SimulatedDriver();
+  const hits: string[] = [];
+  driver.onSensor((id) => hits.push(id));
+  driver.configureSensors([sensor('g1', true), sensor('g2', false)]);
+  driver.hit('g1');
+  driver.hit('g2');
+  driver.hit('nope');
+  expect(hits).toEqual(['g2']);
 });
 
 describe('SimulatedDriver', () => {

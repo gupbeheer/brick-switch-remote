@@ -53,6 +53,7 @@ Step by step: [user guide](controller/docs/user-guide.md).
 
 - Lights and signals on A Series outputs: by hand, from the drawing, or following a switch or train.
 - Plans: trains drive to blocks, wait and reverse on their own, with routes, block reservation and switch setting, positioned by times you measure once per train.
+- Sensors: hall sensors or light gates on ESP32 boards correct the timings of running trains, stop a train that went missing and suggest new times.
 - Test mode: try a track, its switches, signals and plans on simulated hardware before you build it (`npm run simulate`).
 
 ## Status

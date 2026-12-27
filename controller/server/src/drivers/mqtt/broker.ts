@@ -89,7 +89,7 @@ export async function startBroker(options: {
 
     authorizePublish: (client, packet, done) => {
       const board = who(client);
-      const match = /^seinhuis\/([^/]+)\/(?:status|switch\/\d{1,2}\/state)$/.exec(packet.topic);
+      const match = /^seinhuis\/([^/]+)\/(?:status|switch\/\d{1,2}\/state|sensor\/\d{1,2}\/hit)$/.exec(packet.topic);
       if (board === null || (board !== undefined && match?.[1] === board)) done(null);
       else done(new Error(`not allowed to publish ${packet.topic}`));
     },

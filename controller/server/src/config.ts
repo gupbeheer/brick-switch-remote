@@ -1,7 +1,7 @@
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { backupPath } from './backup.ts';
-import { parseSettings } from './drivers/fields.ts';
+import { parseSettings, sensorFieldsOf } from './drivers/fields.ts';
 import type {
   Condition,
   DeviceConfig,
@@ -10,6 +10,7 @@ import type {
   LightConfig,
   PlanConfig,
   Role,
+  SensorConfig,
   Settings,
   SignalConfig,
   Step,
@@ -21,16 +22,17 @@ import { DEFAULT_CLASS_SPEEDS, SPEED_CLASSES } from './layout/geometry.ts';
 import { ASPECTS } from './lights.ts';
 
 export { DEFAULT_CLASS_SPEEDS };
-export type { DeviceConfig, LightConfig, PlanConfig, SignalConfig, SwitchConfig, TrainConfig };
+export type { DeviceConfig, LightConfig, PlanConfig, SensorConfig, SignalConfig, SwitchConfig, TrainConfig };
 export const DEFAULT_MARGIN_MS = 2000;
 
 export interface Config {
-  version: 4;
+  version: 5;
   drivers: Record<string, Settings>; // driverFields per driver id
   devices: DeviceConfig[];
   trains: TrainConfig[];
   switches: SwitchConfig[];
   lights: LightConfig[];
+  sensors: SensorConfig[];
   signals: SignalConfig[];
   plans: PlanConfig[]; // at most one per train
   engine: { marginMs: number }; // how long a block stays reserved after its train left it
@@ -48,12 +50,13 @@ const PORT_KEY = /^\d+,\d+,[0-7]$/;
 
 export function emptyConfig(): Config {
   return {
-    version: 4,
+    version: 5,
     drivers: {},
     devices: [],
     trains: [],
     switches: [],
     lights: [],
+    sensors: [],
     signals: [],
     plans: [],
     engine: { marginMs: DEFAULT_MARGIN_MS },
@@ -281,12 +284,12 @@ function parsePin(value: unknown): string | null {
 }
 
 /**
- * Checks a version 4 config. `old` is the config it replaces, for secrets that are kept.
+ * Checks a version 5 config. `old` is the config it replaces, for secrets that are kept.
  * The cross-item rules of the drivers are not checked here.
  */
 export function parseConfig(json: unknown, infos: readonly DriverInfo[], old?: Config): Config {
   const root = record(json, 'config');
-  if (root.version !== 4) throw invalid('version');
+  if (root.version !== 5) throw invalid('version');
   const infoOf = (driver: unknown) => infos.find((info) => info.id === driver);
 
   const given = record(root.drivers, 'drivers');
@@ -312,10 +315,10 @@ export function parseConfig(json: unknown, infos: readonly DriverInfo[], old?: C
     };
   });
 
-  /** A train, switch or light: its device's driver must have the role, and gives the fields. */
+  /** A train, switch, light or sensor: its device's driver must have the role, and gives the fields. */
   const items = <Extra extends object>(
     role: Role,
-    key: 'trains' | 'switches' | 'lights',
+    key: 'trains' | 'switches' | 'lights' | 'sensors',
     more: (item: Record<string, unknown>, at: string) => Extra,
   ) =>
     list(root[key], key, (item, at) => {
@@ -326,7 +329,12 @@ export function parseConfig(json: unknown, infos: readonly DriverInfo[], old?: C
       if (!info.roles.includes(role)) throw invalid(`${at}.deviceId: driver ${info.id} has no ${key}`);
       const itemId = id(item.id, `${at}.id`);
       const before = old?.[key].find((other) => other.id === itemId && other.deviceId === deviceId);
-      const fields = { train: info.trainFields, switch: info.switchFields, light: info.lightFields }[role];
+      const fields = {
+        train: info.trainFields,
+        switch: info.switchFields,
+        light: info.lightFields,
+        sensor: sensorFieldsOf(info),
+      }[role];
       return {
         id: itemId,
         name: name(item.name, `${at}.name`),
@@ -340,14 +348,16 @@ export function parseConfig(json: unknown, infos: readonly DriverInfo[], old?: C
   const switches = items('switch', 'switches', () => ({}));
   const targets = { trains, switches };
   const lights = items('light', 'lights', (item, at) => ({ follow: parseFollow(item.follow, `${at}.follow`, targets) }));
+  const sensors = items('sensor', 'sensors', () => ({}));
 
   return {
-    version: 4,
+    version: 5,
     drivers,
     devices,
     trains,
     switches,
     lights,
+    sensors,
     signals: parseSignals(root.signals, lights, targets),
     plans: parsePlans(root.plans === undefined ? [] : root.plans, trains),
     engine: parseEngine(root.engine === undefined ? { marginMs: DEFAULT_MARGIN_MS } : root.engine),
@@ -405,8 +415,13 @@ export function convertV1(json: unknown): Config {
 }
 
 /** Version 3 had no plans and no engine settings; `parseConfig` fills the new train fields. */
-function toVersionFour(root: Record<string, unknown>): unknown {
+function toVersionFour(root: Record<string, unknown>): Record<string, unknown> {
   return { ...root, version: 4, plans: [], engine: { marginMs: DEFAULT_MARGIN_MS } };
+}
+
+/** Version 4 had no sensors. */
+function toVersionFive(root: Record<string, unknown>): Record<string, unknown> {
+  return { ...root, version: 5, sensors: [] };
 }
 
 let saves = 0;
@@ -425,9 +440,10 @@ async function replace(path: string, content: string | Buffer): Promise<void> {
 }
 
 /**
- * A missing file gives an empty config. A part 1, version 2 or version 3 file is converted and
- * saved, after a copy of it goes to `config.v1.json.bak`, `config.v2.json.bak` or
- * `config.v3.json.bak` (the last two never overwrite an earlier one). An unusable file is moved aside (see `backupPath`), with a warning.
+ * A missing file gives an empty config. A part 1 file or one of version 2, 3 or 4 is converted and
+ * saved, after a copy of it goes to `config.v1.json.bak`, `config.v2.json.bak`,
+ * `config.v3.json.bak` or `config.v4.json.bak` (only the v1 copy is ever overwritten).
+ * An unusable file is moved aside (see `backupPath`), with a warning.
  */
 export async function loadConfig(
   path: string,
@@ -441,7 +457,7 @@ export async function loadConfig(
     throw error;
   }
   let config: Config;
-  let converted: 1 | 2 | 3 | null = null;
+  let converted: 1 | 2 | 3 | 4 | null = null;
   try {
     let json: unknown = JSON.parse(content.toString('utf8'));
     const root = record(json, 'config');
@@ -450,10 +466,13 @@ export async function loadConfig(
       json = convertV1(json);
     } else if (root.version === 2) {
       converted = 2;
-      json = toVersionFour({ ...root, lights: [], signals: [] });
+      json = toVersionFive(toVersionFour({ ...root, lights: [], signals: [] }));
     } else if (root.version === 3) {
       converted = 3;
-      json = toVersionFour(root);
+      json = toVersionFive(toVersionFour(root));
+    } else if (root.version === 4) {
+      converted = 4;
+      json = toVersionFive(root);
     }
     config = parseConfig(json, infos);
   } catch (error) {

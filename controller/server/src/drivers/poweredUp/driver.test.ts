@@ -17,6 +17,7 @@ function config(): DriverConfig {
     trains: [train],
     switches: [],
     lights: [],
+    sensors: [],
   };
 }
 

@@ -7,6 +7,8 @@ import {
   type Config,
 } from './config.ts';
 import { DRIVER_INFOS } from './drivers/index.ts';
+import { MQTT_INFO } from './drivers/mqtt/info.ts';
+import type { DriverInfo } from './drivers/types.ts';
 
 const switchSettings = { output: 'A', power: 60, ms: 50, straightIsForward: true };
 
@@ -18,7 +20,7 @@ const uncalibrated = () => ({
 });
 
 const sample = (): Config => ({
-  version: 4,
+  version: 5,
   drivers: { mqtt: { boardPassword: 'secret-password' } },
   devices: [
     { id: 'box1', name: 'Yard', driver: 'aseries', settings: {} },
@@ -34,6 +36,7 @@ const sample = (): Config => ({
     { id: 's2', name: 'Depot', deviceId: 'esp1', settings: { index: 3 } },
   ],
   lights: [],
+  sensors: [],
   signals: [],
   plans: [],
   engine: { marginMs: 2000 },
@@ -66,7 +69,7 @@ const partOne = () => ({
 });
 
 const converted = (): Config => ({
-  version: 4,
+  version: 5,
   drivers: { mqtt: { boardPassword: '' } },
   devices: [
     { id: 'box1', name: 'Yard', driver: 'aseries', settings: {} },
@@ -85,6 +88,7 @@ const converted = (): Config => ({
     { id: 's3', name: 'Three', deviceId: 'box2', settings: { output: 'A', power: 35, ms: 10, straightIsForward: true } },
   ],
   lights: [],
+  sensors: [],
   signals: [],
   plans: [],
   engine: { marginMs: 2000 },
@@ -128,7 +132,8 @@ describe('parseConfig', () => {
 
   it.each([
     [null, 'config'],
-    [{ ...sample(), version: 5 }, 'version'],
+    [{ ...sample(), version: 6 }, 'version'],
+    [{ ...sample(), sensors: undefined }, 'sensors'],
     [{ ...sample(), lights: undefined }, 'lights'],
     [{ ...sample(), signals: {} }, 'signals'],
     [{ ...sample(), drivers: [] }, 'drivers'],
@@ -299,7 +304,7 @@ describe('parseConfig signals', () => {
       .toThrow('signals[1].id: duplicate');
   });
 
-  it.each([2, 3])('refuses version %i, which only loadConfig converts', (version) => {
+  it.each([2, 3, 4])('refuses version %i, which only loadConfig converts', (version) => {
     expect(() => parse({ ...sample(), version })).toThrow('invalid config: version');
   });
 
@@ -318,6 +323,41 @@ describe('parseConfig signals', () => {
   it('refuses a block as something a light follows', () => {
     const lights = [light('l1', { follow: { kind: 'block', blockId: 'b1', onWhen: 'free' } })];
     expect(() => parse({ ...sample(), lights })).toThrow('lights[0].follow.kind');
+  });
+});
+
+describe('parseConfig sensors', () => {
+  const sensorInfo: DriverInfo = {
+    ...MQTT_INFO,
+    roles: ['switch', 'sensor'],
+    sensorFields: [{ key: 'index', type: 'number', min: 0, max: 31, step: 1, default: 0 }],
+  };
+  const infos = DRIVER_INFOS.map((info) => (info.id === 'mqtt' ? sensorInfo : info));
+  const sensor = (more: Record<string, unknown> = {}) => ({
+    id: 'g1', name: 'Gate', deviceId: 'esp1', settings: { index: 3 }, ...more,
+  });
+  const withSensors = (...sensors: unknown[]): unknown => ({ ...sample(), sensors });
+
+  it('parses a version 5 config with sensors', () => {
+    const config = parseConfig(withSensors(sensor()), infos);
+    expect(config.sensors).toStrictEqual([sensor({ settings: { debounceMs: 2000, index: 3 } })]);
+    expect(parseConfig(JSON.parse(JSON.stringify(config)), infos)).toStrictEqual(config);
+  });
+
+  it.each([200, 10000])('accepts a debounce of %i ms', (debounceMs) => {
+    const config = parseConfig(withSensors(sensor({ settings: { debounceMs } })), infos);
+    expect(config.sensors[0]!.settings).toEqual({ debounceMs, index: 0 });
+  });
+
+  it.each([100, 10001, 250])('refuses bad sensors: a debounce of %i ms', (debounceMs) => {
+    expect(() => parseConfig(withSensors(sensor({ settings: { debounceMs } })), infos))
+      .toThrow('sensors[0].settings.debounceMs');
+  });
+
+  it('refuses bad sensors: a device whose driver has none, and a duplicate id', () => {
+    expect(() => parseConfig(withSensors(sensor({ deviceId: 'box1' })), infos))
+      .toThrow('sensors[0].deviceId: driver aseries has no sensors');
+    expect(() => parseConfig(withSensors(sensor(), sensor()), infos)).toThrow('sensors[1].id: duplicate');
   });
 });
 
@@ -506,7 +546,7 @@ describe('loadConfig and saveConfig', () => {
     expect(await readdir(dir)).toEqual(['config.json']);
   });
 
-  it.each(['{ not json', '{"boxes": 1}', '{"version": 4}', '{"version": 5}', 'null'])(
+  it.each(['{ not json', '{"boxes": 1}', '{"version": 4}', '{"version": 5}', '{"version": 6}', 'null'])(
     'backs up an unusable file containing %s',
     async (content) => {
       await writeFile(path, content);
@@ -538,8 +578,13 @@ describe('loadConfig and saveConfig', () => {
     await expect(loadConfig(dir, DRIVER_INFOS)).rejects.toThrow('EISDIR');
   });
 
+  const versionFour = () => {
+    const { sensors: _sensors, ...rest } = sample();
+    return { ...rest, version: 4 };
+  };
+
   const versionThree = () => {
-    const { plans: _plans, engine: _engine, ...rest } = sample();
+    const { plans: _plans, engine: _engine, ...rest } = versionFour();
     const trains = rest.trains.map(({ classSpeeds: _s, timings: _t, timingsStale: _st, ...train }) => train);
     return { ...rest, version: 3, trains, switches: [sample().switches[0]] };
   };
@@ -548,6 +593,30 @@ describe('loadConfig and saveConfig', () => {
     const { lights: _lights, signals: _signals, ...rest } = versionThree();
     return { ...rest, version: 2 };
   };
+
+  it('converts version 4 on load', async () => {
+    const original = JSON.stringify(versionFour());
+    await writeFile(path, original);
+    expect(await load()).toEqual({ config: sample(), warning: null });
+    expect((await readdir(dir)).sort()).toEqual(['config.json', 'config.v4.json.bak']);
+    expect(await readFile(join(dir, 'config.v4.json.bak'), 'utf8')).toBe(original);
+    expect((await stat(join(dir, 'config.v4.json.bak'))).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(sample());
+  });
+
+  it('keeps an earlier version 4 copy', async () => {
+    await writeFile(join(dir, 'config.v4.json.bak'), 'earlier');
+    await writeFile(path, JSON.stringify(versionFour()));
+    await load();
+    expect(await readFile(join(dir, 'config.v4.json.bak'), 'utf8')).toBe('earlier');
+    expect(await readFile(join(dir, 'config.v4.json.bak.1'), 'utf8')).toBe(JSON.stringify(versionFour()));
+  });
+
+  it('moves an unusable version 4 file aside without converting it', async () => {
+    await writeFile(path, JSON.stringify({ ...versionFour(), devices: {} }));
+    expect((await load()).warning).toContain('config.json.bak');
+    expect(await readdir(dir)).toEqual(['config.json.bak']);
+  });
 
   it('converts version 3 on load', async () => {
     const original = JSON.stringify(versionThree());

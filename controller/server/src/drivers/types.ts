@@ -1,7 +1,7 @@
 import type { Position } from '../controller.ts';
 import type { SpeedClass } from '../layout/geometry.ts';
 
-export type Role = 'train' | 'switch' | 'light';
+export type Role = 'train' | 'switch' | 'light' | 'sensor';
 
 /** `tuning` marks a field that does not change wiring: a switch keeps its known position. */
 export type Field = { tuning?: boolean } & (
@@ -22,6 +22,7 @@ export interface DriverInfo {
   trainFields: Field[]; // empty when 'train' is not in roles
   switchFields: Field[];
   lightFields: Field[]; // empty when 'light' is not in roles
+  sensorFields: Field[]; // empty when 'sensor' is not in roles; see `sensorFieldsOf`
   deviceActions: string[]; // e.g. ['pair'], ['connect']
   /** The statuses a device action is offered in; an action that is not listed is offered in all. */
   actionWhen?: Record<string, string[]>;
@@ -102,6 +103,13 @@ export interface LightConfig {
   follow: Follow;
 }
 
+export interface SensorConfig {
+  id: string;
+  name: string;
+  deviceId: string;
+  settings: Settings;
+}
+
 export type Aspect = 'stop' | 'go' | 'caution';
 
 export type Condition =
@@ -124,6 +132,7 @@ export interface DriverConfig {
   trains: TrainConfig[];
   switches: SwitchConfig[];
   lights: LightConfig[];
+  sensors: SensorConfig[];
 }
 
 /**
@@ -149,6 +158,10 @@ export interface Driver {
   throwSwitch(item: SwitchConfig, position: Position): Promise<void>; // resolves once the switch is there
   /** Reads everything it needs from `light` before its first await, like `setSpeed`. */
   setLight(light: LightConfig, on: boolean): Promise<void>;
+  /** Only with the sensor role. The sensors of its devices, given whenever `configure` is. */
+  configureSensors?(sensors: SensorConfig[]): void;
+  /** Only with the sensor role. Reports every hit as it arrives, without debouncing. */
+  onSensor?(cb: (sensorId: string) => void): void;
   /** Stops everything this driver moves. Must settle within 1 s; never throws for one failed item. */
   stopAll(): Promise<void>;
   onChange(cb: () => void): void;

@@ -56,6 +56,13 @@ export interface LayoutSignal {
   toward: Point;
 }
 
+/** A trackside sensor on the track of its square. */
+export interface LayoutSensor {
+  x: number;
+  y: number;
+  sensorId: string;
+}
+
 export interface Layout {
   version: number;
   width: number;
@@ -64,11 +71,14 @@ export interface Layout {
   blocks: Block[];
   lamps: Lamp[];
   signals: LayoutSignal[];
+  sensors: LayoutSensor[];
 }
 
 export const SYMBOL_KINDS: readonly SymbolKind[] = [
   'straight', 'curve', 'switch', 'manualSwitch', 'crossing', 'crossingDiagonal', 'buffer',
 ];
+/** The kinds a sensor can be on. */
+export const PLAIN_TRACK: readonly SymbolKind[] = ['straight', 'curve'];
 export const SPEED_CLASSES: readonly SpeedClass[] = ['fast', 'normal', 'slow', 'crawl'];
 
 /** What a new train drives per speed class, in percent. */

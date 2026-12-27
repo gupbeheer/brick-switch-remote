@@ -26,10 +26,11 @@ const points = {
 function state(changes: Partial<State> = {}): State {
   return {
     config: {
-      version: 4,
+      version: 5,
       plans: [],
       engine: { marginMs: 2000 },
       lights: [],
+      sensors: [],
       signals: [],
       drivers: { mqtt: { boardPassword: '' } },
       devices: [hub, box, board],
@@ -37,7 +38,7 @@ function state(changes: Partial<State> = {}): State {
       switches: [points],
       hasPin: false,
     },
-    layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
+    layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
     drivers: [...DRIVER_INFOS],
     devices: {
       d1: { ready: false, status: 'disconnected', battery: 55 },
@@ -51,6 +52,7 @@ function state(changes: Partial<State> = {}): State {
     lights: [],
     signals: [],
     busy: [],
+    sensorHits: {},
     engine: { trains: {}, reserved: {} },
     errors: [],
     simulation: null,
@@ -143,7 +145,7 @@ describe('Settings hardware', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Scan for hubs' }));
     expect(send.mock.calls).toEqual([[{ type: 'driverAction', driver: 'poweredUp', action: 'scan' }]]);
     expect(screen.getByText('Found: Red hub')).toBeTruthy();
-    expect(screen.getAllByText('Add a device first.')).toHaveLength(3);
+    expect(screen.getAllByText('Add a device first.')).toHaveLength(4);
   });
 
   const devicesOf = (name: string) =>
@@ -154,6 +156,33 @@ describe('Settings hardware', () => {
     expect(devicesOf('New switch')).toEqual(['Yard box', 'Station board']);
     expect(devicesOf('Yard entry')).toEqual(['Yard box', 'Station board']);
     expect(devicesOf('New train')).toEqual(['Loco hub', 'Yard box']);
+  });
+
+  it('adds a sensor on a device whose driver has the role', () => {
+    const send = settings();
+    expect(devicesOf('New sensor')).toEqual(['Station board']);
+    expect(field('New sensor', 'Ignore repeats within (ms)').value).toBe('2000');
+    expect(field('New sensor', 'Sensor number').value).toBe('0');
+    change(form('New sensor'), 'Name', 'Gate');
+    submit('New sensor');
+    expect(send.mock.calls).toEqual([
+      [{
+        type: 'saveSensor',
+        sensor: { id: expect.any(String), name: 'Gate', deviceId: 'd3', settings: { debounceMs: 2000, index: 0 } },
+      }],
+    ]);
+    expect(field('New sensor', 'Name').value).toBe('');
+  });
+
+  it('deletes a sensor', () => {
+    const gate = { id: 'n1', name: 'Gate', deviceId: 'd3', settings: { debounceMs: 2000, index: 3 } };
+    const send = settings({ config: { ...state().config, sensors: [gate] } });
+    submit('Gate');
+    fireEvent.click(form('Gate').getByRole('button', { name: 'Delete' }));
+    expect(send.mock.calls).toEqual([
+      [{ type: 'saveSensor', sensor: gate }],
+      [{ type: 'deleteSensor', id: 'n1' }],
+    ]);
   });
 
   it('adds a train with the defaults of its driver', () => {
@@ -687,6 +716,73 @@ describe('Settings in test mode', () => {
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  const SPEED_ERROR = 'Cargo: Speed error in test mode (%)';
+  const SPEED_INPUT = 'Speed error in test mode (%)';
+  const withSpeedError = (speedError: number) => ({
+    ...testMode,
+    engine: {
+      reserved: {},
+      trains: {
+        t1: {
+          place: null, at: null, run: 'idle' as const, step: null, waiting: null, manualSwitch: null,
+          backwards: false, lost: null, suggestion: null, speedError,
+        },
+      },
+    },
+  });
+  const speedInput = () => field(SPEED_ERROR, SPEED_INPUT);
+  const speedText = () => form(SPEED_ERROR).getByRole('heading').textContent;
+
+  it('shows the speed error only in test mode and sends setSpeedError', () => {
+    settings({ config: testMode.config });
+    expect(screen.queryByLabelText(SPEED_INPUT)).toBeNull();
+    cleanup();
+
+    const send = vi.fn();
+    const before = state(withSpeedError(10));
+    const { rerender } = render(<Settings state={before} send={send} serverError={null} />);
+    expect(speedText()).toBe('Runs 10% slower than its times');
+    expect([speedInput().value, speedInput().min, speedInput().max, speedInput().step]).toEqual(['10', '-50', '50', '5']);
+    expect(form(SPEED_ERROR).getByText('Positive means slower.')).toBeTruthy();
+    change(form(SPEED_ERROR), SPEED_INPUT, '20');
+    submit(SPEED_ERROR);
+    expect(send.mock.calls).toEqual([[{ type: 'setSpeedError', trainId: 't1', percent: 20 }]]);
+    rerender(<Settings state={before} send={send} serverError="only in test mode" />);
+    expect(form(SPEED_ERROR).getByRole('alert').textContent).toBe('Error: only in test mode');
+    expect(speedInput().value).toBe('20');
+  });
+
+  it.each([
+    ['en', -15, 'Runs 15% faster than its times', '-15'],
+    ['en', 0, 'Runs on its times', '0'],
+    ['nl', 10, 'Rijdt 10% langzamer dan zijn tijden', '10'],
+    ['nl', -10, 'Rijdt 10% sneller dan zijn tijden', '-10'],
+    ['nl', 0, 'Rijdt volgens zijn tijden', '0'],
+  ])('says in %s how a train with speed error %i runs', (language, speedError, text, value) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    settings(withSpeedError(speedError));
+    const name = language === 'nl' ? 'Snelheidsafwijking in testmodus (%)' : SPEED_INPUT;
+    expect(form(`Cargo: ${name}`).getByRole('heading').textContent).toBe(text);
+    expect(field(`Cargo: ${name}`, name).value).toBe(value);
+  });
+
+  it('follows a speed error from the server, but not over what is being typed', () => {
+    const send = vi.fn();
+    const view = (speedError: number) => <Settings state={state(withSpeedError(speedError))} send={send} serverError={null} />;
+    const { rerender } = render(view(0));
+    rerender(view(10));
+    expect(speedInput().value).toBe('10');
+    change(form(SPEED_ERROR), SPEED_INPUT, '30');
+    rerender(view(5));
+    expect(speedInput().value).toBe('30');
+    expect(speedText()).toBe('Runs 5% slower than its times');
+    // Once what was typed is in, it follows again.
+    submit(SPEED_ERROR);
+    rerender(view(30));
+    rerender(view(-25));
+    expect(speedInput().value).toBe('-25');
   });
 
   it('offers no estimate on real hardware', () => {

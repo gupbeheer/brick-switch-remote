@@ -37,6 +37,13 @@ describe('FieldsForm', () => {
     expect(onChange).toHaveBeenLastCalledWith({ ms: '' });
   });
 
+  it('takes labels from sensorFields', () => {
+    const fields: Field[] = [{ key: 'index', type: 'number', min: 0, max: 31, step: 1, default: 0 }];
+    form('mqtt', fields, { index: 0 }, { labels: 'sensorFields' });
+    expect(input('Sensor number').value).toBe('0');
+    expect(screen.queryByLabelText('Switch number')).toBeNull();
+  });
+
   it('draws a boolean as a checkbox', () => {
     const fields: Field[] = [{ key: 'reverse', type: 'boolean', default: false }];
     const onChange = form('aseries', fields, { reverse: false });

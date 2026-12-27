@@ -4,6 +4,7 @@ import {
   BLOCK_COLORS,
   GRID_MAX,
   GRID_MIN,
+  PLAIN_TRACK,
   cellAt,
   points,
   type Block,
@@ -33,7 +34,8 @@ export type Edit =
   | { type: 'link'; x: number; y: number; switchId: string | null }
   | { type: 'resize'; width: number; height: number }
   | { type: 'lamp'; x: number; y: number; lightId: string | null }
-  | { type: 'signal'; x: number; y: number; signalId: string | null; toward: Point };
+  | { type: 'signal'; x: number; y: number; signalId: string | null; toward: Point }
+  | { type: 'sensor'; x: number; y: number; sensorId: string | null };
 
 export interface Draft {
   layout: Layout;
@@ -188,6 +190,28 @@ function placeSignal(layout: Layout, x: number, y: number, signalId: string | nu
   return { ...layout, signals: [...signals, { x, y, signalId, toward }] };
 }
 
+/** Throws unless a sensor may be on this square: plain track that belongs to a block. */
+export function sensorSquare(layout: Layout, x: number, y: number): void {
+  if (!PLAIN_TRACK.includes(existingCell(layout, x, y).kind)) throw new Error('not plain track');
+  if (!blockAt(layout, { x, y })) throw new Error('not in a block');
+}
+
+/** One sensor per square and each on one square: the sensor's mark moves here. */
+function placeSensor(layout: Layout, x: number, y: number, sensorId: string | null): Layout {
+  if (sensorId !== null) sensorSquare(layout, x, y);
+  const sensors = layout.sensors.filter((item) => !samePlace(item, { x, y }) && item.sensorId !== sensorId);
+  return { ...layout, sensors: sensorId === null ? sensors : [...sensors, { x, y, sensorId }] };
+}
+
+/** An edit can take the track or the block from under a sensor; such a sensor goes with it. */
+function dropSensors(layout: Layout): Layout {
+  const sensors = layout.sensors.filter((item) => {
+    const kind = cellAt(layout, item.x, item.y)?.kind;
+    return kind !== undefined && PLAIN_TRACK.includes(kind) && blockAt(layout, item) !== undefined;
+  });
+  return { ...layout, sensors };
+}
+
 function resize(layout: Layout, width: number, height: number): Layout {
   const valid = (n: number) => Number.isInteger(n) && n >= GRID_MIN && n <= GRID_MAX;
   if (!valid(width) || !valid(height)) throw new Error(`the grid is ${GRID_MIN} to ${GRID_MAX} cells per side`);
@@ -248,6 +272,8 @@ function edit(layout: Layout, e: Edit): Layout {
       return placeLamp(layout, e.x, e.y, e.lightId);
     case 'signal':
       return placeSignal(layout, e.x, e.y, e.signalId, e.toward);
+    case 'sensor':
+      return placeSensor(layout, e.x, e.y, e.sensorId);
   }
 }
 
@@ -255,7 +281,7 @@ export const newDraft = (layout: Layout): Draft => ({ layout, past: [], future: 
 
 /** Throws for a refused edit. An edit that changes nothing adds no undo step. */
 export function apply(d: Draft, e: Edit): Draft {
-  const layout = edit(d.layout, e);
+  const layout = dropSensors(edit(d.layout, e));
   if (same(layout, d.layout)) return d;
   return { layout, past: [...d.past, d.layout].slice(-HISTORY), future: [] };
 }

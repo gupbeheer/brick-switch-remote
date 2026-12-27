@@ -150,15 +150,18 @@ describe('MQTT broker connections that fail after the password check', () => {
 });
 
 describe('MQTT broker topic rules', () => {
-  it('passes a board its own status and switch state', async () => {
+  it('passes a board its own status, switch state and sensor hits', async () => {
     const { got } = await listen();
     const board = await connect(BOARD);
     await board.publishAsync('seinhuis/b1/status', 'online', { qos: 1, retain: true });
     await board.publishAsync('seinhuis/b1/switch/3/state', 'turn', { qos: 1, retain: true });
-    await expect.poll(() => got).toEqual(['seinhuis/b1/status online', 'seinhuis/b1/switch/3/state turn']);
+    await board.publishAsync('seinhuis/b1/sensor/3/hit', 'hit', { qos: 0 });
+    await expect
+      .poll(() => got)
+      .toEqual(['seinhuis/b1/status online', 'seinhuis/b1/switch/3/state turn', 'seinhuis/b1/sensor/3/hit hit']);
   });
 
-  it.each(['seinhuis/b2/status', 'seinhuis/b1/switch/3/set', 'seinhuis/b2/switch/3/state', 'other/topic'])(
+  it.each(['seinhuis/b2/status', 'seinhuis/b1/switch/3/set', 'seinhuis/b2/switch/3/state', 'seinhuis/b2/sensor/3/hit', 'other/topic'])(
     'drops a board publishing %s',
     async (topic) => {
       const { got } = await listen();

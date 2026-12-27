@@ -106,6 +106,7 @@ const error = (message: string) => ({ type: 'error', message });
 
 const light = { id: 'l1', name: 'Lamp', deviceId: 'd1', settings: { port: 'B' }, follow: { kind: 'manual' } };
 const signal = { id: 'g1', name: 'Exit', lights: { stop: 'l1' }, mode: 'manual', rules: [] };
+const sensor = { id: 'q1', name: 'Gate', deviceId: 'd1', settings: { debounceMs: 2000 } };
 
 /** Each light and signal message with the arguments its controller method gets. */
 const lightMessages = [
@@ -115,6 +116,8 @@ const lightMessages = [
   { method: 'deleteLight', message: { type: 'deleteLight', id: 'l1' }, args: ['l1'] },
   { method: 'saveSignal', message: { type: 'saveSignal', signal }, args: [signal] },
   { method: 'deleteSignal', message: { type: 'deleteSignal', id: 'g1' }, args: ['g1'] },
+  { method: 'saveSensor', message: { type: 'saveSensor', sensor }, args: [sensor] },
+  { method: 'deleteSensor', message: { type: 'deleteSensor', id: 'q1' }, args: ['q1'] },
 ] as const;
 
 const plan = { trainId: 't1', steps: [{ kind: 'wait', seconds: 5 }], repeat: false };
@@ -140,6 +143,9 @@ const engineMessages = [
     message: { type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 },
     args: ['t1', 2],
   },
+  { method: 'acceptSuggestion', message: { type: 'acceptSuggestion', trainId: 't1' }, args: ['t1'] },
+  { method: 'dismissSuggestion', message: { type: 'dismissSuggestion', trainId: 't1' }, args: ['t1'] },
+  { method: 'setSpeedError', message: { type: 'setSpeedError', trainId: 't1', percent: 20 }, args: ['t1', 20] },
 ] as const;
 
 describe('without a PIN', () => {
@@ -164,7 +170,7 @@ describe('without a PIN', () => {
     const client = await connect();
     await client.next();
     client.send({ type: 'deleteDevice', id: 'b1' });
-    expect(await client.next()).toEqual(error('device still has trains, switches or lights'));
+    expect(await client.next()).toEqual(error('device still has trains, switches, lights or sensors'));
     client.send({ type: 'saveTrain', train: { id: 't2' } });
     expect(await client.next()).toEqual(error('invalid config: trains[1].deviceId'));
   });
@@ -314,6 +320,8 @@ describe('with a PIN', () => {
     client.send({ type: 'setSpeedUp', factor: 5 });
     expect(await client.next()).toEqual(error('only in test mode'));
     client.send({ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 });
+    expect(await client.next()).toEqual(error('only in test mode'));
+    client.send({ type: 'setSpeedError', trainId: 't1', percent: 20 });
     expect(await client.next()).toEqual(error('only in test mode'));
   });
 

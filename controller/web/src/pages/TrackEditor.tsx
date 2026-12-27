@@ -2,12 +2,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import type { State } from '../../../server/src/controller.ts';
-import { BLOCK_COLORS, SPEED_CLASSES, SYMBOL_KINDS, cellAt, openEnds, points } from '../../../server/src/layout/geometry.ts';
+import { BLOCK_COLORS, SPEED_CLASSES, PLAIN_TRACK, SYMBOL_KINDS, cellAt, openEnds, points } from '../../../server/src/layout/geometry.ts';
 import type { Cell, Hand, Layout, Point, SpeedClass, SymbolKind } from '../../../server/src/layout/geometry.ts';
 import { ASPECTS } from '../../../server/src/lights.ts';
 import { t } from '../i18n/i18n.ts';
 import { TrackDrawing } from '../track/TrackDrawing.tsx';
-import { apply, canRedo, canUndo, isDirty, newDraft, redo, undo } from '../track/draft.ts';
+import { apply, canRedo, canUndo, isDirty, newDraft, redo, sensorSquare, undo } from '../track/draft.ts';
 import type { Draft, Edit, Tool } from '../track/draft.ts';
 import type { Send } from '../useServer.ts';
 
@@ -17,8 +17,8 @@ type Mode = (typeof MODES)[number];
 const MODE_KEYS: Record<Mode, string> = {
   track: 'modeTrack', blocks: 'modeBlocks', stops: 'modeStops', links: 'modeLinks', lights: 'modeLights',
 };
-const LIGHT_TOOLS = ['lamp', 'signal'] as const;
-const LIGHT_TOOL_KEYS = { lamp: 'toolLamp', signal: 'toolSignal' };
+const LIGHT_TOOLS = ['lamp', 'signal', 'sensor'] as const;
+const LIGHT_TOOL_KEYS = { lamp: 'toolLamp', signal: 'toolSignal', sensor: 'toolSensor' };
 /** The eight directions of travel, in the order of `Point`. */
 const DIRECTIONS: ReadonlyArray<{ point: Point; key: string; arrow: string }> = [
   { point: 0, key: 'toward.up', arrow: '↑' },
@@ -56,7 +56,9 @@ const REFUSALS: Record<string, string> = {
   'the grid is 4 to 64 cells per side': 'refusedGridSize',
   'cells outside the new size': 'refusedShrink',
   'no track there': 'refusedNoTrack',
+  'not plain track': 'refusedPlainTrack',
 };
+const refusalOf = (error: unknown): string => REFUSALS[(error as Error).message] ?? 'refused';
 /** The server's refusal of a save that is based on an older version. */
 const CHANGED_ELSEWHERE = 'the layout was changed elsewhere';
 
@@ -131,7 +133,7 @@ function ToolIcon({ tool }: { tool: Tool }) {
   const cell: Cell = { x: 0, y: 0, rotation: 0, ...tool };
   return (
     <span aria-hidden="true">
-      <TrackDrawing layout={{ version: 0, width: 1, height: 1, cells: [cell], blocks: [], lamps: [], signals: [] }} cellPx={32} crop={false} />
+      <TrackDrawing layout={{ version: 0, width: 1, height: 1, cells: [cell], blocks: [], lamps: [], signals: [], sensors: [] }} cellPx={32} crop={false} />
     </span>
   );
 }
@@ -215,7 +217,7 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
       setRefusal(null);
       return true;
     } catch (error) {
-      setRefusal(REFUSALS[(error as Error).message] ?? 'refused');
+      setRefusal(refusalOf(error));
       return false;
     }
   }
@@ -229,10 +231,16 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
   // Lamps and signals likewise: theirs can be deleted in Settings while the draft is unsaved.
   const brokenLamps = layout.lamps.filter((lamp) => !state.config.lights.some((l) => l.id === lamp.lightId)).length;
   const brokenSignals = layout.signals.filter((item) => !state.config.signals.some((s) => s.id === item.signalId)).length;
+  const brokenSensors = layout.sensors.filter((item) => !state.config.sensors.some((s) => s.id === item.sensorId)).length;
   const hasStopPoint = layout.blocks.some((b) => b.stopPoints.some((s) => s.x === selected?.x && s.y === selected.y));
 
   const lampHere = layout.lamps.find((item) => item.x === selected?.x && item.y === selected.y);
   const signalHere = layout.signals.find((item) => item.x === selected?.x && item.y === selected.y);
+  const sensorHere = layout.sensors.find((item) => item.x === selected?.x && item.y === selected.y);
+  const sensorFits =
+    selectedCell !== undefined &&
+    PLAIN_TRACK.includes(selectedCell.kind) &&
+    layout.blocks.some((b) => b.cells.some((c) => c.x === selectedCell.x && c.y === selectedCell.y));
   // A new signal takes the direction last chosen, or else one the track of its square has.
   const toward: Point = signalHere?.toward ?? direction ?? (selectedCell ? points(selectedCell)[0]! : 2);
   const lights = Object.fromEntries(state.lights.map((light) => [light.id, light.on]));
@@ -250,6 +258,18 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
     if (selected && signalHere) edit({ type: 'signal', ...selected, signalId: signalHere.signalId, toward: next });
   }
 
+  function tapSensor(x: number, y: number): void {
+    const again = selected?.x === x && selected.y === y;
+    if (again && sensorHere) edit({ type: 'sensor', x, y, sensorId: null });
+    else {
+      try {
+        sensorSquare(layout, x, y);
+      } catch (error) {
+        setRefusal(refusalOf(error));
+      }
+    }
+  }
+
   function tap(x: number, y: number): void {
     // A disabled fieldset does not stop clicks on the drawing.
     if (grid.current?.closest('fieldset:disabled')) return;
@@ -262,6 +282,7 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
       else setRefusal('chooseBlock');
     } else if (mode === 'lights') {
       if (lightTool === 'signal' && !cellAt(layout, x, y)) setRefusal('refusedNoTrack');
+      if (lightTool === 'sensor') tapSensor(x, y);
     } else {
       const cell = cellAt(layout, x, y);
       if (cell?.kind !== 'switch') setRefusal(cell ? 'refusedLink' : 'refusedEmptyCell');
@@ -344,7 +365,7 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
         <button type="button" disabled={!canRedo(draft)} onClick={() => setSession({ ...session, draft: redo(draft) })}>
           {t('redo')}
         </button>
-        <button type="button" disabled={!dirty || saving || broken + brokenLamps + brokenSignals > 0} onClick={save}>
+        <button type="button" disabled={!dirty || saving || broken + brokenLamps + brokenSignals + brokenSensors > 0} onClick={save}>
           {t('save')}
         </button>
         <button
@@ -360,9 +381,10 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
         {broken > 0 && <span>{t('missingSwitches', { count: broken })}</span>}
         {brokenLamps > 0 && <span>{t('missingLights', { count: brokenLamps })}</span>}
         {brokenSignals > 0 && <span>{t('missingSignals', { count: brokenSignals })}</span>}
+        {brokenSensors > 0 && <span>{t('missingSensors', { count: brokenSensors })}</span>}
       </Row>
       {broken > 0 && <p>{t('fixMissingFirst')}</p>}
-      {brokenLamps + brokenSignals > 0 && <p>{t('fixMissingLightsFirst')}</p>}
+      {brokenLamps + brokenSignals + brokenSensors > 0 && <p>{t('fixMissingLightsFirst')}</p>}
 
       {mode === 'track' && (
         <Row>
@@ -588,6 +610,19 @@ export function TrackEditor({ state, send, serverError, connected = true }: Prop
               </>
             ) : (
               <p>{t('chooseSignal')}</p>
+            ))}
+          {lightTool === 'sensor' &&
+            (selected && sensorFits ? (
+              <Choices
+                label={t('sensor')}
+                unnamed={t('sensor')}
+                items={state.config.sensors}
+                here={sensorHere?.sensorId}
+                placed={layout.sensors.map((item) => item.sensorId)}
+                onChoose={(sensorId) => edit({ type: 'sensor', ...selected, sensorId })}
+              />
+            ) : (
+              <p>{t('chooseSensor')}</p>
             ))}
         </>
       )}

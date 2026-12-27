@@ -24,10 +24,11 @@ const hub = { id: 'h', name: 'Loco hub', driver: 'poweredUp', settings: { hubId:
 function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): State {
   return {
     config: {
-      version: 4,
+      version: 5,
       plans: [],
       engine: { marginMs: 2000 },
       lights: [],
+      sensors: [],
       signals: [],
       drivers: {},
       devices: [box],
@@ -35,7 +36,7 @@ function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): 
       trains: [],
       hasPin: false,
     },
-    layout: { version: 1, width: 24, height: 16, cells, blocks: [], lamps: [], signals: [] },
+    layout: { version: 1, width: 24, height: 16, cells, blocks: [], lamps: [], signals: [], sensors: [] },
     drivers: [...DRIVER_INFOS],
     devices: { b: { ready: true, status: 'paired' } },
     found: {},
@@ -45,6 +46,7 @@ function state(cells: Cell[] = [linked, manual], changes: Partial<State> = {}): 
     lights: [],
     signals: [],
     busy: [],
+    sensorHits: {},
     engine: { trains: {}, reserved: {} },
     errors: [],
     simulation: null,
@@ -403,12 +405,47 @@ describe('DriveTrack', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('flashes a sensor for 1 s on a hit', () => {
+    vi.useFakeTimers();
+    try {
+      const base = state();
+      const hit = (sensorHits: State['sensorHits']) =>
+        state(undefined, { layout: { ...base.layout, sensors: [
+          { x: 1, y: 1, sensorId: 'n1' }, { x: 2, y: 1, sensorId: 'n2' },
+        ] }, sensorHits });
+      const send = vi.fn();
+      const view = render(<DriveTrack state={hit({ n1: 100, n2: 100 })} send={send} />);
+      const lit = () => ['n1', 'n2'].filter((id) => document.querySelector(`[data-sensor="${id}"].flash`));
+      const show = (hits: State['sensorHits']) => view.rerender(<DriveTrack state={hit(hits)} send={send} />);
+      const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+      expect(lit()).toEqual([]);
+      show({ n1: 200, n2: 100 });
+      expect(lit()).toEqual(['n1']);
+      pass(600);
+      // A later state with the same value does not flash again.
+      show({ n1: 200, n2: 700 });
+      expect(lit()).toEqual(['n1', 'n2']);
+      pass(399);
+      expect(lit()).toEqual(['n1', 'n2']);
+      pass(1);
+      expect(lit()).toEqual(['n2']);
+      pass(600);
+      expect(lit()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('trains', () => {
     const trainItem = (id: string, name: string) => ({
       id, name, deviceId: 'h', settings: { port: 'A' },
       classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
     });
-    const stopped = { at: null, run: 'idle' as const, step: null, waiting: null, manualSwitch: null, backwards: false };
+    const stopped = {
+      at: null, run: 'idle' as const, step: null, waiting: null, manualSwitch: null, backwards: false,
+      lost: null, suggestion: null,
+    };
 
     /** A block over the switch cells with one stop point each way on 1,1 and one on 2,1. */
     function railway(engine: Partial<State['engine']> = {}): Partial<State> {
@@ -490,6 +527,37 @@ describe('DriveTrack', () => {
     it('outlines no switch when no train waits for one', () => {
       drawing(undefined, railway());
       expect(document.querySelector('[data-hand-switch]')).toBeNull();
+    });
+
+    it('marks the blocks of a lost train', () => {
+      drawing(undefined, railway({
+        trains: { t1: { ...stopped, run: 'paused', place: null, lost: { sensorId: 'n1' } } },
+        reserved: { k1: 't1', k2: 't1' },
+      }));
+      // The test trains are Loco and Shunter.
+      const marks = screen.getAllByRole('img', { name: 'Loco (lost)' });
+      expect(marks.map((mark) => mark.getAttribute('transform'))).toEqual([
+        'translate(72 72) rotate(0)', 'translate(120 72) rotate(0)',
+      ]);
+      expect(marks[0].querySelector('[data-arrow]')).toBeNull();
+      const circle = marks[0].querySelector('circle')!;
+      expect(circle.getAttribute('stroke')).toBe(TRAIN_COLORS[0]);
+    });
+
+    it('draws a lost mark unlike a moving train, with its name in sight', () => {
+      drawing(undefined, railway({
+        trains: {
+          t1: { ...stopped, run: 'paused', place: null, lost: { sensorId: 'n1' } },
+          t2: { ...stopped, run: 'plan', at: 'k2', place: { blockId: 'k1', x: 1, y: 1, toward: 6 } },
+        },
+        reserved: { k1: 't1', k2: 't2' },
+      }));
+      const lost = screen.getByRole('img', { name: 'Loco (lost)' });
+      const moving = screen.getByRole('img', { name: 'Shunter' });
+      expect([...lost.querySelectorAll('text')].map((text) => text.textContent)).toEqual(['?', 'Loco (lost)']);
+      expect(lost.querySelector('circle')!.getAttribute('stroke-dasharray')).not.toBeNull();
+      expect(moving.querySelector('text')).toBeNull();
+      expect(moving.querySelector('circle')!.getAttribute('stroke-dasharray')).toBeNull();
     });
 
     it('shows no stop points and places nothing when not placing', () => {

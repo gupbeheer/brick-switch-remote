@@ -25,9 +25,9 @@ function state(
 ): State {
   return {
     config: {
-      version: 4, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [box], trains: [], switches: [points], lights, signals, hasPin: false,
+      version: 5, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [box], trains: [], switches: [points], lights, sensors: [], signals, hasPin: false,
     },
-    layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
+    layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
     drivers: [...DRIVER_INFOS],
     devices: { d1: { ready: true, status: 'paired' } },
     found: {},
@@ -39,6 +39,7 @@ function state(
     })),
     signals: signals.map(({ id, name, mode }) => ({ id, name, mode, aspect })),
     busy: [],
+    sensorHits: {},
     engine: { trains: {}, reserved: {} },
     errors: [],
     simulation: null,
@@ -161,7 +162,7 @@ describe('Drive train plans and calibration', () => {
     shown.engine.trains = {
       t1: {
         place: null, at: engine.place?.blockId ?? null, run: 'idle', step: null, waiting: null,
-        manualSwitch: null, backwards: false, ...engine,
+        manualSwitch: null, backwards: false, lost: null, suggestion: null, ...engine,
       },
     };
     return shown;
@@ -262,6 +263,70 @@ describe('Drive train plans and calibration', () => {
     expect(screen.queryByText('Recalibrate')).toBeNull();
     update(shownTrain({}, { stale: true }));
     expect(screen.getByText('Recalibrate')).toBeTruthy();
+  });
+
+  /** A state in which Gate and Exit are the sensors. */
+  function withSensors(engine: Partial<State['engine']['trains'][string]>, options?: { stale?: boolean }): State {
+    const shown = shownTrain(engine, options);
+    shown.config.trains = [{ ...shown.config.trains[0], name: 'Train 1' }];
+    shown.config.sensors = [
+      { id: 'n1', name: 'Gate', deviceId: 'd1', settings: {} },
+      { id: 'n2', name: 'Exit', deviceId: 'd1', settings: {} },
+    ];
+    return shown;
+  }
+
+  it('the lost card', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const { send } = rendered(withSensors({ run: 'paused', lost: { sensorId: 'n1' } }));
+    expect(screen.getByText('Train 1 did not pass sensor Gate')).toBeTruthy();
+    expect(shownButtons().sort()).toEqual(['Place', 'Remove', 'Resume', 'Stop']);
+    // The server refuses it until the train is placed again.
+    expect(button('Resume')!.disabled).toBe(true);
+    fireEvent.click(button('Remove')!);
+    expect(confirm).toHaveBeenCalledWith('Release the blocks of Train 1? Make sure it is off the track.');
+    expect(send).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(button('Remove')!);
+    expect(send.mock.calls).toEqual([[{ type: 'unplaceTrain', trainId: 't1' }]]);
+    fireEvent.click(button('Place')!);
+    expect(screen.getByText('Tap a stop point')).toBeTruthy();
+    expect(button('Place Train 1 here, direction: Right')).toBeTruthy();
+  });
+
+  it('keeps Place and Remove on a lost train whose plan is stopped', () => {
+    rendered(withSensors({ lost: { sensorId: 'n1' } }));
+    expect(shownButtons().sort()).toEqual(['Place', 'Remove', 'Stop']);
+  });
+
+  it('can resume a paused train that is not lost', () => {
+    rendered(shownTrain({ place, run: 'paused' }));
+    expect(button('Resume')!.disabled).toBe(false);
+  });
+
+  it('removes a train that is not lost without asking', () => {
+    const confirm = vi.spyOn(window, 'confirm');
+    rendered(shownTrain({ place }));
+    fireEvent.click(button('Remove')!);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('the suggestion line and its buttons', () => {
+    const suggestion = { ratio: 1.2, from: 'n1', to: 'n2' };
+    const { send, update } = rendered(withSensors({ place, suggestion }, { stale: true }));
+    const line = screen.getByText('Train 1 ran 20% slower than its times between Gate and Exit');
+    expect(screen.getByText('Recalibrate').nextElementSibling).toBe(line);
+    fireEvent.click(button('Adjust times')!);
+    fireEvent.click(button('Dismiss')!);
+    expect(send.mock.calls).toEqual([
+      [{ type: 'acceptSuggestion', trainId: 't1' }],
+      [{ type: 'dismissSuggestion', trainId: 't1' }],
+    ]);
+    update(withSensors({ place, suggestion: { ...suggestion, ratio: 0.8 } }));
+    expect(screen.getByText('Train 1 ran 20% faster than its times between Gate and Exit')).toBeTruthy();
+    update(withSensors({ place }));
+    expect(button('Adjust times')).toBeNull();
+    expect(button('Dismiss')).toBeNull();
   });
 
   it('places until the train shows a place, so a refused placement can be retried', () => {

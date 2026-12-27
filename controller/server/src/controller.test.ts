@@ -11,13 +11,15 @@ import { MQTT_INFO } from './drivers/mqtt/info.ts';
 import { POWERED_UP_INFO } from './drivers/poweredUp/info.ts';
 import { PoweredUpDriver } from './drivers/poweredUp/driver.ts';
 import type {
-  Aspect, DeviceStatus, Driver, DriverConfig, DriverInfo, Follow, LightConfig, PlanConfig, SignalConfig, SwitchConfig,
-  Timing, TrainConfig,
+  Aspect, DeviceStatus, Driver, DriverConfig, DriverInfo, Follow, LightConfig, PlanConfig, SensorConfig, SignalConfig,
+  SwitchConfig, Timing, TrainConfig,
 } from './drivers/types.ts';
 import { estimateTimings } from './engine/estimate.ts';
 import { findRoute, placeKey, portKey, type Place } from './engine/graph.ts';
 import { FakeClock } from './engine/positions.ts';
+import { Engine } from './engine/engine.ts';
 import { ScaledClock } from './engine/scaledClock.ts';
+import { SensorSimulation } from './drivers/simulated/simulation.ts';
 import { FakeAdvertiser } from './hardware/advertiser.ts';
 import { PAIRING, STOP, packet } from './hardware/aSeries.ts';
 import { FakeHubs } from './hardware/hubs.ts';
@@ -180,7 +182,7 @@ let saveLayout: (l: Layout) => Promise<void>;
 function build(
   options: {
     config?: Config; layout?: Layout; layoutWarning?: string; drivers?: Driver[]; clock?: FakeClock;
-    simulation?: { clock: ScaledClock };
+    simulation?: { clock: ScaledClock; hit?: (sensorId: string) => void };
   } = {},
 ): Controller {
   return new Controller({
@@ -218,7 +220,7 @@ const fail = (message: string) => async () => {
 
 describe('drivers', () => {
   it('are configured with their own part of the config', () => {
-    expect(hubs.config).toEqual({ settings: {}, devices: [HUB], trains: [testConfig().trains[0]], switches: [], lights: [] });
+    expect(hubs.config).toEqual({ settings: {}, devices: [HUB], trains: [testConfig().trains[0]], switches: [], lights: [], sensors: [] });
     expect(boxes.config.trains.map(({ id }) => id)).toEqual(['t2']);
     expect(boxes.config.switches.map(({ id }) => id)).toEqual(['s1']);
     expect(boards.config).toMatchObject({ settings: { boardPassword: '' }, devices: [BOARD] });
@@ -517,9 +519,9 @@ describe('config edits', () => {
     expect(saved.at(-1)!.devices.map(({ id }) => id)).toEqual(['h1', 'b1', 'm1', 'b2', 'b3']);
   });
 
-  it('refuses to delete a device that has trains, switches or lights', async () => {
+  it('refuses to delete a device that has trains, switches, lights or sensors', async () => {
     for (const id of ['h1', 'b1', 'm1']) {
-      await expect(controller.deleteDevice(id)).rejects.toThrow('device still has trains, switches or lights');
+      await expect(controller.deleteDevice(id)).rejects.toThrow('device still has trains, switches, lights or sensors');
     }
     expect(saved).toEqual([]);
     await controller.deleteSwitch('s2');
@@ -531,7 +533,7 @@ describe('config edits', () => {
   it('refuses to delete a device that has only lights', async () => {
     const lit = { id: 'l1', name: 'Lamp', deviceId: 'b2', settings: { output: 'B', power: 100 }, follow: { kind: 'manual' as const } };
     controller = build({ config: { ...testConfig(), devices: [...testConfig().devices, { ...BOX, id: 'b2' }], lights: [lit] } });
-    await expect(controller.deleteDevice('b2')).rejects.toThrow('device still has trains, switches or lights');
+    await expect(controller.deleteDevice('b2')).rejects.toThrow('device still has trains, switches, lights or sensors');
     expect(saved).toEqual([]);
     expect(controller.state().config.devices.map(({ id }) => id)).toContain('b2');
   });
@@ -1197,6 +1199,25 @@ describe('light and signal edits', () => {
     expect(savedLayouts).toHaveLength(1);
   });
 
+  it('refuse a layout with a sensor, naming it as Settings does', async () => {
+    const sensors = [
+      { id: 'n1', name: 'Gate', deviceId: 'm1', settings: { debounceMs: 2000 } },
+      { id: 'n2', name: '', deviceId: 'm1', settings: { debounceMs: 2000 } },
+    ];
+    // No real driver has sensors yet.
+    const sensing = new FakeDriver({ ...MQTT_INFO, roles: [...MQTT_INFO.roles, 'sensor'] });
+    controller = build({ config: { ...testConfig(), sensors }, drivers: [hubs, boxes, sensing] });
+    const layout = (sensorId: string): Layout => ({ ...emptyLayout(), sensors: [{ x: 1, y: 1, sensorId }] });
+    for (const [sensorId, message] of [
+      ['n1', 'sensor Gate at 1,1 is not on plain track in a block'],
+      ['n2', 'sensor n2 at 1,1 is not on plain track in a block'],
+      ['gone', 'sensor gone is not in Settings'],
+    ]) {
+      await expect(controller.saveLayout(layout(sensorId!), 0)).rejects.toThrow(message);
+    }
+    expect(savedLayouts).toEqual([]);
+  });
+
   it('take a layout that names a light or signal that is gone without harm', async () => {
     const layout: Layout = {
       ...emptyLayout(),
@@ -1370,7 +1391,7 @@ function block(id: string, name: string, cells: Array<[number, number]>, stops: 
 /** A loop with a passing siding between switches s1 at (2,1) and s2 at (6,1). */
 function siding(): Layout {
   return {
-    version: 1, width: 16, height: 16, lamps: [], signals: [],
+    version: 1, width: 16, height: 16, lamps: [], signals: [], sensors: [],
     cells: [
       switchCell(2, 1, 0, 'right', 's1'),
       switchCell(6, 1, 4, 'left', 's2'),
@@ -1450,7 +1471,10 @@ describe('engine', () => {
 
   it('is part of the state', () => {
     buildEngine();
-    const idle = { place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
+    const idle = {
+      place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+      lost: null, suggestion: null,
+    };
     expect(controller.state().engine).toEqual({ trains: { t1: idle, t2: idle }, reserved: {} });
   });
 
@@ -1500,6 +1524,74 @@ describe('engine', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(speedsOf().at(-1)).toBe(60);
     expect(controller.state().speeds.t1).toBe(60);
+  });
+
+  describe('handDriven', () => {
+    /** Runs t1's plan to main until its last command, the 0 at the stop, is sent. */
+    async function arrive(): Promise<void> {
+      await runPlan();
+      for (let i = 0; i < 40 && runOf('t1') !== 'idle'; i++) {
+        clock.advance(100);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(controller.state().engine.trains.t1!.place?.blockId).toBe('main');
+      expect(speedsOf().at(-1)).toBe(0);
+    }
+
+    it('counts a speed from the slider until a 0 or a stop takes over', async () => {
+      buildEngine();
+      expect(controller.handDriven('t1')).toBe(false);
+      await controller.setSpeed('t1', 30);
+      expect(controller.handDriven('t1')).toBe(true);
+      await controller.setSpeed('t1', 0);
+      expect(controller.handDriven('t1')).toBe(false);
+      await controller.setSpeed('t1', -30);
+      expect(controller.handDriven('t1')).toBe(true);
+      await controller.stopAll();
+      expect(controller.handDriven('t1')).toBe(false);
+    });
+
+    it('counts from when the command is queued, not when the driver is done', async () => {
+      buildEngine();
+      let finish!: () => void;
+      hubs.onSetSpeed = () => new Promise<void>((resolve) => (finish = resolve));
+      const sent = controller.setSpeed('t1', 30);
+      expect(controller.handDriven('t1')).toBe(true);
+      expect(controller.state().speeds.t1).toBeUndefined();
+      finish();
+      await sent;
+    });
+
+    it("is false once the engine drives, while the engine's 0 resolves late", async () => {
+      buildEngine();
+      await controller.setSpeed('t1', 30);
+      expect(controller.handDriven('t1')).toBe(true);
+      let finish: (() => void) | null = null;
+      hubs.onSetSpeed = async () => {
+        if (hubs.calls.at(-1)![2] === 0) await new Promise<void>((resolve) => (finish = resolve));
+      };
+      await arrive();
+      expect(finish).not.toBeNull();
+      // The 0 is not confirmed yet: the confirmed speed still shows the train moving.
+      expect(controller.state().speeds.t1).not.toBe(0);
+      expect(controller.handDriven('t1')).toBe(false);
+      finish!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.handDriven('t1')).toBe(false);
+    });
+
+    it("is false when the engine's 0 fails", async () => {
+      buildEngine();
+      await controller.setSpeed('t1', 30);
+      hubs.onSetSpeed = async () => {
+        if (hubs.calls.at(-1)![2] === 0) throw new Error('hub gone');
+      };
+      await arrive();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.state().errors.some((e) => e.includes('hub gone'))).toBe(true);
+      expect(controller.state().speeds.t1).not.toBe(0);
+      expect(controller.handDriven('t1')).toBe(false);
+    });
   });
 
   it('locks the slider while a plan runs', async () => {
@@ -2141,6 +2233,407 @@ describe('engine', () => {
       }
       expect(t1Place()).toBe('main');
       expect(controller.state().errors).toEqual([]);
+    });
+  });
+});
+
+// --- sensors ---
+
+/** A fake driver with the sensor role, which can report hits. */
+class SensorDriver extends FakeDriver {
+  sensorConfigs: SensorConfig[][] = [];
+  sensed: (sensorId: string) => void = () => {};
+  onConfigureSensors: (sensors: SensorConfig[]) => void = () => {};
+
+  configureSensors(sensors: SensorConfig[]): void {
+    this.sensorConfigs.push(sensors);
+    this.onConfigureSensors(sensors);
+  }
+
+  onSensor(cb: (sensorId: string) => void): void {
+    this.sensed = cb;
+  }
+}
+
+const sensingInfo = (info: DriverInfo): DriverInfo => ({
+  ...info, roles: [...new Set([...info.roles, 'sensor' as const])], sensorFields: [],
+});
+const gate = (id: string, deviceId: string, debounceMs = 2000): SensorConfig => ({
+  id, name: `Gate ${id}`, deviceId, settings: { debounceMs },
+});
+
+describe('sensors', () => {
+  let clock: FakeClock;
+  let sensing: SensorDriver;
+  let other: SensorDriver;
+
+  function buildSensing(more: Partial<Config> = {}, layout: Layout = emptyLayout()): Controller {
+    sensing = new SensorDriver(sensingInfo(MQTT_INFO));
+    other = new SensorDriver(sensingInfo(ASERIES_INFO));
+    controller = build({
+      config: { ...testConfig(), sensors: [gate('g1', 'm1'), gate('g2', 'b1')], ...more },
+      drivers: [hubs, other, sensing],
+      layout,
+      clock,
+    });
+    return controller;
+  }
+
+  beforeEach(() => {
+    clock = new FakeClock();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('are given to their driver after every configure', async () => {
+    buildSensing();
+    expect(sensing.sensorConfigs.at(-1)!.map(({ id }) => id)).toEqual(['g1']);
+    expect(other.sensorConfigs.at(-1)!.map(({ id }) => id)).toEqual(['g2']);
+    await controller.saveSensor(gate('g3', 'm1', 500));
+    expect(sensing.sensorConfigs.at(-1)!.map(({ id }) => id)).toEqual(['g1', 'g3']);
+  });
+
+  it('debounces sensor hits', () => {
+    const hit = vi.spyOn(Engine.prototype, 'sensorHit');
+    buildSensing();
+    sensing.sensed('g1');
+    expect(controller.state().sensorHits).toEqual({ g1: 0 });
+    clock.advance(500);
+    sensing.sensed('g1');
+    expect(controller.state().sensorHits).toEqual({ g1: 0 });
+    clock.advance(1600);
+    sensing.sensed('g1');
+    expect(controller.state().sensorHits).toEqual({ g1: 2100 });
+    expect(hit.mock.calls).toEqual([['g1', 0], ['g1', 2100]]);
+  });
+
+  it('ignores a hit for an unknown sensor or a sensor of another driver', () => {
+    const hit = vi.spyOn(Engine.prototype, 'sensorHit');
+    buildSensing();
+    const changes = vi.fn();
+    controller.onChange(changes);
+    sensing.sensed('nope');
+    sensing.sensed('g2');
+    expect(controller.state().sensorHits).toEqual({});
+    expect(hit).not.toHaveBeenCalled();
+    expect(changes).not.toHaveBeenCalled();
+  });
+
+  it('reports a driver that throws in configureSensors', async () => {
+    sensing = new SensorDriver(sensingInfo(MQTT_INFO));
+    sensing.onConfigureSensors = () => {
+      throw new Error('boom');
+    };
+    controller = build({ config: { ...testConfig(), sensors: [gate('g1', 'm1')] }, drivers: [hubs, boxes, sensing] });
+    expect(controller.state().errors).toContain('mqtt: boom');
+    await controller.saveSensor(gate('g3', 'm1'));
+    expect(controller.state().errors.filter((e) => e === 'mqtt: boom')).toHaveLength(2);
+  });
+
+  it('saves and deletes sensors', async () => {
+    buildSensing();
+    await controller.saveSensor(gate('g3', 'm1', 500));
+    expect(saved.at(-1)!.sensors.map(({ id }) => id)).toEqual(['g1', 'g2', 'g3']);
+    expect(controller.state().config.sensors.find(({ id }) => id === 'g3')!.settings).toEqual({ debounceMs: 500 });
+    await controller.deleteSensor('g1');
+    expect(controller.state().config.sensors.map(({ id }) => id)).toEqual(['g2', 'g3']);
+    await expect(controller.saveSensor(gate('g4', 'm1', 100))).rejects.toThrow();
+  });
+
+  it('refuses to delete a drawn sensor', async () => {
+    buildSensing({}, { ...emptyLayout(), sensors: [{ x: 1, y: 1, sensorId: 'g1' }] });
+    await expect(controller.deleteSensor('g1')).rejects.toThrow('sensor is used in the track layout');
+    expect(saved).toEqual([]);
+  });
+
+  it('refuses to delete a device with sensors', async () => {
+    const lone = { ...BOARD, id: 'm2', settings: { board: 'shed', answerMs: 2000 } };
+    buildSensing({ devices: [...testConfig().devices, lone], sensors: [gate('g1', 'm2')] });
+    await expect(controller.deleteDevice('m2')).rejects.toThrow('device still has trains, switches, lights or sensors');
+    await controller.deleteSensor('g1');
+    await controller.deleteDevice('m2');
+    expect(controller.state().config.devices.map(({ id }) => id)).not.toContain('m2');
+  });
+
+  describe('suggestions', () => {
+    const MAIN: Place = { blockId: 'main', x: 4, y: 1, toward: 2 };
+
+    function buildTimed(): Controller {
+      const layout = siding();
+      const timings = [...timingsFor(layout, HOME, 'main'), ...timingsFor(layout, MAIN, 'home')]
+        .map((t) => (t.blockId === 'east' && t.kind === 'block' ? { ...t, estimated: true as const } : t));
+      const config = testConfig();
+      controller = build({
+        config: { ...config, trains: config.trains.map((t) => (t.id === 't1' ? { ...t, name: 'Train 1', timings } : t)) },
+        layout,
+        clock,
+      });
+      return controller;
+    }
+
+    it('accepts a suggestion', async () => {
+      buildTimed();
+      const before = controller.state().config.trains[0]!.timings;
+      expect(before.some((t) => t.blockId === 'east' && t.kind === 'block')).toBe(true);
+      vi.spyOn(Engine.prototype, 'suggestionOf').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      const take = vi.spyOn(Engine.prototype, 'takeSuggestion').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      await controller.acceptSuggestion('t1');
+      expect(take).toHaveBeenCalledExactlyOnceWith('t1');
+      const after = saved.at(-1)!.trains[0]!.timings;
+      expect(after).toEqual(before.map((t) => {
+        if (t.blockId !== 'east' || t.kind !== 'block') return t;
+        const { estimated: _, ...rest } = t;
+        return { ...rest, ms: 2400 };
+      }));
+      expect(after.find((t) => t.blockId === 'east' && t.kind === 'block')).not.toHaveProperty('estimated');
+    });
+
+    it('scales the times once for two accepts sent at once', async () => {
+      buildTimed();
+      const before = controller.state().config.trains[0]!.timings;
+      vi.spyOn(Engine.prototype, 'suggestionOf').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      const take = vi.spyOn(Engine.prototype, 'takeSuggestion').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      const first = controller.acceptSuggestion('t1');
+      const second = controller.acceptSuggestion('t1');
+      await expect(second).rejects.toThrow('Train 1 has no suggestion');
+      await first;
+      expect(saved).toHaveLength(1);
+      const east = (timings: Timing[]) => timings.find((t) => t.blockId === 'east' && t.kind === 'block')!.ms;
+      expect(east(controller.state().config.trains[0]!.timings)).toBe(Math.round(east(before) * 1.2));
+      expect(take).toHaveBeenCalledOnce();
+    });
+
+    it('accepts again after a failed save', async () => {
+      buildTimed();
+      vi.spyOn(Engine.prototype, 'suggestionOf').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      vi.spyOn(Engine.prototype, 'takeSuggestion').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      const ok = save;
+      save = async () => {
+        throw new Error('disk full');
+      };
+      await expect(controller.acceptSuggestion('t1')).rejects.toThrow('disk full');
+      save = ok;
+      await controller.acceptSuggestion('t1');
+      expect(saved).toHaveLength(1);
+    });
+
+    it('keeps the suggestion and the times when the save fails', async () => {
+      buildTimed();
+      const before = controller.state().config.trains[0]!.timings;
+      vi.spyOn(Engine.prototype, 'suggestionOf').mockReturnValue({ ratio: 1.2, blockIds: ['east'] });
+      const take = vi.spyOn(Engine.prototype, 'takeSuggestion');
+      save = async () => {
+        throw new Error('disk full');
+      };
+      await expect(controller.acceptSuggestion('t1')).rejects.toThrow('disk full');
+      expect(take).not.toHaveBeenCalled();
+      expect(controller.state().config.trains[0]!.timings).toEqual(before);
+    });
+
+    it('refuses a suggestion that is not there', async () => {
+      buildTimed();
+      await expect(controller.acceptSuggestion('t1')).rejects.toThrow('Train 1 has no suggestion');
+      await expect(controller.dismissSuggestion('t1')).rejects.toThrow('Train 1 has no suggestion');
+      await expect(controller.dismissSuggestion('nope')).rejects.toThrow('no such train');
+      expect(saved).toEqual([]);
+    });
+
+    it('dismisses a suggestion', async () => {
+      buildTimed();
+      const dismiss = vi.spyOn(Engine.prototype, 'dismissSuggestion').mockReturnValue();
+      await controller.dismissSuggestion('t1');
+      expect(dismiss).toHaveBeenCalledWith('t1');
+      expect(saved).toEqual([]);
+    });
+  });
+
+  describe('test mode', () => {
+    let scaled: ScaledClock;
+    let hit: ReturnType<typeof vi.fn<(sensorId: string) => void>>;
+    const toMain: PlanConfig = { trainId: 't1', steps: [{ kind: 'driveTo', blockId: 'main' }], repeat: false };
+
+    /** The siding with a sensor in main, before its stop point. */
+    function sensorSiding(): Layout {
+      return { ...siding(), sensors: [{ x: 3, y: 1, sensorId: 'g1' }] };
+    }
+
+    function buildSimulated(): Controller {
+      scaled = new ScaledClock(clock);
+      hit = vi.fn<(sensorId: string) => void>();
+      const layout = sensorSiding();
+      const config = testConfig();
+      controller = build({
+        config: {
+          ...config,
+          trains: config.trains.map((t) => (t.id === 't1' ? { ...t, timings: timingsFor(layout, HOME, 'main') } : t)),
+          sensors: [gate('g1', 'm1')],
+        },
+        drivers: [hubs, boxes, (sensing = new SensorDriver(sensingInfo(MQTT_INFO)))],
+        layout,
+        simulation: { clock: scaled, hit },
+      });
+      return controller;
+    }
+
+    it('setSpeedError is refused outside test mode', () => {
+      controller = build({ clock });
+      expect(() => controller.setSpeedError('t1', 20)).toThrow('only in test mode');
+      expect(controller.state().engine.trains.t1).not.toHaveProperty('speedError');
+    });
+
+    it('setSpeedError shows the error of every train in test mode', () => {
+      buildSimulated();
+      expect(controller.state().engine.trains.t2!.speedError).toBe(0);
+      controller.setSpeedError('t1', 20);
+      expect(controller.state().engine.trains.t1!.speedError).toBe(20);
+      controller.setSpeedError('t1', -50);
+      expect(controller.state().engine.trains.t1!.speedError).toBe(-50);
+    });
+
+    it.each([7, 55, -55, 2.5, Number.NaN, '20', null])('setSpeedError refuses %s', (percent) => {
+      buildSimulated();
+      controller.setSpeedError('t1', 20);
+      expect(() => controller.setSpeedError('t1', percent)).toThrow('percent must be -50 to 50 in steps of 5');
+      expect(controller.state().engine.trains.t1!.speedError).toBe(20);
+    });
+
+    it('setSpeedError refuses an unknown train', () => {
+      buildSimulated();
+      expect(() => controller.setSpeedError('nope', 20)).toThrow('no such train');
+    });
+
+    /** Starts t1's plan to main; gives the pass time of g1 and the time the leg departed. */
+    async function depart(): Promise<{ at: number; departed: number }> {
+      const departed = vi.spyOn(SensorSimulation.prototype, 'departed');
+      controller.placeTrain('t1', 'home', 4, 4, 6);
+      await controller.savePlan(toMain);
+      controller.startPlan('t1');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(departed).toHaveBeenCalledOnce();
+      const [trainId, passes] = departed.mock.calls[0]!;
+      expect(trainId).toBe('t1');
+      expect(passes.map(({ sensorId }) => sensorId)).toEqual(['g1']);
+      return { at: passes[0]!.at, departed: clock.now() };
+    }
+
+    it('fires simulated hits at the true pass times', async () => {
+      buildSimulated();
+      controller.setSpeedError('t1', 20);
+      const { at, departed } = await depart();
+      expect(at).toBeGreaterThan(0);
+      const due = departed + Math.round(at * 1.2);
+      clock.advance(due - clock.now() - 5);
+      expect(hit).not.toHaveBeenCalled();
+      clock.advance(10);
+      expect(hit).toHaveBeenCalledExactlyOnceWith('g1');
+    });
+
+    it('a layout save mid-leg drops a removed sensor from the simulation', async () => {
+      buildSimulated();
+      const changed = vi.spyOn(SensorSimulation.prototype, 'passesChanged');
+      const { at } = await depart();
+      await controller.saveLayout({ ...sensorSiding(), sensors: [] }, 1);
+      expect(changed).toHaveBeenCalledExactlyOnceWith('t1', []);
+      clock.advance(at * 2 + 10_000);
+      expect(hit).not.toHaveBeenCalled();
+    });
+
+    it('cancels the simulated hits of a stopped leg', async () => {
+      buildSimulated();
+      const { at } = await depart();
+      await controller.stopPlan('t1');
+      clock.advance(at * 2 + 10_000);
+      expect(hit).not.toHaveBeenCalled();
+    });
+
+    describe('with two sensors in main', () => {
+      const EAST: Place = { blockId: 'east', x: 8, y: 2, toward: 4 };
+      const toEast: PlanConfig = { trainId: 't1', steps: [{ kind: 'driveTo', blockId: 'east' }], repeat: false };
+
+      /** g1 and g2 in main, passed at 1333 and 2667 on the way from home to east; the hits reach the engine. */
+      function buildTwo(): Controller {
+        scaled = new ScaledClock(clock);
+        const layout: Layout = { ...siding(), sensors: [{ x: 3, y: 1, sensorId: 'g1' }, { x: 5, y: 1, sensorId: 'g2' }] };
+        const config = testConfig();
+        sensing = new SensorDriver(sensingInfo(MQTT_INFO));
+        controller = build({
+          config: {
+            ...config,
+            trains: config.trains.map((t) => (t.id === 't1' ? { ...t, timings: timingsFor(layout, HOME, 'east') } : t)),
+            sensors: [gate('g1', 'm1'), gate('g2', 'm1')],
+          },
+          drivers: [hubs, boxes, sensing],
+          layout,
+          simulation: { clock: scaled, hit: (sensorId) => sensing.sensed(sensorId) },
+        });
+        return controller;
+      }
+
+      /** Places t1 at home and runs its plan to east until it stands there. */
+      async function runToEast(): Promise<void> {
+        controller.unplaceTrain('t1');
+        controller.placeTrain('t1', 'home', 4, 4, 6);
+        await controller.savePlan(toEast);
+        controller.startPlan('t1');
+        for (let i = 0; i < 100; i++) {
+          await vi.advanceTimersByTimeAsync(0);
+          clock.advance(100);
+        }
+        await vi.advanceTimersByTimeAsync(0);
+        expect(controller.state().engine.trains.t1).toMatchObject({ place: EAST, lost: null });
+        expect(controller.state().errors.filter((e) => e.includes('Every train'))).toEqual([]);
+      }
+
+      it('after an accepted suggestion the next leg gives no new one', async () => {
+        buildTwo();
+        controller.setSpeedError('t1', 20);
+        await runToEast();
+        const suggestion = controller.state().engine.trains.t1!.suggestion!;
+        expect(suggestion.ratio).toBeCloseTo(1.2, 2);
+        await controller.acceptSuggestion('t1');
+        expect(controller.state().engine.trains.t1).toMatchObject({ suggestion: null, speedError: 0 });
+        await runToEast();
+        expect(controller.state().engine.trains.t1!.suggestion).toBeNull();
+        // A new error sets it afresh.
+        controller.setSpeedError('t1', 20);
+        expect(controller.state().engine.trains.t1!.speedError).toBe(20);
+      });
+
+      it('shows the error left after an accept, rounded', async () => {
+        buildTwo();
+        controller.setSpeedError('t1', 20);
+        vi.spyOn(Engine.prototype, 'suggestionOf').mockReturnValue({ ratio: 1.1, blockIds: ['main'] });
+        vi.spyOn(Engine.prototype, 'takeSuggestion').mockReturnValue({ ratio: 1.1, blockIds: ['main'] });
+        await controller.acceptSuggestion('t1');
+        // 1.2 / 1.1 is 9.09% slower.
+        expect(controller.state().engine.trains.t1!.speedError).toBe(9);
+      });
+
+      it('Estimate times drops the suggestion', async () => {
+        buildTwo();
+        controller.setSpeedError('t1', 20);
+        await runToEast();
+        expect(controller.state().engine.trains.t1!.suggestion).not.toBeNull();
+        await controller.estimateTimings('t1', 2);
+        expect(controller.state().engine.trains.t1!.suggestion).toBeNull();
+      });
+    });
+
+    it('debounces on the engine clock', () => {
+      buildSimulated();
+      const sensorHit = vi.spyOn(Engine.prototype, 'sensorHit').mockImplementation(() => {});
+      controller.setSpeedUp(10);
+      const start = scaled.now();
+      sensing.sensed('g1');
+      // 1500 ms on the engine clock: within the debounce.
+      clock.advance(150);
+      sensing.sensed('g1');
+      clock.advance(60);
+      sensing.sensed('g1');
+      expect(sensorHit.mock.calls).toEqual([['g1', start], ['g1', start + 2100]]);
+      expect(controller.state().sensorHits).toEqual({ g1: start + 2100 });
     });
   });
 });

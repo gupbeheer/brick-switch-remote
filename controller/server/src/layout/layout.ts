@@ -2,15 +2,15 @@
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { backupPath } from '../backup.ts';
 import {
-  BLOCK_COLORS, GRID_DEFAULT, GRID_MAX, GRID_MIN, SPEED_CLASSES, SYMBOL_KINDS, points,
-  type Block, type Cell, type Lamp, type Layout, type LayoutSignal, type Point, type StopPoint,
+  BLOCK_COLORS, GRID_DEFAULT, GRID_MAX, GRID_MIN, PLAIN_TRACK, SPEED_CLASSES, SYMBOL_KINDS, points,
+  type Block, type Cell, type Lamp, type Layout, type LayoutSensor, type LayoutSignal, type Point, type StopPoint,
 } from './geometry.ts';
 
 const MAX_NAME_LENGTH = 40;
 const MAX_STOP_POINTS = 2;
 
 export function emptyLayout(): Layout {
-  return { version: 0, ...GRID_DEFAULT, cells: [], blocks: [], lamps: [], signals: [] };
+  return { version: 0, ...GRID_DEFAULT, cells: [], blocks: [], lamps: [], signals: [], sensors: [] };
 }
 
 function invalid(field: string, reason: string): Error {
@@ -84,12 +84,16 @@ function parseCell(value: unknown, at: string, width: number, height: number): C
 /**
  * Returns a checked copy without extra fields, or throws an error naming the bad field.
  * With `switchIds`, every linked switch must be one of them; with `links`, every lamp's light
- * and every signal must be too.
+ * and every signal must be too, and with `links.sensorNames` (id to name) every sensor.
  */
 export function parseLayout(
   json: unknown,
   switchIds?: ReadonlySet<string>,
-  links?: { lightIds: ReadonlySet<string>; signalIds: ReadonlySet<string> },
+  links?: {
+    lightIds: ReadonlySet<string>;
+    signalIds: ReadonlySet<string>;
+    sensorNames?: ReadonlyMap<string, string>;
+  },
 ): Layout {
   const root = record(json, 'layout');
   const version = integer(root.version, 0, Number.MAX_SAFE_INTEGER, 'version');
@@ -196,7 +200,30 @@ export function parseLayout(
     };
   });
 
-  return { version, width, height, cells, blocks, lamps, signals };
+  // After the blocks, as a sensor must be in one. Files from before sensors have no list.
+  const drawn = new Set<string>();
+  const sensorSquares = new Set<string>();
+  const sensors = list(root.sensors === undefined ? [] : root.sensors, 'sensors').map((value, i): LayoutSensor => {
+    const at = `sensors[${i}]`;
+    const item = record(value, at);
+    const x = integer(item.x, 0, width - 1, `${at}.x`);
+    const y = integer(item.y, 0, height - 1, `${at}.y`);
+    const sensorId = text(item.sensorId, `${at}.sensorId`);
+    const names = links?.sensorNames;
+    if (names && !names.has(sensorId)) throw new Error(`sensor ${sensorId} is not in Settings`);
+    const name = names?.get(sensorId) ?? sensorId;
+    const cell = track.get(key(x, y));
+    if (!cell || !PLAIN_TRACK.includes(cell.kind) || !taken.has(key(x, y))) {
+      throw new Error(`sensor ${name} at ${key(x, y)} is not on plain track in a block`);
+    }
+    if (sensorSquares.has(key(x, y))) throw new Error(`${key(x, y)} has two sensors`);
+    sensorSquares.add(key(x, y));
+    if (drawn.has(sensorId)) throw new Error(`sensor ${name} is drawn twice`);
+    drawn.add(sensorId);
+    return { x, y, sensorId };
+  });
+
+  return { version, width, height, cells, blocks, lamps, signals, sensors };
 }
 
 /** A missing file gives an empty layout; an unusable one is moved aside first, with a warning. */

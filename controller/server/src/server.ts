@@ -115,6 +115,16 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.setSpeedUp(message.factor);
     case 'estimateTimings':
       return controller.estimateTimings(message.trainId, message.cellsPerSecond);
+    case 'saveSensor':
+      return controller.saveSensor(message.sensor);
+    case 'deleteSensor':
+      return controller.deleteSensor(message.id);
+    case 'acceptSuggestion':
+      return controller.acceptSuggestion(message.trainId);
+    case 'dismissSuggestion':
+      return controller.dismissSuggestion(message.trainId);
+    case 'setSpeedError':
+      return controller.setSpeedError(message.trainId, message.percent);
   }
 }
 

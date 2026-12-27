@@ -13,7 +13,7 @@ const points: Cell = { x: 2, y: 1, kind: 'switch', rotation: 0, hand: 'right' };
 const manual: Cell = { x: 3, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: null };
 
 function layout(cells: Cell[] = [], version = 3, blocks: Layout['blocks'] = []): Layout {
-  return { version, width: 8, height: 6, cells, blocks, lamps: [], signals: [] };
+  return { version, width: 8, height: 6, cells, blocks, lamps: [], signals: [], sensors: [] };
 }
 
 const item = (id: string, name: string) => ({
@@ -30,8 +30,8 @@ const mast = (id: string, name: string) => ({
 function state(saved: Layout = layout()): State {
   return {
     config: {
-      version: 4, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [], trains: [], hasPin: false,
-      lights: [lamp('l1', 'Platform'), lamp('l2', 'Shed')],
+      version: 5, drivers: {}, plans: [], engine: { marginMs: 2000 }, devices: [], trains: [], hasPin: false,
+      lights: [lamp('l1', 'Platform'), lamp('l2', 'Shed')], sensors: [],
       signals: [mast('g1', 'Entry'), mast('g2', '')],
       switches: [item('s1', 'Yard entry'), item('s2', 'Yard exit')],
     },
@@ -48,6 +48,7 @@ function state(saved: Layout = layout()): State {
     ],
     signals: [{ id: 'g1', name: 'Entry', aspect: 'go', mode: 'manual' }, { id: 'g2', name: '', aspect: 'stop', mode: 'manual' }],
     busy: [],
+    sensorHits: {},
     engine: { trains: {}, reserved: {} },
     errors: [],
     simulation: null,
@@ -508,14 +509,66 @@ describe('TrackEditor', () => {
     const { send } = editor({ ...layout([straight]), ...placed });
     tap(0, 0);
     expect(screen.getByText(count)).toBeTruthy();
-    expect(screen.getByText('Remove or replace the missing lamps and signals first')).toBeTruthy();
+    expect(screen.getByText('Remove or replace the missing lamps, signals and sensors first')).toBeTruthy();
     expect(button('Save').disabled).toBe(true);
     click('Lights');
     click(tool);
     tap(1, 1);
     pick(list, 'None');
     expect(screen.queryByText(count)).toBeNull();
-    expect(screen.queryByText('Remove or replace the missing lamps and signals first')).toBeNull();
+    expect(screen.queryByText('Remove or replace the missing lamps, signals and sensors first')).toBeNull();
+    click('Save');
+    expect(send.mock.lastCall![0].type).toBe('saveLayout');
+  });
+
+  const yard: Layout['blocks'][number] = {
+    id: 'b1', name: 'Yard', color: BLOCK_COLORS[0]!, speedClass: 'normal',
+    cells: [{ x: 0, y: 0 }, { x: 2, y: 1 }], stopPoints: [],
+  };
+  const gate = { id: 'g1', name: 'Gate', deviceId: 'b', settings: {} };
+
+  it('the Sensor tool places and removes a mark', () => {
+    const current = state(layout([{ ...straight, x: 0, y: 0 }, points, straight], 3, [yard]));
+    current.config.sensors = [gate];
+    const send = vi.fn();
+    render(<TrackEditor state={current} send={send} serverError={null} />);
+    const mark = () => document.querySelector('[data-sensor="g1"]');
+    click('Lights');
+    click('Sensor');
+    expect(screen.getByText('Tap plain track in a block, then choose a sensor.')).toBeTruthy();
+    tap(0, 0);
+    expect(choices('Sensor')).toEqual(['None', 'Gate']);
+    pick('Sensor', 'Gate');
+    expect(mark()).not.toBeNull();
+    click('Save');
+    expect(sentLayout(send).sensors).toEqual([{ x: 0, y: 0, sensorId: 'g1' }]);
+    tap(0, 0);
+    expect(mark()).toBeNull();
+    pick('Sensor', 'Gate');
+    pick('Sensor', 'None');
+    expect(mark()).toBeNull();
+    for (const [x, y, refusal] of [
+      [2, 1, 'A sensor goes on straight or curved track.'],
+      [5, 5, 'This cell is empty.'],
+      [1, 1, 'This cell is not part of a block.'],
+    ] as const) {
+      tap(x, y);
+      expect(screen.getByRole('alert').textContent).toContain(refusal);
+      expect(screen.queryByRole('group', { name: 'Sensor' })).toBeNull();
+    }
+  });
+
+  it('sends no save while a placed sensor is missing, until it is removed', () => {
+    const { send } = editor({ ...layout([straight], 3, [{ ...yard, cells: [{ x: 1, y: 1 }] }]), sensors: [{ x: 1, y: 1, sensorId: 'gone' }] });
+    tap(0, 0);
+    expect(screen.getByText('Missing sensors: 1')).toBeTruthy();
+    expect(screen.getByText('Remove or replace the missing lamps, signals and sensors first')).toBeTruthy();
+    expect(button('Save').disabled).toBe(true);
+    click('Lights');
+    click('Sensor');
+    tap(1, 1);
+    pick('Sensor', 'None');
+    expect(screen.queryByText('Missing sensors: 1')).toBeNull();
     click('Save');
     expect(send.mock.lastCall![0].type).toBe('saveLayout');
   });

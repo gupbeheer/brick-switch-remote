@@ -1,13 +1,15 @@
 import type { Position } from '../../controller.ts';
-import type { DeviceStatus, Driver, DriverConfig, LightConfig, SwitchConfig, TrainConfig } from '../types.ts';
+import type { DeviceStatus, Driver, DriverConfig, LightConfig, SensorConfig, SwitchConfig, TrainConfig } from '../types.ts';
 import { SIMULATED_INFO } from './info.ts';
 
 /** No hardware: every device is online, and every command is done at once. */
 export class SimulatedDriver implements Driver {
   readonly info = SIMULATED_INFO;
-  #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [] };
+  #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [], sensors: [] };
   #changed: () => void = () => {};
   #positioned: (switchId: string, position: Position | null) => void = () => {};
+  #sensors: SensorConfig[] = [];
+  #sensed: (sensorId: string) => void = () => {};
 
   async start(): Promise<void> {}
 
@@ -44,6 +46,20 @@ export class SimulatedDriver implements Driver {
   }
 
   async setLight(_light: LightConfig, _on: boolean): Promise<void> {}
+
+  configureSensors(sensors: SensorConfig[]): void {
+    this.#sensors = sensors;
+  }
+
+  onSensor(cb: (sensorId: string) => void): void {
+    this.#sensed = cb;
+  }
+
+  /** A train passes this sensor, unless it is marked broken. */
+  hit(sensorId: string): void {
+    const sensor = this.#sensors.find((item) => item.id === sensorId);
+    if (sensor && sensor.settings.broken !== true) this.#sensed(sensorId);
+  }
 
   async stopAll(): Promise<void> {}
 
