@@ -15,32 +15,58 @@ Per board:
 - A 5 V USB power supply and cable.
 
 Per sensor:
-- A digital hall sensor with an open-drain output that works at 3.3 V, preferably
-  omnipolar (either side of the magnet works), for example the TI DRV5032.
-  The cheaper A3144 works too: it needs 4.5 V or more (feed it from the board's 5 V pin),
-  reacts only to a magnet's south pole and needs a stronger magnet. Use the bare 3-pin
-  part, not a "KY-003" module: those pull their output up to 5 V, which can damage the ESP32.
+- A digital hall switch that watches the field all the time, works at 3.3 V and has an
+  open-collector (or open-drain) output: the **Allegro A1120** (A1120EUA-T or A1120LUA-T,
+  3-pin through-hole). It runs on 3 to 24 V and switches on at 5 mT at most, with the
+  south pole of a magnet facing its marked side. Mark the south side of every magnet.
+- Not suitable: low-power hall sensors that look only now and then, such as the TI DRV5032
+  (5 to 80 times a second). A magnet passes a sensor in about 30 ms, so they miss trains.
+- The cheap A3144 works too, but needs 4.5 V or more (feed it from the board's 5 V pin and
+  keep the pull-up at 3.3 V). Use the bare 3-pin part, not a "KY-003" module: those pull
+  their output up to 5 V, which can damage the ESP32.
 - 3-core cable (power, ground, signal) to the board.
 - A 100 nF capacitor across power and ground, at the sensor.
 - For wires longer than about a metre: a 10 kΩ resistor from the signal to 3.3 V at the
   board, and 1 kΩ in series with the signal into the pin.
 
-Per train: one neodymium disc magnet, about 10 × 3 mm (N52), or 10 × 5 mm for an A3144
-or a sensor under the track.
+Per train: one or two small neodymium disc magnets (see [Magnets](#magnets)).
+
+## Magnets
+
+Buy N52 (or N45) neodymium discs, nickel-plated:
+- **4 × 2 mm** (diameter × height): fits inside the underside of a LEGO 1 × 1 round plate or
+  brick, which is made to grip a stud of 4.8 mm. A drop of glue keeps it there.
+- **5 × 2 mm** does not fit there: 5 mm is wider than the 4.8 mm hole, and forcing it can
+  crack the part. Use it in a 3D-printed holder instead.
+- Stronger (more distance): two discs stacked, or 5 × 3 mm in a printed holder.
+
+How far a magnet reaches, for the A1120 (needs 5 mT; aim for twice that). Worked out from
+the magnet's size on its axis, so take it as a guide, not a promise:
+
+| Magnet | Up to about |
+|---|---|
+| 4 × 2 mm | 6 mm |
+| 2 × (4 × 2 mm) stacked | 8 mm |
+| 5 × 2 mm | 8 mm |
+| 2 × (5 × 2 mm) stacked | 10 mm |
+
+A pack of 20 is enough for three trains with spares. Put the south pole facing down
+(towards the sensor): magnets stick to each other north to south, so mark one side of the
+whole stack before you take them apart, and test each with a sensor and the serial monitor.
 
 ## Wiring
 
 ```
  hall sensor                         ESP32
  ┌─────────┐
- │  VDD  ──┼──────────────────────── 3.3 V   (A3144: 5 V)
+ │  VCC  ──┼──────────────────────── 3.3 V   (A3144: 5 V)
  │  GND  ──┼──────────────────────── GND
  │  OUT  ──┼──────[1 kΩ]──────┬───── GPIO (for example 13)
  └─────────┘                  └[10 kΩ]─ 3.3 V
    100 nF between VDD and GND, close to the sensor
 ```
 
-The output of an open-drain sensor is pulled to ground while a magnet is near it, and
+The output of an open-collector sensor is pulled to ground while a magnet is near it, and
 pulled up to 3.3 V the rest of the time. For short wires the ESP32's own pull-up is
 enough and the two resistors can be left out. Never pull the signal up to 5 V.
 
@@ -55,8 +81,11 @@ Pins on an ESP32-WROOM-32:
   crossing or buffer). Its square in the track drawing must be inside the block; the server
   does not check a sensor on or after the stop point.
 - Between the rails, on the sleepers, the sensor is a few millimetres below the train.
-  Under the track it is about 8-10 mm away; then use the stronger magnet.
-- Put the magnet under the front of the locomotive, in the middle between the rails. A
+  Under the track it is about 8-10 mm away; then use a stacked or larger magnet.
+- Keep the sensor and its holder below the top of the rails, and out of the way of the
+  moving parts of switches and of anything that hangs under the trains.
+- Put the magnet under the front of the locomotive, in the middle between the rails, as
+  low as it can go without touching the track or a switch. A
   train that reverses passes its sensors a train length later: check on your layout that
   it still falls within the server's window (a hand check in the sensors spec).
 

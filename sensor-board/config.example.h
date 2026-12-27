@@ -22,8 +22,8 @@
 // use them only with a resistor to 3.3 V. Avoid 0, 2, 12 and 15 (boot) and 6-11 (flash).
 #define SENSORS { {0, 13}, {1, 14}, {2, 25}, {3, 26}, {4, 27}, {5, 32}, {6, 33} }
 
-// true for hall sensors that pull the line to ground when a magnet is there (open drain,
-// like the DRV5032 and A3144). false for a sensor that drives the line high.
+// true for hall sensors that pull the line to ground when a magnet is there (open collector,
+// like the A1120 and A3144). false for a sensor that drives the line high.
 #define SENSOR_ACTIVE_LOW true
 
 // A new level must hold this long before it counts (filters spikes on long wires).

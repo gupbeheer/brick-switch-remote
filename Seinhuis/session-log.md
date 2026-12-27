@@ -255,6 +255,7 @@ Decisions:
 - Messages write cells counted from 1 as "3, 5" with a space; "3,5" reads as 3.5 in Dutch.
 - Sensor board is an Arduino sketch with PubSubClient; pure pass logic in sensor_logic.h, tested on the Mac.
 - Hits are never queued while offline: the server times hits on arrival, a late hit misplaces the train.
-- Recommend open-drain 3.3 V omnipolar hall sensors (DRV5032); never KY-003 modules (5 V pull-up).
-Rejected: PlatformIO project layout (test folder clashes with src_dir); queuing hits for later.
+- Recommend A1120 (continuous, 3 V, open collector); DRV5032 samples at 5-80 Hz and misses trains.
+- Magnets: 4x2 mm fits a 1x1 round underside (4.8 mm); 5x2 mm does not.
+Rejected: PlatformIO layout (test folder clashes with src_dir); queuing hits; KY-003 modules (5 V pull-up).
 Open: firmware not yet compiled with the ESP32 core or run on a board.
