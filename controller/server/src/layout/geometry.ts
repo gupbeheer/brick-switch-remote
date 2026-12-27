@@ -154,6 +154,11 @@ export function neighbour(x: number, y: number, p: Point): { x: number; y: numbe
 
 export const opposite = (p: Point): Point => rotate(p, 4);
 
+/** A cell as a person reads it: counted from 1, from the left and from the top. */
+export function cellLabel({ x, y }: { x: number; y: number }): string {
+  return `${x + 1},${y + 1}`;
+}
+
 export function cellAt(layout: Pick<Layout, 'cells'>, x: number, y: number): Cell | undefined {
   return layout.cells.find((cell) => cell.x === x && cell.y === y);
 }

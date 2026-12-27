@@ -223,7 +223,7 @@ describe('placing', () => {
 
   it('place refuses a non-stop-point, an unknown train and an unknown block', () => {
     const { engine } = setup(oval(), [train('t1', 'Train 1', [])]);
-    expect(() => engine.place('t1', 'north', 1, 0, 2)).toThrow('1,0 is no stop point of North in that direction');
+    expect(() => engine.place('t1', 'north', 1, 0, 2)).toThrow('2,1 is no stop point of North in that direction');
     expect(() => engine.place('t1', 'north', 2, 0, 6)).toThrow('no stop point');
     expect(() => engine.place('nope', 'north', 2, 0, 2)).toThrow('no such train');
     expect(() => engine.place('t1', 'nowhere', 2, 0, 2)).toThrow('no such block');

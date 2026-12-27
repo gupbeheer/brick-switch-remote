@@ -1,6 +1,6 @@
 // Walks the drawn track from cell to cell: routes, the block ahead, turning a place around.
 // Pure: no runtime imports but geometry.ts, because the web page may load this file.
-import { cellAt, neighbour, opposite, paths, type Block, type Cell, type Layout, type Point } from '../layout/geometry.ts';
+import { cellAt, cellLabel, neighbour, opposite, paths, type Block, type Cell, type Layout, type Point } from '../layout/geometry.ts';
 import type { Position } from '../controller.ts';
 
 /** A cell and a point on its edge. */
@@ -67,7 +67,7 @@ function positionOf(cell: Cell, positions: Positions): Position | null {
 
 /** A motorised switch that nothing can throw: no train may pass it. */
 const unlinked = (cell: Cell): boolean => cell.kind === 'switch' && cell.switchId === undefined;
-const noMotor = (x: number, y: number): string => `switch at ${x},${y} has no motor linked`;
+const noMotor = (x: number, y: number): string => `switch at ${cellLabel({ x, y })} has no motor linked`;
 
 function needed(cell: Cell, position: Position | null): NeededSwitch | null {
   return position === null ? null : { x: cell.x, y: cell.y, switchId: cell.switchId ?? null, position };
@@ -163,7 +163,7 @@ function search(layout: Layout, from: Place, target: Block, oneWay: boolean): Ro
     if (ways.length === 0) continue;
     const blockId = blockOf(layout, x, y);
     if (blockId === null) {
-      outside ??= `${x},${y}`;
+      outside ??= cellLabel({ x, y });
       continue;
     }
     if (unlinked(cell)) {
@@ -212,7 +212,7 @@ export function findRoute(layout: Layout, from: Place, toBlockId: string): Route
   const both = clash(route.switches);
   if (both) {
     route = search(layout, from, target, true);
-    if ('error' in route) return { error: `route needs switch at ${both.x},${both.y} both ways` };
+    if ('error' in route) return { error: `route needs switch at ${cellLabel(both)} both ways` };
   }
   return { ...route, switches: [...new Map(route.switches.map((s) => [switchKey(s), s])).values()] };
 }
@@ -225,19 +225,19 @@ export function nextBlock(
 ): { wayOut: Port; blockId: string; wayIn: Port } | { error: string } {
   let { x, y } = 'entered' in from ? from.entered : from;
   const current = 'entered' in from ? blockOf(layout, x, y) : from.blockId;
-  if (current === null) return { error: `track at ${x},${y} is in no block` };
+  if (current === null) return { error: `track at ${cellLabel({ x, y })} is in no block` };
 
   /** The way on through the cell at x,y, entered at `entry`. */
   const through = (entry: Point): Point | { error: string } => {
     const cell = cellAt(layout, x, y);
     const ways = cell ? exits(cell, entry) : [];
-    if (!cell || ways.length === 0) return { error: `track ends at ${x},${y}` };
+    if (!cell || ways.length === 0) return { error: `track ends at ${cellLabel({ x, y })}` };
     if (unlinked(cell)) return { error: noMotor(x, y) };
     // From a branch end there is only one way, however the switch is set.
     if (ways.length === 1) return ways[0].exit;
     const position = positionOf(cell, positions);
     const way = ways.find((w) => w.role === position);
-    return way ? way.exit : { error: `switch at ${x},${y} has no known position` };
+    return way ? way.exit : { error: `switch at ${cellLabel({ x, y })} has no known position` };
   };
 
   if (!('entered' in from)) {
@@ -257,12 +257,12 @@ export function nextBlock(
     const cell = cellAt(layout, next.x, next.y);
     // A missing or unconnected cell ends the track here, a buffer ends it there.
     if (!cell || (cell.kind !== 'buffer' && exits(cell, entry).length === 0)) {
-      return { error: `track ends at ${x},${y}` };
+      return { error: `track ends at ${cellLabel({ x, y })}` };
     }
     ({ x, y } = next);
-    if (cell.kind === 'buffer') return { error: `track ends at ${x},${y}` };
+    if (cell.kind === 'buffer') return { error: `track ends at ${cellLabel({ x, y })}` };
     const blockId = blockOf(layout, x, y);
-    if (blockId === null) return { error: `track at ${x},${y} is in no block` };
+    if (blockId === null) return { error: `track at ${cellLabel({ x, y })} is in no block` };
     if (unlinked(cell)) return { error: noMotor(x, y) };
     if (blockId !== current) return { wayOut, blockId, wayIn: { x, y, point: entry } };
     const on = through(entry);

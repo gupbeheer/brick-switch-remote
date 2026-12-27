@@ -12,7 +12,7 @@ import { estimateTimings, timingKey, withEstimate } from './engine/estimate.ts';
 import { systemClock, type Clock } from './engine/positions.ts';
 import { SPEED_UPS, type ScaledClock, type SpeedUp } from './engine/scaledClock.ts';
 import { scaleTimings } from './engine/sensors.ts';
-import type { Cell, Layout, Point } from './layout/geometry.ts';
+import { cellLabel, type Cell, type Layout, type Point } from './layout/geometry.ts';
 import { parseLayout } from './layout/layout.ts';
 import { ASPECTS, aspectLights, followWanted, signalAspect } from './lights.ts';
 import type { World } from './lights.ts';
@@ -396,7 +396,7 @@ export class Controller {
     if (position !== 'straight' && position !== 'turn') return this.report('invalid position');
     const cells = this.#layout.cells.filter((cell) => cell.kind === 'switch' && cell.switchId === switchId);
     const against = this.#holderAgainst(cells, position);
-    if (against?.standing) return this.report(`${against.x},${against.y} is under ${this.#trainName(against.trainId)}`);
+    if (against?.standing) return this.report(`${cellLabel(against)} is under ${this.#trainName(against.trainId)}`);
     if (against) return this.report(`${item.name} is on the route of ${this.#trainName(against.trainId)}`);
     // Held and already there: throwing again would only make its position unknown for a while.
     const held = cells.some((cell) => this.#engine.routeOfCell(cell.x, cell.y) !== null);
@@ -1004,8 +1004,8 @@ export class Controller {
   /** Records where a switch was put by hand; the version stays, so a draft can still be saved. */
   async setManualSwitch(x: number, y: number, position: Position): Promise<void> {
     const against = this.#holderAgainst([{ x, y }], position);
-    if (against?.standing) throw new Error(`${x},${y} is under ${this.#trainName(against.trainId)}`);
-    if (against) throw new Error(`${x},${y} is on the route of ${this.#trainName(against.trainId)}`);
+    if (against?.standing) throw new Error(`${cellLabel({ x, y })} is under ${this.#trainName(against.trainId)}`);
+    if (against) throw new Error(`${cellLabel({ x, y })} is on the route of ${this.#trainName(against.trainId)}`);
     // Held and recorded so already: nothing to record.
     if (this.#engine.routeOfCell(x, y) !== null && this.#manualSwitch(x, y)?.manualPosition === position) {
       this.#engine.manualSwitchesChanged();

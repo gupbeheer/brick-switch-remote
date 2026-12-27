@@ -65,7 +65,7 @@ key, the list is empty. On a save, a sensor is refused in these cases:
 - Its cell has no track, is not plain track, or is not in a block: "sensor <name> at x,y is
   not on plain track in a block".
 - Two cells use the same sensor, or one cell has two: "sensor <name> is drawn twice" or
-  "x,y has two sensors".
+  "x,y has two sensors". In messages, x and y are counted from 1.
 - The sensor is not in the config: "sensor <id> is not in Settings".
 
 The rule from part 3 that a save may not drop blocks used by plans stays.

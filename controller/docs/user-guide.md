@@ -712,8 +712,8 @@ The speed error is forgotten when the server restarts.
 Errors appear as red bars at the top of the page. Press **Dismiss** to close
 one. Some start with "Error:".
 
-Positions like `4,2` in messages count from 0: the first number is squares from
-the left, the second from the top. `0,0` is the top left square.
+Positions like `4,2` in messages name a square: cells are counted from 1, left to
+right and top to bottom, as in the editor. `1,1` is the top left square.
 
 ### The page
 

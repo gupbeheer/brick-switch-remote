@@ -204,7 +204,7 @@ describe('findRoute', () => {
   });
 
   it('refuses track in no block', () => {
-    expect(findRoute(gap(), place('north', 2, 0, 2), 'south')).toEqual({ error: 'track at 4,1 is in no block' });
+    expect(findRoute(gap(), place('north', 2, 0, 2), 'south')).toEqual({ error: 'track at 5,2 is in no block' });
   });
 
   it('needs a stop point in the direction of travel', () => {
@@ -225,7 +225,7 @@ describe('findRoute', () => {
 
   it('refuses a route that needs one switch both ways', () => {
     expect(findRoute(balloon(), place('stem', 1, 3, 2), 'stem'))
-      .toEqual({ error: 'route needs switch at 2,3 both ways' });
+      .toEqual({ error: 'route needs switch at 3,4 both ways' });
   });
 
   it('lists a switch once that is passed twice the same way', () => {
@@ -250,12 +250,12 @@ describe('findRoute', () => {
   });
 
   it('refuses a motorised switch with no motor linked', () => {
-    const error = { error: 'switch at 2,1 has no motor linked' };
+    const error = { error: 'switch at 3,2 has no motor linked' };
     expect(findRoute(motorless('w1'), home, 'siding')).toEqual(error);
     expect(findRoute(motorless('w1'), home, 'main')).toEqual(error);
     expect(findRoute(motorless('w1'), place('home', 2, 1, 3), 'east')).toEqual(error);
     expect(findRoute(motorless('w2'), place('siding', 4, 2, 2), 'east'))
-      .toEqual({ error: 'switch at 6,1 has no motor linked' });
+      .toEqual({ error: 'switch at 7,2 has no motor linked' });
   });
 
   it('goes straight over a crossing', () => {
@@ -307,29 +307,29 @@ describe('nextBlock', () => {
   });
 
   it('refuses a switch with an unknown position', () => {
-    const error = { error: 'switch at 2,1 has no known position' };
+    const error = { error: 'switch at 3,2 has no known position' };
     expect(nextBlock(siding(), home, { w1: null })).toEqual(error);
     expect(nextBlock(manual(null), home, {})).toEqual(error);
   });
 
   it('refuses a motorised switch with no motor linked', () => {
-    const error = { error: 'switch at 2,1 has no motor linked' };
+    const error = { error: 'switch at 3,2 has no motor linked' };
     expect(nextBlock(motorless('w1'), home, {})).toEqual(error);
     expect(nextBlock(motorless('w1'), place('home', 2, 1, 3), {})).toEqual(error);
     expect(nextBlock(motorless('w1'), { entered: port(2, 1, 6) }, {})).toEqual(error);
     // The first cell of the next block, entered from a branch end.
     expect(nextBlock(motorless('w2'), place('siding', 4, 2, 2), {}))
-      .toEqual({ error: 'switch at 6,1 has no motor linked' });
+      .toEqual({ error: 'switch at 7,2 has no motor linked' });
   });
 
   it('refuses a track end', () => {
-    expect(nextBlock(line(), place('a', 1, 0, 6), {})).toEqual({ error: 'track ends at 0,0' });
+    expect(nextBlock(line(), place('a', 1, 0, 6), {})).toEqual({ error: 'track ends at 1,1' });
     const open = { ...line(), cells: line().cells.filter((cell) => cell.x < 6) };
-    expect(nextBlock(open, place('c', 5, 0, 2), {})).toEqual({ error: 'track ends at 5,0' });
+    expect(nextBlock(open, place('c', 5, 0, 2), {})).toEqual({ error: 'track ends at 6,1' });
   });
 
   it('refuses track in no block', () => {
-    const error = { error: 'track at 4,1 is in no block' };
+    const error = { error: 'track at 5,2 is in no block' };
     expect(nextBlock(gap(), place('north', 2, 0, 2), {})).toEqual(error);
     expect(nextBlock(gap(), { entered: port(4, 1, 7) }, {})).toEqual(error);
   });
