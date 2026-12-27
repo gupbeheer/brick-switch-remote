@@ -161,7 +161,7 @@ describe('Drive train plans and calibration', () => {
     shown.engine.trains = {
       t1: {
         place: null, at: engine.place?.blockId ?? null, run: 'idle', step: null, waiting: null,
-        manualSwitch: null, backwards: false, ...engine,
+        manualSwitch: null, backwards: false, lost: null, suggestion: null, ...engine,
       },
     };
     return shown;

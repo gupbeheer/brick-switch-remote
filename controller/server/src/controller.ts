@@ -689,6 +689,8 @@ export class Controller {
         }
       },
       report: (message) => this.report(message),
+      speeds: () => Object.fromEntries(this.#speeds),
+      emergencyStop: (message) => void this.stopAll(message),
     };
   }
 

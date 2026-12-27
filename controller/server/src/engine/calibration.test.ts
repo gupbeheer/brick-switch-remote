@@ -187,6 +187,10 @@ function setup(layout: Layout, trains: TrainConfig[], plans: PlanConfig[] = [], 
     report: (message) => {
       reports.push(message);
     },
+    speeds: () => ({}),
+    emergencyStop: (message) => {
+      reports.push(message);
+    },
   };
   ctx.engine = new Engine(host, clock);
   return ctx;

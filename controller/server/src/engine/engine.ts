@@ -7,6 +7,7 @@ import {
   blockOf, findRoute, nextBlock, placeKey, portKey, reversed, type Place, type Port, type Route,
 } from './graph.ts';
 import { systemClock, TimingSource, type Clock, type PositionEvents, type PositionSource } from './positions.ts';
+import { passTimes, type SensorPass } from './sensors.ts';
 import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
 
 /** What the engine needs from the controller. It never touches drivers itself. */
@@ -22,6 +23,14 @@ export interface EngineHost {
   saveTimings(trainId: string, timings: Timing[]): Promise<void>;
   changed(): void;
   report(message: string): void;
+  /** The speed last set per train id, by the engine or by hand. */
+  speeds(): Record<string, number>;
+  /** Stops every train and switch, as the stop-all button does, and shows `message`. */
+  emergencyStop(message: string): void;
+  /** A leg departed: when, in ms from now, the train passes each sensor on its route. */
+  legStarted?(trainId: string, passes: readonly SensorPass[]): void;
+  /** A leg that departed ended, however it ended. */
+  legEnded?(trainId: string): void;
 }
 
 export type Run = 'idle' | 'plan' | 'paused' | 'calibrating';
@@ -36,6 +45,12 @@ export interface TrainEngineState {
   manualSwitch: { x: number; y: number; position: Position } | null;
   /** The motor runs backwards: flipped by each `reverse` step, false when placed. */
   backwards: boolean;
+  /** The train did not pass this sensor in time and was stopped. */
+  lost: { sensorId: string } | null;
+  /** Its times between sensors `from` and `to` are off by `ratio` (measured / predicted). */
+  suggestion: { ratio: number; from: string; to: string } | null;
+  /** In test mode only, set by the controller: how much slower or faster the simulated train runs, in %. */
+  speedError?: number;
 }
 
 export interface EngineState {
@@ -91,6 +106,10 @@ interface Leg {
   wake: (() => void) | null;
   /** Goes on after a manual switch is confirmed. */
   resume: (() => void) | null;
+  /** When the train passes each sensor; set at departure. */
+  passes: SensorPass[];
+  /** On the engine's clock; null until it departs. */
+  departedAt: number | null;
   finish(result: LegResult): void;
   fail(error: unknown): void;
 }
@@ -107,7 +126,7 @@ interface PlanRun {
   wake: (() => void) | null;
 }
 
-interface TrainRecord extends Omit<TrainEngineState, 'at'> {
+interface TrainRecord extends Omit<TrainEngineState, 'at' | 'speedError'> {
   /** How the train reached its place, for leaving it again; null when placed by hand. */
   arrival: Arrival | null;
   leg: Leg | null;
@@ -159,8 +178,13 @@ export class Engine {
           waiting: record.waiting,
           manualSwitch: record.manualSwitch,
           backwards: record.place !== null && record.backwards,
+          lost: record.lost,
+          suggestion: record.suggestion,
         }
-        : { place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false };
+        : {
+          place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+          lost: null, suggestion: null,
+        };
     }
     return { trains, reserved: Object.fromEntries(this.reserved) };
   }
@@ -308,6 +332,8 @@ export class Engine {
         takenOver: new Map(),
         wake: null,
         resume: null,
+        passes: [],
+        departedAt: null,
         finish: (result) => {
           if (leg.done) return;
           leg.done = true;
@@ -961,8 +987,22 @@ export class Engine {
         if (record.leg === leg) this.arrive(trainId, record, leg);
       }),
     };
+    leg.passes = passTimes(this.host.layout(), leg.route, record.place!, leg.schedule);
+    leg.departedAt = this.clock.now();
+    this.guard(() => this.host.legStarted?.(trainId, leg.passes));
     this.source.follow(trainId, leg.schedule, events);
     this.ramp(trainId, record, leg, leg.schedule.entries[0].speed);
+  }
+
+  /** A sensor saw a train at `at` on the engine's clock. */
+  sensorHit(_sensorId: string, _at: number): void {
+    // Filled in by the hit handling.
+  }
+
+  /** Tells the host a leg that departed is over; call once per leg, wherever it ends. */
+  private legEnded(trainId: string, leg: Leg): void {
+    if (leg.departedAt === null) return;
+    this.guard(() => this.host.legEnded?.(trainId));
   }
 
   private ramp(trainId: string, record: TrainRecord, leg: Leg, target: number): void {
@@ -995,6 +1035,7 @@ export class Engine {
     record.arrival = { wayIn: portKey(last.wayIn!), stopMs: leg.schedule.stopAt - entry.enterAt };
     record.leg = null;
     leg.finish('arrived');
+    this.legEnded(trainId, leg);
     this.notify();
   }
 
@@ -1024,6 +1065,7 @@ export class Engine {
       this.releaseLeg(trainId, record, leg);
     }
     leg.finish('stopped');
+    this.legEnded(trainId, leg);
     // Let a paused flow see that the leg is done.
     leg.wake?.();
     leg.resume?.();
@@ -1044,6 +1086,7 @@ export class Engine {
       this.releaseLeg(trainId, record, leg);
     }
     leg.fail(error);
+    this.legEnded(trainId, leg);
     if (current) this.reservationsChanged();
   }
 
@@ -1156,7 +1199,7 @@ export class Engine {
     if (!record) {
       record = {
         place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
-        arrival: null, leg: null, plan: null, calibration: null, releases: new Map(),
+        lost: null, suggestion: null, arrival: null, leg: null, plan: null, calibration: null, releases: new Map(),
         waitText: null, waitSwitch: null,
       };
       this.trains.set(trainId, record);

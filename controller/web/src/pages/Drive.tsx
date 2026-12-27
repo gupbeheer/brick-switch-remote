@@ -60,6 +60,7 @@ type EngineTrain = State['engine']['trains'][string];
 
 const IDLE: EngineTrain = {
   place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+  lost: null, suggestion: null,
 };
 const engineOf = (state: State, trainId: string): EngineTrain => state.engine.trains[trainId] ?? IDLE;
 

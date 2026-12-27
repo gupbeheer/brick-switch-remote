@@ -409,7 +409,10 @@ describe('DriveTrack', () => {
       id, name, deviceId: 'h', settings: { port: 'A' },
       classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
     });
-    const stopped = { at: null, run: 'idle' as const, step: null, waiting: null, manualSwitch: null, backwards: false };
+    const stopped = {
+      at: null, run: 'idle' as const, step: null, waiting: null, manualSwitch: null, backwards: false,
+      lost: null, suggestion: null,
+    };
 
     /** A block over the switch cells with one stop point each way on 1,1 and one on 2,1. */
     function railway(engine: Partial<State['engine']> = {}): Partial<State> {

@@ -183,6 +183,10 @@ function setup(layout: Layout, trains: TrainConfig[], positions: Record<string, 
     report: (message) => {
       reports.push(message);
     },
+    speeds: () => ({}),
+    emergencyStop: (message) => {
+      reports.push(message);
+    },
   };
   ctx.engine = new Engine(host, clock);
   return ctx;
@@ -206,6 +210,7 @@ describe('placing', () => {
     expect(engine.state().reserved).toEqual({ north: 't1' });
     expect(engine.state().trains.t1).toEqual({
       place: NORTH, at: 'north', run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
+      lost: null, suggestion: null,
     });
   });
 
