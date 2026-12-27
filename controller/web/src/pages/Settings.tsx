@@ -565,22 +565,33 @@ function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig
   );
 }
 
-/** Test mode only: how much slower or faster the simulated train runs than its times. */
+/**
+ * Test mode only: how much slower or faster the simulated train runs than its times. The server
+ * counts slower as positive; the page shows and takes it as a speed, so slower is negative.
+ */
 function SpeedErrorForm({ train, state, send }: { train: TrainConfig; state: State; send: Send }) {
-  const current = state.engine.trains[train.id]?.speedError ?? 0;
-  const [percent, setPercent] = useState(String(current));
+  // 0 - x, as -x would give -0.
+  const current = 0 - (state.engine.trains[train.id]?.speedError ?? 0);
+  /** What the user typed; null while the input follows the server. */
+  const [draft, setDraft] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
   const [refusal, sentSave] = useRefusal();
+  // What was sent is in.
+  if (sent && draft !== null && Number(draft) === current) setDraft(null);
+  const value = draft ?? String(current);
   const save = () => {
-    send({ type: 'setSpeedError', trainId: train.id, percent: Number(percent) });
+    send({ type: 'setSpeedError', trainId: train.id, percent: 0 - Number(value) });
     sentSave();
+    setSent(true);
   };
+  const hintId = `speed-error-hint-${train.id}`;
   return (
     <form
       className="card"
       aria-label={`${train.name || t('unnamed')}: ${t('speedErrorPercent')}`}
       onSubmit={submit(save)}
     >
-      <h3>{t('speedError', { n: current })}</h3>
+      <h3>{current === 0 ? t('runsOnTime') : t(current < 0 ? 'runsSlower' : 'runsFaster', { n: Math.abs(current) })}</h3>
       <label>
         {t('speedErrorPercent')}
         <input
@@ -589,10 +600,15 @@ function SpeedErrorForm({ train, state, send }: { train: TrainConfig; state: Sta
           max={50}
           step={5}
           required
-          value={percent}
-          onChange={({ target }) => setPercent(target.value)}
+          aria-describedby={hintId}
+          value={value}
+          onChange={({ target }) => {
+            setDraft(target.value);
+            setSent(false);
+          }}
         />
       </label>
+      <p id={hintId}>{t('speedErrorHint')}</p>
       <div className="row">
         <button type="submit">{t('apply')}</button>
       </div>
