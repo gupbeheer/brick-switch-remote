@@ -341,6 +341,25 @@ export class Engine {
     resume?.();
   }
 
+  /**
+   * A manual switch was recorded: a train waiting for one that is now in the position it
+   * needs goes on, as if Done were pressed.
+   */
+  manualSwitchesChanged(): void {
+    const layout = this.host.layout();
+    for (const record of this.trains.values()) {
+      const prompt = record.manualSwitch;
+      const leg = record.leg;
+      if (!prompt || !leg || leg.done) continue;
+      if (cellAt(layout, prompt.x, prompt.y)?.manualPosition !== prompt.position) continue;
+      record.manualSwitch = null;
+      this.notify();
+      const resume = leg.resume;
+      leg.resume = null;
+      resume?.();
+    }
+  }
+
   /** Stops every train that is moving or waiting to depart. */
   async stopAll(): Promise<void> {
     await Promise.all([...this.trains.keys()].map((trainId) => this.stopTrainAndPlan(trainId)));

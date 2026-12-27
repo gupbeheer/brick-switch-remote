@@ -847,7 +847,10 @@ export class Controller {
     if (against?.standing) throw new Error(`${x},${y} is under ${this.#trainName(against.trainId)}`);
     if (against) throw new Error(`${x},${y} is on the route of ${this.#trainName(against.trainId)}`);
     // Held and recorded so already: nothing to record.
-    if (this.#engine.routeOfCell(x, y) !== null && this.#manualSwitch(x, y)?.manualPosition === position) return;
+    if (this.#engine.routeOfCell(x, y) !== null && this.#manualSwitch(x, y)?.manualPosition === position) {
+      this.#engine.manualSwitchesChanged();
+      return;
+    }
     await this.#recordManualSwitch(x, y, position);
   }
 
@@ -872,6 +875,8 @@ export class Controller {
       if (!target) throw new Error('no manual switch there');
       const cells = this.#layout.cells.map((cell) => (cell === target ? { ...cell, manualPosition: position } : cell));
       await this.#commitLayout(parseLayout({ ...this.#layout, cells }));
+      // A train waiting for this position goes on without Done.
+      this.#engine.manualSwitchesChanged();
     });
   }
 

@@ -437,6 +437,27 @@ describe('drive', () => {
     expect(ctx.engine.state().trains.t1.place).toEqual(place('siding', 4, 2, 2));
   });
 
+  it('a manual switch recorded in the needed position another way ends the prompt', async () => {
+    const layout = manual();
+    const ctx = setup(layout, [train('t1', 'Train 1', timingsFor(layout, HOME, 'siding'))]);
+    ctx.engine.place('t1', 'home', 4, 4, 6);
+    const result = ctx.engine.drive('t1', 'siding');
+    await ctx.advance(500);
+    expect(ctx.engine.state().trains.t1.manualSwitch).toEqual({ x: 2, y: 1, position: 'turn' });
+    // The other position leaves the prompt.
+    ctx.layout = { ...ctx.layout, cells: ctx.layout.cells.map((c) => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'straight' } : c)) };
+    ctx.engine.manualSwitchesChanged();
+    expect(ctx.engine.state().trains.t1.manualSwitch).toEqual({ x: 2, y: 1, position: 'turn' });
+    ctx.layout = { ...ctx.layout, cells: ctx.layout.cells.map((c) => (c.kind === 'manualSwitch' ? { ...c, manualPosition: 'turn' } : c)) };
+    ctx.engine.manualSwitchesChanged();
+    expect(ctx.engine.state().trains.t1.manualSwitch).toBeNull();
+    await ctx.advance(10);
+    expect(ctx.percents()[0]).toEqual([500, 12]);
+    expect(ctx.log).not.toContain('manual 2,1 turn');
+    await ctx.advance(5000);
+    expect(await result).toBe('arrived');
+  });
+
   it('confirmManualSwitch refuses a train that waits for no switch', async () => {
     const { engine } = ovalSetup();
     await expect(engine.confirmManualSwitch('t1')).rejects.toThrow('Train 1 waits for no switch');

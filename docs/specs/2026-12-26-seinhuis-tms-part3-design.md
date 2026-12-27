@@ -129,7 +129,8 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   ends the plan with the error.
 - A manual switch whose recorded position is unknown or differs: the leg waits and the
   train shows "throw <cell> to <position> by hand" with a Done button, which records that
-  position (as `setManualSwitch`) and retries.
+  position (as `setManualSwitch`) and retries. Recording that position another way (by
+  tapping the switch) does the same: the prompt goes and the leg goes on.
 - While reserved, a switch on the route cannot be thrown or a manual switch recorded
   differently: refused with "<switch> is on the route of <train>". Throwing or recording it
   to the position the route needs is accepted (`Engine.neededPosition(x, y)` gives that
