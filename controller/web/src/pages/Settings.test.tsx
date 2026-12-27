@@ -665,7 +665,12 @@ describe('Settings in test mode', () => {
     id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
     classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
   };
-  const testMode = { config: { ...state().config, trains: [cargo] }, simulation: { speedUp: 1 as const } };
+  const yard = { id: 'b1', name: 'Yard', color: '#e6194b', speedClass: 'normal' as const, cells: [], stopPoints: [] };
+  const testMode = {
+    config: { ...state().config, trains: [cargo] },
+    layout: { ...state().layout, blocks: [yard] },
+    simulation: { speedUp: 1 as const },
+  };
   const CELLS = 'Cells per second at 100%';
   const ESTIMATE = 'Estimate times from the drawing';
 
@@ -830,7 +835,7 @@ describe('Settings in test mode', () => {
     settings(testMode);
     change(form('Estimate for Cargo'), CELLS, '3');
     submit('Estimate for Cargo');
-    expect(estimate).toHaveBeenLastCalledWith(state().layout, DEFAULT_CLASS_SPEEDS, 3);
+    expect(estimate).toHaveBeenLastCalledWith(testMode.layout, DEFAULT_CLASS_SPEEDS, 3);
   });
 
   it('clears the result when the class speeds or the drawing change', () => {
@@ -849,6 +854,22 @@ describe('Settings in test mode', () => {
     expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
   });
 
+  it('offers the estimate for a train whose device fits no train driver here', () => {
+    const send = settings({ ...testMode, drivers: DRIVER_INFOS.filter((driver) => !driver.roles.includes('train')) });
+    expect(screen.queryByRole('form', { name: 'Cargo' })).toBeNull();
+    submit('Estimate for Cargo');
+    expect(send.mock.calls).toEqual([[{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 }]]);
+  });
+
+  it('says why there is nothing to estimate in a drawing without blocks', () => {
+    const send = settings({ ...testMode, layout: state().layout });
+    const button = form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(form('Estimate for Cargo').getByText('Draw blocks first: times are estimated per block.')).toBeTruthy();
+    submit('Estimate for Cargo');
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('shows no result before an estimate', () => {
     settings(withTimings({ ...cargo, timings: times(3) }));
     expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
@@ -862,6 +883,9 @@ describe('Settings in test mode', () => {
     expect(estimate.getByRole('button', { name: 'Tijden schatten uit de tekening' })).toBeTruthy();
     change(form('Cargo'), 'Snel', '33');
     expect(estimate.getByText('Sla eerst de snelheden per klasse op.')).toBeTruthy();
+    cleanup();
+    settings({ ...testMode, layout: state().layout });
+    expect(form('Schatting voor Cargo').getByText('Teken eerst blokken: tijden worden per blok geschat.')).toBeTruthy();
   });
 
   it('gives the result in Dutch too', () => {

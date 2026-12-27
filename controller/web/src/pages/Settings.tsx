@@ -383,7 +383,8 @@ function ItemForm({ role, item, state, send, after }: ItemProps) {
     state.drivers.some((driver) => driver.id === device.driver && driver.roles.includes(role)),
   );
   const device = devices.find((other) => other.id === deviceId) ?? devices[0];
-  if (!device) return item ? null : <p>{t('needDevice')}</p>;
+  // The estimate needs no device: it stays for a train whose device fits no driver here.
+  if (!device) return item ? <>{after?.(false)}</> : <p>{t('needDevice')}</p>;
   const driver = state.drivers.find((other) => other.id === device.driver)!;
   const fields = driver[ITEMS[role].fields];
   // Another driver has other settings, so they start at its defaults.
@@ -511,9 +512,11 @@ function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig
     && state.layout.version === sent.at.layout.version && estimatedTimes(train.timings) === sent.times;
   const title = t('estimateFor', { name: train.name || t('unnamed') });
   const hintId = `estimate-hint-${train.id}`;
+  // Times are per block: without blocks there is nothing to estimate.
+  const reason = state.layout.blocks.length === 0 ? t('drawBlocksFirst') : speedsEdited ? t('saveSpeedsFirst') : null;
   const estimate = () => {
     // Enter in the field submits a form whose button is disabled too.
-    if (speedsEdited) return;
+    if (reason !== null) return;
     const expected = withEstimate(train.timings, estimateTimings(state.layout, train.classSpeeds, Number(cells)));
     send({ type: 'estimateTimings', trainId: train.id, cellsPerSecond: Number(cells) });
     sentSave();
@@ -539,11 +542,11 @@ function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig
         />
       </label>
       <div className="row">
-        <button type="submit" disabled={speedsEdited} aria-describedby={speedsEdited ? hintId : undefined}>
+        <button type="submit" disabled={reason !== null} aria-describedby={reason !== null ? hintId : undefined}>
           {t('estimateTimes')}
         </button>
       </div>
-      {speedsEdited && <p id={hintId}>{t('saveSpeedsFirst')}</p>}
+      {reason !== null && <p id={hintId}>{reason}</p>}
       {done && (
         <p role="status">
           {sent.count === 0 ? t('noTimesEstimated') : t(sent.count === 1 ? 'timeEstimated' : 'timesEstimated', { count: sent.count })}
