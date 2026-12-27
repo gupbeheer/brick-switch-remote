@@ -726,11 +726,53 @@ describe('Settings in test mode', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
+  const estimated = { blockId: 'b1', kind: 'block', from: '1,2,6', to: '4,2,2', ms: 4000, estimated: true } as const;
+  const withTimings = (train: TrainConfig) => ({ ...testMode, config: { ...testMode.config, trains: [train] } });
+
+  it('keeps unsaved edits of the train when an estimate changes its times', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    change(form('Cargo'), 'Name', 'Freight');
+    rerender(<Settings state={state(withTimings({ ...cargo, timings: [estimated], timingsStale: true }))} send={send} serverError={null} />);
+    expect(field('Cargo', 'Name').value).toBe('Freight');
+  });
+
+  it('sends the times it has now when the train is saved after an estimate', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    rerender(<Settings state={state(withTimings({ ...cargo, timings: [estimated] }))} send={send} serverError={null} />);
+    submit('Cargo');
+    expect(send.mock.calls.at(-1)![0].train.timings).toEqual([estimated]);
+  });
+
+  it('asks to save unsaved class speeds before estimating', () => {
+    settings(testMode);
+    const button = () => form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }) as HTMLButtonElement;
+    expect(button().disabled).toBe(false);
+    expect(form('Estimate for Cargo').queryByText('Save the class speeds first.')).toBeNull();
+    change(form('Cargo'), 'Fast', '33');
+    expect(button().disabled).toBe(true);
+    expect(form('Estimate for Cargo').getByText('Save the class speeds first.')).toBeTruthy();
+    change(form('Cargo'), 'Fast', String(DEFAULT_CLASS_SPEEDS.fast));
+    expect(button().disabled).toBe(false);
+  });
+
+  it('estimates again once the new class speeds are saved', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    change(form('Cargo'), 'Fast', '33');
+    const classSpeeds = { ...DEFAULT_CLASS_SPEEDS, fast: 33 };
+    rerender(<Settings state={state(withTimings({ ...cargo, classSpeeds }))} send={send} serverError={null} />);
+    expect((form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('is in Dutch too', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
     settings(testMode);
     const estimate = form('Schatting voor Cargo');
     expect(estimate.getByLabelText('Vakken per seconde bij 100%')).toBeTruthy();
     expect(estimate.getByRole('button', { name: 'Tijden schatten uit de tekening' })).toBeTruthy();
+    change(form('Cargo'), 'Snel', '33');
+    expect(estimate.getByText('Sla eerst de snelheden per klasse op.')).toBeTruthy();
   });
 });

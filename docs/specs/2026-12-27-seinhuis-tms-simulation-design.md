@@ -44,6 +44,7 @@ Try a track, its switches, signals and plans before building it, with no real ha
 ## Web page
 - In test mode a banner on every page: "Test mode: no hardware is used", with buttons 1×, 2×, 5×, 10× (the current one pressed).
 - Settings, per train, in test mode only: a "Cells per second at 100%" number field (default 2, remembered in the browser) and an "Estimate times from the drawing" button; refusals show under it.
+- An estimate does not reset the train's form: the form starts again only when the train changes in other ways than its times. While the form has unsaved class speeds the estimate button is disabled, with "Save the class speeds first." under it, since the estimate uses the saved ones.
 - English and Dutch texts.
 
 ## Not tested by the simulation

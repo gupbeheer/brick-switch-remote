@@ -210,6 +210,7 @@
   "estimateFor": "Estimate for {name}",
   "cellsPerSecond": "Cells per second at 100%",
   "estimateTimes": "Estimate times from the drawing",
+  "saveSpeedsFirst": "Save the class speeds first.",
   "drivers.poweredUp.name": "Powered Up",
   "drivers.poweredUp.fields.hubId": "Hub",
   "drivers.poweredUp.fields.port": "Port",
