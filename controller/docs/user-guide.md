@@ -31,8 +31,9 @@ About the A Series boxes: at the moment, every paired box obeys the same
 command. Output A on one box does the same as output A on all other boxes. So
 you have two A Series outputs in total, A and B, however many boxes you own.
 
-About the MQTT board: this project does not include firmware for it. You have
-to write or find that yourself. See [MQTT boards](#mqtt-boards).
+About the MQTT board: for sensors, this project includes firmware for an ESP32 in
+[`sensor-board/`](../../sensor-board/README.md). For switches on an MQTT board there is
+no firmware yet: write or find it yourself. See [MQTT boards](#mqtt-boards).
 
 For the printed switch drive, see the
 [switch drive instructions](../../switch-drive/README.md).
@@ -600,6 +601,9 @@ from its plans.
 Sensors correct the times, they do not replace them. A train still needs its
 measured (or estimated) times, and it still brakes and stops on time, not on a
 sensor.
+
+For hall sensors on an ESP32, the parts, wiring and firmware are in
+[`sensor-board/`](../../sensor-board/README.md).
 
 ### Adding and drawing sensors
 

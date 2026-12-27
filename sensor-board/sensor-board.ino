@@ -1,0 +1,173 @@
+// Seinhuis TMS sensor board: an ESP32 that reports hall sensors (or light gates) to the
+// Seinhuis TMS server over MQTT. See README.md for parts, wiring and setup.
+//
+// Topics (fixed by the server, docs/specs/2026-12-27-seinhuis-tms-part4-sensors-design.md):
+//   seinhuis/<board>/status            "online" / "offline" (last will), QoS 1, retained
+//   seinhuis/<board>/sensor/<n>/hit    "hit", QoS 0, not retained
+//
+// Needs the ESP32 Arduino core and the PubSubClient library (by Nick O'Leary).
+
+#include <ESPmDNS.h>
+#include <PubSubClient.h>
+#include <WiFi.h>
+
+#if __has_include("config.h")
+#include "config.h"
+#else
+#error "Copy config.example.h to config.h and fill it in."
+#endif
+
+#include "sensor_logic.h"
+
+using sensorboard::PassDetector;
+
+struct SensorPin {
+  int number;
+  int pin;
+};
+
+static const SensorPin sensorPins[] = SENSORS;
+static const size_t sensorCount = sizeof(sensorPins) / sizeof(sensorPins[0]);
+static PassDetector* detectors[sizeof(sensorPins) / sizeof(sensorPins[0])];
+
+static WiFiClient network;
+static PubSubClient mqtt(network);
+static char statusTopic[64];
+static char hitTopics[sizeof(sensorPins) / sizeof(sensorPins[0])][64];
+static bool configOk = true;
+static uint32_t lastConnectTry = 0;
+static uint32_t ledOffUntil = 0;
+
+static void fail(const char* message) {
+  Serial.print("Config error: ");
+  Serial.println(message);
+  configOk = false;
+}
+
+static bool checkConfig() {
+  if (!sensorboard::validBoardName(BOARD_NAME)) fail("BOARD_NAME may only have a-z, 0-9 and -, at most 32");
+  if (strlen(BOARD_PASSWORD) < 8) fail("BOARD_PASSWORD needs at least 8 characters, as in Settings");
+  if (!sensorboard::statusTopic(statusTopic, sizeof statusTopic, BOARD_NAME)) fail("BOARD_NAME is too long");
+  for (size_t i = 0; i < sensorCount; i++) {
+    const SensorPin& s = sensorPins[i];
+    if (!sensorboard::validSensorNumber(s.number)) fail("sensor numbers must be 0 to 31");
+    for (size_t j = 0; j < i; j++) {
+      if (sensorPins[j].number == s.number) fail("a sensor number is used twice");
+      if (sensorPins[j].pin == s.pin) fail("a pin is used twice");
+    }
+#if CONFIG_IDF_TARGET_ESP32
+    if (s.pin >= 6 && s.pin <= 11) fail("pins 6-11 belong to the flash memory");
+    if (s.pin >= 34 && s.pin <= 39) {
+      Serial.printf("Note: pin %d has no pull-up; it needs a resistor to 3.3 V\n", s.pin);
+    }
+#endif
+    if (!sensorboard::hitTopic(hitTopics[i], sizeof hitTopics[i], BOARD_NAME, s.number)) fail("BOARD_NAME is too long");
+  }
+  return configOk;
+}
+
+static void setLed(bool on) {
+  if (STATUS_LED_PIN >= 0) digitalWrite(STATUS_LED_PIN, on ? HIGH : LOW);
+}
+
+static void showConnection(uint32_t now) {
+  if (STATUS_LED_PIN < 0) return;
+  if (!configOk) {
+    setLed((now / 100) % 2 == 0);  // fast blink: fix config.h
+  } else if (WiFi.status() != WL_CONNECTED) {
+    setLed(false);
+  } else if (!mqtt.connected()) {
+    setLed((now / 500) % 2 == 0);
+  } else {
+    setLed((int32_t)(now - ledOffUntil) >= 0);
+  }
+}
+
+// The server's address: an mDNS lookup for "<name>.local", else an IP address or DNS name.
+static bool resolveServer(IPAddress& address) {
+  char name[64];
+  if (sensorboard::mdnsName(name, sizeof name, MQTT_HOST)) {
+    address = MDNS.queryHost(name, 2000);
+    return address != IPAddress(0, 0, 0, 0);
+  }
+  return WiFi.hostByName(MQTT_HOST, address) == 1;
+}
+
+static void connectServer() {
+  IPAddress address;
+  if (!resolveServer(address)) {
+    Serial.printf("Cannot find %s on the network\n", MQTT_HOST);
+    return;
+  }
+  mqtt.setServer(address, MQTT_PORT);
+  char clientId[48];
+  snprintf(clientId, sizeof clientId, "seinhuis-%s", BOARD_NAME);
+  // The last will tells the server the board went away when the connection drops.
+  if (mqtt.connect(clientId, BOARD_NAME, BOARD_PASSWORD, statusTopic, 1, true, "offline")) {
+    mqtt.publish(statusTopic, "online", true);
+    Serial.printf("Connected to %s as %s\n", MQTT_HOST, BOARD_NAME);
+  } else {
+    // 4 or 5: the server refused the board name or password (check Settings).
+    Serial.printf("Server refused or did not answer (state %d)\n", mqtt.state());
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  Serial.println();
+  Serial.println("Seinhuis sensor board");
+  if (STATUS_LED_PIN >= 0) pinMode(STATUS_LED_PIN, OUTPUT);
+  if (!checkConfig()) return;
+
+  for (size_t i = 0; i < sensorCount; i++) {
+    pinMode(sensorPins[i].pin, INPUT_PULLUP);
+    detectors[i] = new PassDetector(SENSOR_STABLE_MS, SENSOR_HOLDOFF_MS);
+    Serial.printf("Sensor %d on pin %d\n", sensorPins[i].number, sensorPins[i].pin);
+  }
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  mqtt.setSocketTimeout(2);  // seconds; keeps a reconnect from blocking the sensors long
+  mqtt.setKeepAlive(15);
+}
+
+void loop() {
+  uint32_t now = millis();
+  showConnection(now);
+  if (!configOk) {
+    delay(10);
+    return;
+  }
+
+  static bool mdnsStarted = false;
+  if (WiFi.status() == WL_CONNECTED) {
+    if (!mdnsStarted) {
+      mdnsStarted = MDNS.begin(BOARD_NAME);
+      Serial.print("Wifi connected, IP ");
+      Serial.println(WiFi.localIP());
+    }
+    if (!mqtt.connected() && now - lastConnectTry >= 2000) {
+      lastConnectTry = now;
+      connectServer();
+    }
+  }
+  mqtt.loop();
+
+  for (size_t i = 0; i < sensorCount; i++) {
+    bool level = digitalRead(sensorPins[i].pin) == HIGH;
+    bool active = SENSOR_ACTIVE_LOW ? !level : level;
+    if (!detectors[i]->sample(active, now)) continue;
+    ledOffUntil = now + 80;
+    if (mqtt.connected()) {
+      mqtt.publish(hitTopics[i], "hit", false);
+      Serial.printf("Hit: sensor %d\n", sensorPins[i].number);
+    } else {
+      // Not sent later: the server times a hit when it arrives, so a late hit would put
+      // the train in the wrong place. Without hits the server stops the train as lost.
+      Serial.printf("Hit on sensor %d not sent: not connected\n", sensorPins[i].number);
+    }
+  }
+  delay(1);
+}

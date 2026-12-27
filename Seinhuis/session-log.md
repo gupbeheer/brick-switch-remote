@@ -248,3 +248,14 @@ Decisions:
 - Messages count cells from 1, like the editor; stored data and keys stay 0-based (user's choice).
 Rejected: speed error relative to the current times (endless suggestions in test mode).
 Open: tms-cells in progress; hand checks at home (rear magnet window, Bluetooth delay).
+
+## 2026-12-27 22:30 [saved]
+Goal: ESP32 firmware for hall sensor boards; cell numbers from 1.
+Decisions:
+- Messages write cells counted from 1 as "3, 5" with a space; "3,5" reads as 3.5 in Dutch.
+- Sensor board is an Arduino sketch with PubSubClient; pure pass logic in sensor_logic.h, tested on the Mac.
+- Hits are never queued while offline: the server times hits on arrival, a late hit misplaces the train.
+- Recommend A1120 (continuous, 3 V, open collector); DRV5032 samples at 5-80 Hz and misses trains.
+- Magnets: 4x2 mm fits a 1x1 round underside (4.8 mm); 5x2 mm does not.
+Rejected: PlatformIO layout (test folder clashes with src_dir); queuing hits; KY-003 modules (5 V pull-up).
+Open: firmware not yet compiled with the ESP32 core or run on a board.
