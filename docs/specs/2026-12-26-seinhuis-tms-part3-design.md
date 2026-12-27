@@ -149,6 +149,17 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 - A calibrating train also holds the block it is heading into: another train's leg waits
   for it as for a reserved block, and placing a train there is refused as for one. A leg waits too before throwing a switch that a
   calibrating train holds ("waiting for <switch> (<train>)").
+- Waiting for each other: a waiting leg waits for every train that holds a block of its
+  route (its text names the first such block), or for every train holding the switch it
+  waits at. Each time a train starts or keeps waiting, the engine follows these waits from
+  train to train; when they come back round, the trains in that circle all show "<names>
+  are waiting for each other" (for example "Red train, Blue train and Green train are
+  waiting for each other"), in circle order from the train whose wait closed it, instead of
+  their "waiting for …" text. It is reported once (`host.report`, so it reaches the error
+  list) while that circle remains. Nothing else happens: no train moves, no plan stops, and
+  the legs keep retrying, so stopping a plan, unplacing or moving a train clears it. A train
+  that waits on a circle without being in it keeps its own text. A calibrating train never
+  waits, so a chain ends there.
 - Release: a block the train has left is released at the time it was left plus the
   safety margin (`config.engine.marginMs`, default 2000, 0–10000). The target block
   stays reserved while the train stands there.
