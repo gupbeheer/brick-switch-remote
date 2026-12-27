@@ -7,7 +7,7 @@ import type {
   PlanConfig, Settings, SignalConfig, SwitchConfig, Timing, TrainConfig,
 } from './drivers/types.ts';
 import { Engine, type EngineHost, type EngineState } from './engine/engine.ts';
-import { estimateTimings } from './engine/estimate.ts';
+import { estimateTimings, timingKey, withEstimate } from './engine/estimate.ts';
 import { systemClock, type Clock } from './engine/positions.ts';
 import { SPEED_UPS, type ScaledClock, type SpeedUp } from './engine/scaledClock.ts';
 import type { Cell, Layout, Point } from './layout/geometry.ts';
@@ -118,11 +118,6 @@ function refuseInUse(config: Config, kind: 'switch' | 'train', id: string): void
 
 function signalOf(config: Config, lightId: string): SignalConfig | undefined {
   return config.signals.find((item) => Object.values(item.lights).includes(lightId));
-}
-
-/** The key under which a measured time replaces an older one. */
-function timingKey({ blockId, kind, from, to }: Timing): string {
-  return JSON.stringify([blockId, kind, from, to]);
 }
 
 /** Whether the class speeds a browser sent differ from the stored ones; unchecked input. */
@@ -627,11 +622,9 @@ export class Controller {
     await this.#edit((config) => {
       const train = config.trains.find((t) => t.id === trainId);
       if (!train) throw new Error('no such train');
-      const measured = train.timings.filter((t) => !t.estimated);
-      const known = new Set(measured.map(timingKey));
-      const estimate = estimateTimings(this.#layout, train.classSpeeds, cellsPerSecond);
-      const timings = [...measured, ...estimate.filter((t) => !known.has(timingKey(t)))];
-      const next: TrainConfig = { ...train, timings, timingsStale: train.timingsStale && measured.length > 0 };
+      const timings = withEstimate(train.timings, estimateTimings(this.#layout, train.classSpeeds, cellsPerSecond));
+      const measured = timings.some((t) => !t.estimated);
+      const next: TrainConfig = { ...train, timings, timingsStale: train.timingsStale && measured };
       return { ...config, trains: config.trains.map((t) => (t.id === train.id ? next : t)) };
     });
   }
@@ -847,7 +840,10 @@ export class Controller {
     if (against?.standing) throw new Error(`${x},${y} is under ${this.#trainName(against.trainId)}`);
     if (against) throw new Error(`${x},${y} is on the route of ${this.#trainName(against.trainId)}`);
     // Held and recorded so already: nothing to record.
-    if (this.#engine.routeOfCell(x, y) !== null && this.#manualSwitch(x, y)?.manualPosition === position) return;
+    if (this.#engine.routeOfCell(x, y) !== null && this.#manualSwitch(x, y)?.manualPosition === position) {
+      this.#engine.manualSwitchesChanged();
+      return;
+    }
     await this.#recordManualSwitch(x, y, position);
   }
 
@@ -872,6 +868,8 @@ export class Controller {
       if (!target) throw new Error('no manual switch there');
       const cells = this.#layout.cells.map((cell) => (cell === target ? { ...cell, manualPosition: position } : cell));
       await this.#commitLayout(parseLayout({ ...this.#layout, cells }));
+      // A train waiting for this position goes on without Done.
+      this.#engine.manualSwitchesChanged();
     });
   }
 

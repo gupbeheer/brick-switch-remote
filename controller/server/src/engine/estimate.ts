@@ -82,6 +82,21 @@ export function estimateTimings(layout: Layout, speeds: ClassSpeeds, cellsPerSec
   return timings;
 }
 
+/** The key under which a time replaces an older one. */
+export function timingKey({ blockId, kind, from, to }: Timing): string {
+  return JSON.stringify([blockId, kind, from, to]);
+}
+
+/**
+ * A train's times after an estimate: its measured times stay, earlier estimates go, and no
+ * estimate is added for the key of a measured time.
+ */
+export function withEstimate(timings: Timing[], estimate: Timing[]): Timing[] {
+  const measured = timings.filter((t) => !t.estimated);
+  const known = new Set(measured.map(timingKey));
+  return [...measured, ...estimate.filter((t) => !known.has(timingKey(t)))];
+}
+
 /** Every point a path through the cell ends at. */
 function exitPoints(cell: Cell): Point[] {
   return ([0, 1, 2, 3, 4, 5, 6, 7] as Point[]).filter((p) => exits(cell, p).length > 0);

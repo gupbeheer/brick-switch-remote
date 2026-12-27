@@ -1580,6 +1580,18 @@ describe('engine', () => {
     await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is on the route of t1');
   });
 
+  it('goes on without Done once a manual switch is recorded in the position the route needs', async () => {
+    buildEngine(manualSiding());
+    await runPlan();
+    expect(controller.state().engine.trains.t1!.manualSwitch).toEqual({ x: 2, y: 1, position: 'straight' });
+    await controller.setManualSwitch(2, 1, 'straight');
+    expect(controller.state().engine.trains.t1!.manualSwitch).toBeNull();
+    await expect(controller.confirmManualSwitch('t1')).rejects.toThrow('t1 waits for no switch');
+    clock.advance(10_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().engine.trains.t1!.place?.blockId).toBe('main');
+  });
+
   it('throws a switch on the path of a calibrating train only to the position it has', async () => {
     buildEngine();
     boxes.positioned('s1', 'straight');

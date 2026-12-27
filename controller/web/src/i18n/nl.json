@@ -211,6 +211,7 @@
   "cellsPerSecond": "Vakken per seconde bij 100%",
   "estimateTimes": "Tijden schatten uit de tekening",
   "saveSpeedsFirst": "Sla eerst de snelheden per klasse op.",
+  "drawBlocksFirst": "Teken eerst blokken: tijden worden per blok geschat.",
   "timesEstimated": "{count} tijden geschat",
   "timeEstimated": "1 tijd geschat",
   "noTimesEstimated": "Geen tijden geschat",
