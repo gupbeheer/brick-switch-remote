@@ -115,9 +115,9 @@ interface TrainRecord extends Omit<TrainEngineState, 'at'> {
   calibration: Calibration | null;
   /** Release timers of blocks the train has left. */
   releases: Map<string, { handle: unknown; at: number }>;
-  /** The trains the leg waits for, and its own text for that; empty and null when not waiting. */
-  waitsFor: string[];
+  /** The leg's own waiting text, and the switch cell it waits at (null: it waits for blocks). */
   waitText: string | null;
+  waitSwitch: { x: number; y: number } | null;
 }
 
 /** A train holding a switch, the position it needs it in (null: unknown), and whether it stands on it. */
@@ -756,10 +756,10 @@ export class Engine {
     for (const needed of leg.route.switches) {
       // A calibrating train may be driving over it: wait, as for a reserved block.
       for (;;) {
-        const holders = this.holdersOf(needed.x, needed.y).map((h) => h.trainId).filter((id) => id !== trainId);
-        if (holders.length === 0) break;
-        this.waitFor(trainId, record, holders,
-          `waiting for ${this.switchName(needed)} (${this.trainName(holders[0])})`);
+        const holder = this.holdersOf(needed.x, needed.y).find((h) => h.trainId !== trainId)?.trainId;
+        if (holder === undefined) break;
+        this.waitFor(trainId, record, `waiting for ${this.switchName(needed)} (${this.trainName(holder)})`,
+          { x: needed.x, y: needed.y });
         await new Promise<void>((wake) => (leg.wake = wake));
         if (leg.done) return;
       }
@@ -779,22 +779,12 @@ export class Engine {
     this.depart(trainId, record, leg);
   }
 
-  /**
-   * Reserves every block of the route at once, or says what the train waits for: the first
-   * block taken, while it waits for every train holding one.
-   */
+  /** Reserves every block of the route at once, or says what the train waits for. */
   private tryReserve(trainId: string, record: TrainRecord, leg: Leg): boolean {
-    const holders: string[] = [];
-    let text: string | null = null;
     for (const blockId of leg.blocks) {
-      // A calibrating train also holds the block it is heading into.
-      const holder = this.reserved.get(blockId) ?? this.headingInto(blockId);
+      const holder = this.blockHolder(blockId);
       if (holder === undefined || holder === trainId) continue;
-      text ??= `waiting for ${this.blockName(blockId)} (${this.trainName(holder)})`;
-      if (!holders.includes(holder)) holders.push(holder);
-    }
-    if (text !== null) {
-      this.waitFor(trainId, record, holders, text);
+      this.waitFor(trainId, record, `waiting for ${this.blockName(blockId)} (${this.trainName(holder)})`, null);
       return false;
     }
     for (const blockId of leg.blocks) {
@@ -825,18 +815,50 @@ export class Engine {
     if (notify) this.notify();
   }
 
-  /** The leg waits for these trains (at least one), showing `text` unless they wait for each other. */
-  private waitFor(trainId: string, record: TrainRecord, holders: string[], text: string): void {
-    record.waitsFor = holders;
+  /** The train holding the block; a calibrating train also holds the block it is heading into. */
+  private blockHolder(blockId: string): string | undefined {
+    return this.reserved.get(blockId) ?? this.headingInto(blockId);
+  }
+
+  /**
+   * The leg waits for blocks (`at` null) or at the switch in cell `at`, showing `text` unless
+   * the train is in a circle of trains waiting for each other.
+   */
+  private waitFor(trainId: string, record: TrainRecord, text: string, at: { x: number; y: number } | null): void {
     record.waitText = text;
+    record.waitSwitch = at;
     this.updateCircles(trainId);
+  }
+
+  /**
+   * The trains this one waits for now, worked out afresh: every train holding a block of its
+   * route (all are needed at once), or holding the switch it waits at. A block kept only by
+   * its holder's release margin is left out: that ends by itself.
+   */
+  private waitsOf(trainId: string): string[] {
+    const record = this.trains.get(trainId);
+    if (!record?.leg || record.waitText === null) return [];
+    const found = new Set<string>();
+    if (record.waitSwitch) {
+      for (const { trainId: holder } of this.holdersOf(record.waitSwitch.x, record.waitSwitch.y)) {
+        if (holder !== trainId) found.add(holder);
+      }
+    } else if (record.leg.phase === 'waiting') {
+      for (const blockId of record.leg.blocks) {
+        const holder = this.blockHolder(blockId);
+        if (holder === undefined || holder === trainId) continue;
+        if (this.trains.get(holder)?.releases.has(blockId)) continue;
+        found.add(holder);
+      }
+    }
+    return [...found];
   }
 
   /** The train waits no more; with `notify` false the caller tells the host. */
   private stopWaiting(record: TrainRecord, notify = true): void {
     const waited = record.waitText !== null || record.waiting !== null;
-    record.waitsFor = [];
     record.waitText = null;
+    record.waitSwitch = null;
     this.setWaiting(record, null, false);
     if (!waited) return;
     this.updateCircles(null, false);
@@ -849,7 +871,8 @@ export class Engine {
    * text. A new circle starts with `closer`, the train whose wait closed it.
    */
   private updateCircles(closer: string | null, notify = true): void {
-    const waits = (id: string): string[] => this.trains.get(id)?.waitsFor ?? [];
+    const edges = new Map([...this.trains.keys()].map((id) => [id, this.waitsOf(id)]));
+    const waits = (id: string): string[] => edges.get(id) ?? [];
     const found = new Map<string, string[]>();
     const taken = new Set<string>();
     // A circle that still stands keeps its order.
@@ -1147,7 +1170,7 @@ export class Engine {
       record = {
         place: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
         arrival: null, leg: null, plan: null, calibration: null, releases: new Map(),
-        waitsFor: [], waitText: null,
+        waitText: null, waitSwitch: null,
       };
       this.trains.set(trainId, record);
     }

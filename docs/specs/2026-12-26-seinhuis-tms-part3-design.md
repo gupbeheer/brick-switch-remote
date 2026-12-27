@@ -151,7 +151,9 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   calibrating train holds ("waiting for <switch> (<train>)").
 - Waiting for each other: a waiting leg waits for every train that holds a block of its
   route (its text names the first such block), or for every train holding the switch it
-  waits at. Each time a train starts or keeps waiting, the engine follows these waits from
+  waits at. A block kept only by its holder's release margin does not count: that ends by
+  itself. Each time a train starts or keeps waiting, the engine works these waits out
+  afresh and follows them from
   train to train; when they come back round, the trains in that circle all show "<names>
   are waiting for each other" (for example "Red train, Blue train and Green train are
   waiting for each other"), in circle order from the train whose wait closed it, instead of
