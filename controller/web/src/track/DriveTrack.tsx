@@ -163,7 +163,7 @@ export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
     if (!state.engine.trains[id]?.lost) continue;
     const cell = layout.blocks.find((block) => block.id === blockId)?.cells[0];
     const label = t('drive.lostMarker', { name: trainName(id) });
-    if (cell) markers.push({ trainId: id, x: cell.x, y: cell.y, color: colorOf(id), label });
+    if (cell) markers.push({ trainId: id, x: cell.x, y: cell.y, color: colorOf(id), label, lost: true });
   }
   const handSwitches = state.config.trains.flatMap(({ id }): HandSwitch[] => {
     const prompt = state.engine.trains[id]?.manualSwitch;

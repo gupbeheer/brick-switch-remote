@@ -540,7 +540,24 @@ describe('DriveTrack', () => {
         'translate(72 72) rotate(0)', 'translate(120 72) rotate(0)',
       ]);
       expect(marks[0].querySelector('[data-arrow]')).toBeNull();
-      expect(marks[0].querySelector('circle')!.getAttribute('fill')).toBe(TRAIN_COLORS[0]);
+      const circle = marks[0].querySelector('circle')!;
+      expect(circle.getAttribute('stroke')).toBe(TRAIN_COLORS[0]);
+    });
+
+    it('draws a lost mark unlike a moving train, with its name in sight', () => {
+      drawing(undefined, railway({
+        trains: {
+          t1: { ...stopped, run: 'paused', place: null, lost: { sensorId: 'n1' } },
+          t2: { ...stopped, run: 'plan', at: 'k2', place: { blockId: 'k1', x: 1, y: 1, toward: 6 } },
+        },
+        reserved: { k1: 't1', k2: 't2' },
+      }));
+      const lost = screen.getByRole('img', { name: 'Loco (lost)' });
+      const moving = screen.getByRole('img', { name: 'Shunter' });
+      expect([...lost.querySelectorAll('text')].map((text) => text.textContent)).toEqual(['?', 'Loco (lost)']);
+      expect(lost.querySelector('circle')!.getAttribute('stroke-dasharray')).not.toBeNull();
+      expect(moving.querySelector('text')).toBeNull();
+      expect(moving.querySelector('circle')!.getAttribute('stroke-dasharray')).toBeNull();
     });
 
     it('shows no stop points and places nothing when not placing', () => {

@@ -69,6 +69,8 @@ export interface TrainMarker {
   toward?: Point;
   color: string;
   label: string;
+  /** The train may be anywhere in the block: drawn as a question, with the label written out. */
+  lost?: boolean;
 }
 
 /** What a lamp, signal or stop point says, and what a tap on it does. */
@@ -198,7 +200,7 @@ function StopArrow({ stop, action }: { stop: StopPoint; action?: SymbolAction })
 }
 
 function Train({ marker }: { marker: TrainMarker }) {
-  const { trainId, x, y, toward, color, label } = marker;
+  const { trainId, x, y, toward, color, label, lost } = marker;
   return (
     <g
       data-train={trainId}
@@ -207,7 +209,20 @@ function Train({ marker }: { marker: TrainMarker }) {
       transform={`translate(${(x + 0.5) * SIZE} ${(y + 0.5) * SIZE}) rotate(${(toward ?? 0) * 45})`}
       pointerEvents="none"
     >
-      <circle r={13} fill={color} stroke="#fff" strokeWidth={2} />
+      {lost ? (
+        <>
+          <circle r={13} fill="#fff" stroke={color} strokeWidth={3} strokeDasharray="5 3" />
+          <text y={6} textAnchor="middle" fontSize={17} fontWeight="bold" fill={color}>
+            ?
+          </text>
+          {/* A white edge keeps it readable over the track. */}
+          <text y={23} textAnchor="middle" fontSize={9} fontWeight="bold" fill="#111" stroke="#fff" strokeWidth={3} paintOrder="stroke">
+            {label}
+          </text>
+        </>
+      ) : (
+        <circle r={13} fill={color} stroke="#fff" strokeWidth={2} />
+      )}
       {toward !== undefined && (
         <path data-arrow d="M 0 -9 L 7 1 L 2.5 1 L 2.5 8 L -2.5 8 L -2.5 1 L -7 1 Z" fill="#fff" />
       )}

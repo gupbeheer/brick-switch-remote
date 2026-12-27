@@ -281,6 +281,8 @@ describe('Drive train plans and calibration', () => {
     const { send } = rendered(withSensors({ run: 'paused', lost: { sensorId: 'n1' } }));
     expect(screen.getByText('Train 1 did not pass sensor Gate')).toBeTruthy();
     expect(shownButtons().sort()).toEqual(['Place', 'Remove', 'Resume', 'Stop']);
+    // The server refuses it until the train is placed again.
+    expect(button('Resume')!.disabled).toBe(true);
     fireEvent.click(button('Remove')!);
     expect(confirm).toHaveBeenCalledWith('Release the blocks of Train 1? Make sure it is off the track.');
     expect(send).not.toHaveBeenCalled();
@@ -295,6 +297,11 @@ describe('Drive train plans and calibration', () => {
   it('keeps Place and Remove on a lost train whose plan is stopped', () => {
     rendered(withSensors({ lost: { sensorId: 'n1' } }));
     expect(shownButtons().sort()).toEqual(['Place', 'Remove', 'Stop']);
+  });
+
+  it('can resume a paused train that is not lost', () => {
+    rendered(shownTrain({ place, run: 'paused' }));
+    expect(button('Resume')!.disabled).toBe(false);
   });
 
   it('removes a train that is not lost without asking', () => {

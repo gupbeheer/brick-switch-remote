@@ -153,7 +153,12 @@ function EngineControls({ train, state, send, placing, onPlace }: EngineProps) {
           state.config.plans.some((plan) => plan.trainId === trainId) &&
           button('drive.start', () => send({ type: 'startPlan', trainId }))}
         {run === 'plan' && button('drive.pause', () => send({ type: 'pausePlan', trainId }))}
-        {run === 'paused' && button('drive.resume', () => send({ type: 'resumePlan', trainId }))}
+        {run === 'paused' && (
+          // A lost train has to be placed first.
+          <button type="button" disabled={lost !== null} onClick={() => send({ type: 'resumePlan', trainId })}>
+            {t('drive.resume')}
+          </button>
+        )}
         {(run === 'plan' || run === 'paused') && button('stop', () => send({ type: 'stopPlan', trainId }))}
         {placed && button('drive.calibrate', calibrate('start'))}
         {run === 'calibrating' && (
