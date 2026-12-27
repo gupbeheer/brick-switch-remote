@@ -405,6 +405,38 @@ describe('DriveTrack', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('flashes a sensor for 1 s on a hit', () => {
+    vi.useFakeTimers();
+    try {
+      const base = state();
+      const hit = (sensorHits: State['sensorHits']) =>
+        state(undefined, { layout: { ...base.layout, sensors: [
+          { x: 1, y: 1, sensorId: 'n1' }, { x: 2, y: 1, sensorId: 'n2' },
+        ] }, sensorHits });
+      const send = vi.fn();
+      const view = render(<DriveTrack state={hit({ n1: 100, n2: 100 })} send={send} />);
+      const lit = () => ['n1', 'n2'].filter((id) => document.querySelector(`[data-sensor="${id}"].flash`));
+      const show = (hits: State['sensorHits']) => view.rerender(<DriveTrack state={hit(hits)} send={send} />);
+      const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+      expect(lit()).toEqual([]);
+      show({ n1: 200, n2: 100 });
+      expect(lit()).toEqual(['n1']);
+      pass(600);
+      // A later state with the same value does not flash again.
+      show({ n1: 200, n2: 700 });
+      expect(lit()).toEqual(['n1', 'n2']);
+      pass(399);
+      expect(lit()).toEqual(['n1', 'n2']);
+      pass(1);
+      expect(lit()).toEqual(['n2']);
+      pass(600);
+      expect(lit()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   describe('trains', () => {
     const trainItem = (id: string, name: string) => ({
       id, name, deviceId: 'h', settings: { port: 'A' },
@@ -495,6 +527,20 @@ describe('DriveTrack', () => {
     it('outlines no switch when no train waits for one', () => {
       drawing(undefined, railway());
       expect(document.querySelector('[data-hand-switch]')).toBeNull();
+    });
+
+    it('marks the blocks of a lost train', () => {
+      drawing(undefined, railway({
+        trains: { t1: { ...stopped, run: 'paused', place: null, lost: { sensorId: 'n1' } } },
+        reserved: { k1: 't1', k2: 't1' },
+      }));
+      // The test trains are Loco and Shunter.
+      const marks = screen.getAllByRole('img', { name: 'Loco (lost)' });
+      expect(marks.map((mark) => mark.getAttribute('transform'))).toEqual([
+        'translate(72 72) rotate(0)', 'translate(120 72) rotate(0)',
+      ]);
+      expect(marks[0].querySelector('[data-arrow]')).toBeNull();
+      expect(marks[0].querySelector('circle')!.getAttribute('fill')).toBe(TRAIN_COLORS[0]);
     });
 
     it('shows no stop points and places nothing when not placing', () => {

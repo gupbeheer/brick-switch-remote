@@ -1,7 +1,8 @@
 // The drawing on the Drive page: tap a switch to throw it, or to record one thrown by hand,
 // a manual lamp to switch it and a manual signal to step through its aspects. It also shows the
 // reserved blocks, the trains and the switches they wait for, and while a train is being placed a tap only places it.
-import { useCallback, useEffect, useState } from 'react';
+// A sensor flashes on a hit.
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Position, State } from '../../../server/src/controller.ts';
 import { cellAt } from '../../../server/src/layout/geometry.ts';
 import type { Cell, StopPoint, SymbolKind } from '../../../server/src/layout/geometry.ts';
@@ -45,6 +46,29 @@ function useWidth() {
   return { ref: setElement, element, width: width || window.innerWidth, measure };
 }
 
+const FLASH_MS = 1000;
+
+/** The sensors whose time of a last hit changed less than `FLASH_MS` ago; the first one seen is no hit. */
+function useFlashing(hits: State['sensorHits']): ReadonlySet<string> {
+  const seen = useRef(hits);
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const [flashing, setFlashing] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = hits;
+    for (const [id, at] of Object.entries(hits)) {
+      if (before[id] === at) continue;
+      // A hit while it still flashes starts the time again.
+      clearTimeout(timers.current.get(id));
+      setFlashing((lit) => new Set(lit).add(id));
+      const end = () => setFlashing((lit) => new Set([...lit].filter((other) => other !== id)));
+      timers.current.set(id, setTimeout(end, FLASH_MS));
+    }
+  }, [hits]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  return flashing;
+}
+
 interface Props {
   state: State;
   send: Send;
@@ -58,6 +82,7 @@ export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
   const { layout, switchPositions, busy } = state;
   const [zoom, setZoom] = useState<Zoom>(() => loadZoom());
   const area = useWidth();
+  const flashing = useFlashing(state.sensorHits);
   /** The switch whose position is being asked. */
   const [asked, setAsked] = useState<{ x: number; y: number; switchId?: string } | null>(null);
   /** The tapped switch whose device was not ready. */
@@ -133,6 +158,13 @@ export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
     const label = t('drive.trainAt', { name: trainName(id), direction: t(TOWARD_KEYS[toward]) });
     return [{ trainId: id, x, y, toward, color: colorOf(id), label }];
   });
+  // A lost train could be anywhere in the blocks it holds.
+  for (const [blockId, id] of Object.entries(state.engine.reserved)) {
+    if (!state.engine.trains[id]?.lost) continue;
+    const cell = layout.blocks.find((block) => block.id === blockId)?.cells[0];
+    const label = t('drive.lostMarker', { name: trainName(id) });
+    if (cell) markers.push({ trainId: id, x: cell.x, y: cell.y, color: colorOf(id), label });
+  }
   const handSwitches = state.config.trains.flatMap(({ id }): HandSwitch[] => {
     const prompt = state.engine.trains[id]?.manualSwitch;
     if (!prompt) return [];
@@ -267,6 +299,7 @@ export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
           signalAction={placing === null ? signalAction : undefined}
           shades={shades}
           markers={markers}
+          flashing={flashing}
           handSwitches={handSwitches}
           stopPoints={placing === null ? undefined : stopPoints}
           stopPointAction={placing === null ? undefined : placeAction}

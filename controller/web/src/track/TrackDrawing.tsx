@@ -414,8 +414,9 @@ export function TrackDrawing(props: Props) {
       {handSwitches?.map((mark) => (
         <HandSwitchMark key={mark.trainId} mark={mark} />
       ))}
-      {markers?.map((marker) => (
-        <Train key={marker.trainId} marker={marker} />
+      {/* A lost train has a marker in each block it holds. */}
+      {markers?.map((marker, index) => (
+        <Train key={`${marker.trainId}:${index}`} marker={marker} />
       ))}
       {stopPointAction &&
         stopPoints?.map((stop) => (
