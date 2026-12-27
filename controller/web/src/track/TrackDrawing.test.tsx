@@ -4,7 +4,7 @@ import { BLOCK_COLORS, openEnds } from '../../../server/src/layout/geometry.ts';
 import type { Aspect } from '../../../server/src/drivers/types.ts';
 import type { Cell, Layout } from '../../../server/src/layout/geometry.ts';
 import { EmergencyStop } from '../components/EmergencyStop.tsx';
-import { TrackDrawing } from './TrackDrawing.tsx';
+import { SENSOR_COLOR, TrackDrawing, drawnBounds } from './TrackDrawing.tsx';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -69,6 +69,22 @@ describe('TrackDrawing', () => {
     const { container } = render(<TrackDrawing layout={layout([straight, curve])} cellPx={48} crop />);
     expect(at(container, 2, 1).querySelector('[data-path]')!.getAttribute('d')).toBe('M 96 72 L 144 72');
     expect(at(container, 3, 1).querySelector('[data-path]')!.getAttribute('d')).toBe('M 144 72 Q 168 72 192 48');
+  });
+
+  it('draws a sensor dot in the sensor colour, lit when flashing', () => {
+    const drawing = { ...layout([straight]), sensors: [{ x: 2, y: 1, sensorId: 'g1' }] };
+    const { container, rerender } = render(<TrackDrawing layout={drawing} cellPx={48} crop />);
+    const dot = () => container.querySelector('circle[data-sensor="g1"]')!;
+    expect(Number(dot().getAttribute('cx'))).toBeCloseTo(134.4);
+    expect(Number(dot().getAttribute('cy'))).toBeCloseTo(86.4);
+    expect([dot().getAttribute('r'), dot().getAttribute('fill')]).toEqual(['4', '#f08c00']);
+    expect(SENSOR_COLOR).toBe('#f08c00');
+    expect(dot().getAttribute('class')).toBeNull();
+    expect(dot().getAttribute('stroke')).toBeNull();
+    rerender(<TrackDrawing layout={drawing} cellPx={48} crop flashing={new Set(['g1'])} />);
+    expect(dot().getAttribute('class')).toBe('flash');
+    expect(dot().getAttribute('stroke')).not.toBeNull();
+    expect(drawnBounds({ ...layout([]), sensors: drawing.sensors })).toEqual({ minX: 2, minY: 1, maxX: 2, maxY: 1 });
   });
 
   it('has no buttons without a tap handler', () => {

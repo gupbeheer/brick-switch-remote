@@ -325,3 +325,51 @@ describe('lamps and signals', () => {
     expect(d.layout.signals).toHaveLength(1);
   });
 });
+
+describe('sensors', () => {
+  const sensor = (sensorId: string | null, x = 1, y = 1): Edit => ({ type: 'sensor', x, y, sensorId });
+  const track = [tap(straight, 1, 1), tap(curve, 2, 1), add('a'), toggle('a', 1, 1), toggle('a', 2, 1)];
+  const one = [{ x: 1, y: 1, sensorId: 'a' }];
+  const placed = () => run(...track, sensor('a'));
+
+  /** The edit drops the sensor of (1,1), and undo brings it back. */
+  const drops = (edit: Edit) => {
+    const before = placed();
+    const after = apply(before, edit);
+    expect(after.layout.sensors).toEqual([]);
+    expect(undo(after).layout.sensors).toEqual(one);
+  };
+
+  test('places, moves and removes a sensor', () => {
+    expect(placed().layout.sensors).toEqual(one);
+    expect(run(...track, sensor('a'), sensor('a', 2, 1)).layout.sensors).toEqual([{ x: 2, y: 1, sensorId: 'a' }]);
+    expect(run(...track, sensor('a'), sensor('b')).layout.sensors).toEqual([{ x: 1, y: 1, sensorId: 'b' }]);
+    expect(run(...track, sensor('a'), sensor('b', 2, 1), sensor(null)).layout.sensors).toEqual([
+      { x: 2, y: 1, sensorId: 'b' },
+    ]);
+  });
+
+  test('is refused off plain track in a block', () => {
+    expect(() => run(tap(left), add('a'), toggle('a'), sensor('a'))).toThrow('not plain track');
+    expect(() => run(sensor('a'))).toThrow('empty cell');
+    expect(() => run(tap(straight), sensor('a'))).toThrow('not in a block');
+  });
+
+  test('erasing the cell drops its sensor', () => drops(tap('eraser')));
+  test('another symbol on the cell drops its sensor', () => drops(tap(left)));
+  test('taking the cell out of its block drops its sensor', () => drops(toggle('a')));
+  test('deleting the block drops its sensor', () => drops({ type: 'deleteBlock', id: 'a' }));
+
+  test('plain track that stays in a block keeps its sensor', () => {
+    for (const edit of [tap(straight), tap(curve), add('b'), { type: 'resize', width: 8, height: 8 } as Edit]) {
+      expect(apply(placed(), edit).layout.sensors).toEqual(one);
+    }
+    expect(apply(apply(placed(), add('b')), toggle('b')).layout.sensors).toEqual(one);
+  });
+
+  test('a resize that would cut off the cell of a sensor is refused', () => {
+    const d = run(tap(straight, 9, 1), add('a'), toggle('a', 9, 1), sensor('a', 9, 1));
+    expect(() => apply(d, { type: 'resize', width: 8, height: 8 })).toThrow('cells outside the new size');
+    expect(d.layout.sensors).toEqual([{ x: 9, y: 1, sensorId: 'a' }]);
+  });
+});

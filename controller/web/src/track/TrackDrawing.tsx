@@ -3,7 +3,7 @@ import type { KeyboardEvent } from 'react';
 import type { Position } from '../../../server/src/controller.ts';
 import type { Aspect } from '../../../server/src/drivers/types.ts';
 import { openEnds, paths, points, usedBounds } from '../../../server/src/layout/geometry.ts';
-import type { Cell, Lamp, Layout, LayoutSignal, Path, Point, StopPoint } from '../../../server/src/layout/geometry.ts';
+import type { Cell, Lamp, Layout, LayoutSensor, LayoutSignal, Path, Point, StopPoint } from '../../../server/src/layout/geometry.ts';
 import { BASE_CELL_PX } from './zoom.ts';
 
 /** Size of a cell in the units of the viewBox. */
@@ -13,6 +13,8 @@ const TRACK_WIDTH = 8;
 
 /** One per train, by its index in the configuration. */
 export const TRAIN_COLORS: readonly string[] = ['#1864ab', '#d9480f', '#2b8a3e', '#862e9c', '#c92a2a', '#0b7285'];
+
+export const SENSOR_COLOR = '#f08c00';
 
 /** The connection points within a cell: edge middles and corners, clockwise from the top. */
 const AT: ReadonlyArray<readonly [number, number]> = [
@@ -47,6 +49,8 @@ interface Props {
   /** Without these, lamps and signals let a tap through to their cell. */
   lampAction?: (lightId: string) => SymbolAction;
   signalAction?: (signalId: string) => SymbolAction;
+  /** Ids of the sensors drawn lit. */
+  flashing?: ReadonlySet<string>;
 }
 
 export interface HandSwitch {
@@ -81,8 +85,8 @@ const BROKEN = { fill: '#fff', stroke: '#b00020', strokeWidth: 3, strokeDasharra
 const key = ({ x, y }: { x: number; y: number }) => `${x},${y}`;
 
 /** The squares with anything on them; a lamp may be beside the track. */
-export function drawnBounds({ cells, lamps, signals }: Layout) {
-  return usedBounds({ cells: [...cells, ...lamps, ...signals] as Cell[] });
+export function drawnBounds({ cells, lamps, signals, sensors }: Layout) {
+  return usedBounds({ cells: [...cells, ...lamps, ...signals, ...sensors] as Cell[] });
 }
 
 function view(layout: Layout, crop: boolean) {
@@ -247,6 +251,22 @@ function LampSymbol({ lamp, on, action }: { lamp: Lamp; on: boolean | undefined;
   );
 }
 
+/** A sensor, in the bottom-right corner of its square; taps go through to the cell. */
+function SensorDot({ sensor, lit }: { sensor: LayoutSensor; lit: boolean }) {
+  return (
+    <circle
+      data-sensor={sensor.sensorId}
+      className={lit ? 'flash' : undefined}
+      cx={(sensor.x + 0.8) * SIZE}
+      cy={(sensor.y + 0.8) * SIZE}
+      r={4}
+      fill={SENSOR_COLOR}
+      {...(lit && { stroke: '#ffd43b', strokeWidth: 6 })}
+      pointerEvents="none"
+    />
+  );
+}
+
 /**
  * A mast beside the track, drawn for travel upwards and turned to `toward`. It stands to the right,
  * or to the left where that would cover the lamp in the top-left corner of the square.
@@ -299,6 +319,7 @@ function SignalSymbol(props: {
 export function TrackDrawing(props: Props) {
   const { layout, cellPx, crop, positionOf, outlined, markOpenEnds, selected, labelOf, stopPoints, onCellTap } = props;
   const { lights, aspects, lampAction, signalAction, stopPointAction, shades, markers, handSwitches } = props;
+  const { flashing } = props;
   const { minX, minY, maxX, maxY } = view(layout, crop);
   const columns = maxX - minX + 1;
   const rows = maxY - minY + 1;
@@ -386,6 +407,9 @@ export function TrackDrawing(props: Props) {
           shown={aspects?.[signal.signalId]}
           action={signalAction?.(signal.signalId)}
         />
+      ))}
+      {layout.sensors.map((sensor) => (
+        <SensorDot key={key(sensor)} sensor={sensor} lit={flashing?.has(sensor.sensorId) ?? false} />
       ))}
       {handSwitches?.map((mark) => (
         <HandSwitchMark key={mark.trainId} mark={mark} />
