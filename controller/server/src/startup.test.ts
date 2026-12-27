@@ -2,9 +2,10 @@ import { isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NetworkInterfaceInfo } from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { emptyConfig } from './config.ts';
+import { emptyConfig, parseConfig } from './config.ts';
 import type { Config } from './config.ts';
-import { dataDir, defaultDataDir, mqttBoards, serverUrls } from './startup.ts';
+import { driverInfos } from './drivers/index.ts';
+import { dataDir, defaultDataDir, mqttBoards, serverUrls, simulateMode, simulationDir } from './startup.ts';
 
 const serverData = resolve(fileURLToPath(new URL('.', import.meta.url)), '../data');
 
@@ -70,5 +71,36 @@ describe('mqttBoards', () => {
 
   it('gives an empty password when none is set', () => {
     expect(mqttBoards(emptyConfig())).toEqual({ names: new Set(), password: '' });
+  });
+});
+
+describe('simulateMode', () => {
+  it('is on only for SIMULATE=1', () => {
+    expect(simulateMode({ SIMULATE: '1' })).toBe(true);
+    for (const value of [undefined, '', '0', 'true', 'yes', ' 1']) expect(simulateMode({ SIMULATE: value })).toBe(false);
+    expect(simulateMode({})).toBe(false);
+  });
+});
+
+describe('simulationDir', () => {
+  it('is the simulation folder inside the data folder', () => {
+    expect(simulationDir('/data')).toBe('/data/simulation');
+    expect(simulationDir(serverData)).toBe(resolve(serverData, 'simulation'));
+  });
+});
+
+describe('the drivers of each mode', () => {
+  const withDevice = (driver: string): Config => ({
+    ...emptyConfig(),
+    devices: [{ id: 'd1', name: 'Box', driver, settings: {} }],
+  });
+
+  it('refuses a config naming the simulated driver outside test mode', () => {
+    expect(() => parseConfig(withDevice('simulated'), driverInfos(false))).toThrow('unknown driver');
+  });
+
+  it('refuses a config naming a real driver in test mode', () => {
+    expect(() => parseConfig(withDevice('aseries'), driverInfos(true))).toThrow('unknown driver');
+    expect(parseConfig(withDevice('simulated'), driverInfos(true)).devices).toHaveLength(1);
   });
 });

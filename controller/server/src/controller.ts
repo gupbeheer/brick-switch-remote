@@ -7,7 +7,9 @@ import type {
   PlanConfig, Settings, SignalConfig, SwitchConfig, Timing, TrainConfig,
 } from './drivers/types.ts';
 import { Engine, type EngineHost, type EngineState } from './engine/engine.ts';
+import { estimateTimings } from './engine/estimate.ts';
 import { systemClock, type Clock } from './engine/positions.ts';
+import { SPEED_UPS, type ScaledClock, type SpeedUp } from './engine/scaledClock.ts';
 import type { Cell, Layout, Point } from './layout/geometry.ts';
 import { parseLayout } from './layout/layout.ts';
 import { ASPECTS, aspectLights, followWanted, signalAspect } from './lights.ts';
@@ -36,11 +38,16 @@ export interface State {
   /** Ids of the switches and devices with a command in progress. */
   busy: string[];
   errors: string[];
+  /** Test mode: no hardware, and time can run faster. Null outside it. */
+  simulation: { speedUp: SpeedUp } | null;
 }
 
 /** How long `stopAll` waits for a driver, and `lightsOff` for the lights. */
 const STOP_LIMIT_MS = 1000;
 const MAX_ERRORS = 20;
+/** The range `estimateTimings` takes for a train's cells per second at 100%. */
+const MIN_CELLS_PER_SECOND = 0.1;
+const MAX_CELLS_PER_SECOND = 20;
 
 function upsert<T extends { id: string }>(items: T[], item: T): T[] {
   return items.some(({ id }) => id === item.id)
@@ -199,6 +206,7 @@ export class Controller {
   /** Set by `lightsOff`: from then on every light stays off. */
   #dark = false;
   #engine: Engine;
+  #simulation: { clock: ScaledClock } | null;
   /**
    * Per train with a speed in flight: the latest speed wanted after it. Speeds in between are
    * dropped, so a slow driver never gets a backlog, and an older speed never overtakes a newer one.
@@ -215,6 +223,8 @@ export class Controller {
     layoutWarning?: string | null;
     /** For the engine's timings; tests pass a `FakeClock`. */
     clock?: Clock;
+    /** Test mode: the engine runs on this clock, whose speed-up the page can set. */
+    simulation?: { clock: ScaledClock };
   }) {
     this.#drivers = deps.drivers;
     this.#infos = deps.drivers.map((driver) => driver.info);
@@ -224,7 +234,8 @@ export class Controller {
     this.#layout = deps.layout;
     this.#saveLayout = deps.saveLayout;
     if (deps.layoutWarning) this.#errors.push(deps.layoutWarning);
-    this.#engine = new Engine(this.#engineHost(), deps.clock ?? systemClock);
+    this.#simulation = deps.simulation ?? null;
+    this.#engine = new Engine(this.#engineHost(), this.#simulation?.clock ?? deps.clock ?? systemClock);
     this.#errors.push(...this.#problems(this.#config));
     for (const driver of this.#drivers) {
       driver.onChange(() => this.#changed());
@@ -306,6 +317,7 @@ export class Controller {
       engine: this.#engine.state(),
       busy: [...new Set([...this.#busy].map(({ id }) => id))],
       errors: this.#errors,
+      simulation: this.#simulation ? { speedUp: this.#simulation.clock.factor } : null,
     });
   }
 
@@ -585,6 +597,49 @@ export class Controller {
       this.#refusePlanRunning(trainId);
       return { ...config, plans: config.plans.filter((p) => p.trainId !== trainId) };
     });
+  }
+
+  // --- test mode ---
+
+  /** How many times as fast time runs in test mode; running legs keep their place. Unchecked input. */
+  setSpeedUp(factor: unknown): void {
+    const simulation = this.#testMode();
+    // setFactor takes any number: only the offered ones may reach it.
+    if (!(SPEED_UPS as readonly unknown[]).includes(factor)) throw new Error('invalid speed-up');
+    simulation.clock.setFactor(factor as SpeedUp);
+    this.#changed();
+  }
+
+  /**
+   * Adds times estimated from the drawing for every key the train has no time for; measured and
+   * earlier times stay. Unchecked input.
+   */
+  async estimateTimings(trainId: unknown, cellsPerSecond: unknown): Promise<void> {
+    this.#testMode();
+    // Checked before the estimate: 0 would give endless times.
+    if (
+      typeof cellsPerSecond !== 'number' || !Number.isFinite(cellsPerSecond)
+      || cellsPerSecond < MIN_CELLS_PER_SECOND || cellsPerSecond > MAX_CELLS_PER_SECOND
+    ) {
+      throw new Error(`cellsPerSecond must be ${MIN_CELLS_PER_SECOND} to ${MAX_CELLS_PER_SECOND}`);
+    }
+    await this.#edit((config) => {
+      const train = config.trains.find((t) => t.id === trainId);
+      if (!train) throw new Error('no such train');
+      const estimate = estimateTimings(this.#layout, train.classSpeeds, cellsPerSecond);
+      const known = new Set(train.timings.map(timingKey));
+      const timings = [...train.timings, ...estimate.filter((t) => !known.has(timingKey(t)))];
+      const have = new Set(timings.map(timingKey));
+      // Missing: a key the estimate has and the train has no time for.
+      const missing = estimate.some((t) => !have.has(timingKey(t)));
+      const next: TrainConfig = { ...train, timings, timingsStale: missing ? train.timingsStale : false };
+      return { ...config, trains: config.trains.map((t) => (t.id === train.id ? next : t)) };
+    });
+  }
+
+  #testMode(): { clock: ScaledClock } {
+    if (!this.#simulation) throw new Error('only in test mode');
+    return this.#simulation;
   }
 
   /** The config checks the range. */

@@ -3,6 +3,7 @@ import type {
   Aspect, DeviceConfig, LightConfig, Settings, SignalConfig, SwitchConfig, TrainConfig,
 } from './drivers/types.ts';
 import type { Point } from './layout/geometry.ts';
+import { SPEED_UPS, type SpeedUp } from './engine/scaledClock.ts';
 import { ASPECTS } from './lights.ts';
 
 export const MARKS = ['start', 'passing', 'atStop', 'stop'] as const;
@@ -42,7 +43,9 @@ export type ClientMessage =
   | { type: 'deletePlan'; trainId: string }
   | { type: 'calibrate'; trainId: string; mark: Mark }
   | { type: 'confirmManualSwitch'; trainId: string }
-  | { type: 'saveEngineSettings'; marginMs: number };
+  | { type: 'saveEngineSettings'; marginMs: number }
+  | { type: 'setSpeedUp'; factor: SpeedUp }
+  | { type: 'estimateTimings'; trainId: string; cellsPerSecond: number };
 
 export type ServerMessage =
   | { type: 'state'; state: State }
@@ -71,6 +74,7 @@ const item: Check = (value) => typeof (value as { id?: unknown } | null | undefi
 const plan: Check = (value) => object(value) && typeof (value as { trainId?: unknown }).trainId === 'string';
 const point: Check = (value) => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 7;
 const mark: Check = (value) => (MARKS as readonly unknown[]).includes(value);
+const speedUp: Check = (value) => (SPEED_UPS as readonly unknown[]).includes(value);
 
 const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   auth: { pin: string },
@@ -107,6 +111,9 @@ const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   calibrate: { trainId: string, mark },
   confirmManualSwitch: { trainId: string },
   saveEngineSettings: { marginMs: number },
+  setSpeedUp: { factor: speedUp },
+  // The controller checks the range.
+  estimateTimings: { trainId: string, cellsPerSecond: number },
 };
 
 /** Throws an `Error` with the reason. The reason never quotes the message, which may hold the PIN. */

@@ -4,46 +4,67 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, saveConfig } from './config.ts';
 import { Controller } from './controller.ts';
-import { ASeriesDriver } from './drivers/aseries/driver.ts';
-import { DRIVER_INFOS } from './drivers/index.ts';
-import { createMqtt, MqttDriver } from './drivers/mqtt/driver.ts';
-import { PoweredUpDriver } from './drivers/poweredUp/driver.ts';
-import { createAdvertiser } from './hardware/createAdvertiser.ts';
-import { PoweredUpHubs } from './hardware/hubs.ts';
-import { PacketQueue } from './hardware/packetQueue.ts';
+import { driverInfos } from './drivers/index.ts';
+import type { Driver } from './drivers/types.ts';
+import { SimulatedDriver } from './drivers/simulated/driver.ts';
+import { systemClock } from './engine/positions.ts';
+import { ScaledClock } from './engine/scaledClock.ts';
 import { loadLayout, saveLayout } from './layout/layout.ts';
 import { startServer } from './server.ts';
 import { createShutdown } from './shutdown.ts';
-import { dataDir, mqttBoards, serverUrls } from './startup.ts';
+import { dataDir, mqttBoards, serverUrls, simulateMode, simulationDir } from './startup.ts';
 
-const dir = dataDir(process.env);
+const simulate = simulateMode(process.env);
+// Test mode has a folder of its own: the real config and layout are never read or written.
+const dir = simulate ? simulationDir(dataDir(process.env)) : dataDir(process.env);
+const infos = driverInfos(simulate);
 const configPath = join(dir, 'config.json');
 const layoutPath = join(dir, 'layout.json');
 await mkdir(dir, { recursive: true });
 const { layout, warning } = await loadLayout(layoutPath);
 
-const loaded = await loadConfig(configPath, DRIVER_INFOS);
+const loaded = await loadConfig(configPath, infos);
 /** The saved config, for the broker to check board logins against. */
 let config = loaded.config;
-let mqttFailed = false;
-const mqtt = await createMqtt(process.env, () => mqttBoards(config)).catch((error: unknown) => {
-  mqttFailed = true;
-  console.error('MQTT:', error instanceof Error ? error.message : error);
-  // It still holds the MQTT devices; starting it reports why they stay offline.
-  const unused = new MqttDriver({ url: '', username: '', password: '' });
-  return Object.assign(unused, { start: () => Promise.reject(error) });
-});
+/** Lines for the console once the server runs: how the drivers came up. */
+const notes: string[] = [];
+
+/** The real drivers. Loaded only outside test mode, so that test mode loads no hardware code at all. */
+async function realDrivers(): Promise<Driver[]> {
+  const [{ ASeriesDriver }, { createMqtt, MqttDriver }, { PoweredUpDriver }, { createAdvertiser }, { PoweredUpHubs }, { PacketQueue }] =
+    await Promise.all([
+      import('./drivers/aseries/driver.ts'),
+      import('./drivers/mqtt/driver.ts'),
+      import('./drivers/poweredUp/driver.ts'),
+      import('./hardware/createAdvertiser.ts'),
+      import('./hardware/hubs.ts'),
+      import('./hardware/packetQueue.ts'),
+    ]);
+  let mqttFailed = false;
+  const mqtt = await createMqtt(process.env, () => mqttBoards(config)).catch((error: unknown) => {
+    mqttFailed = true;
+    console.error('MQTT:', error instanceof Error ? error.message : error);
+    // It still holds the MQTT devices; starting it reports why they stay offline.
+    const unused = new MqttDriver({ url: '', username: '', password: '' });
+    return Object.assign(unused, { start: () => Promise.reject(error) });
+  });
+  // An outside broker's URL may hold its password, so it is not printed.
+  if (process.env.MQTT_URL) notes.push('MQTT: outside broker');
+  else if (!mqttFailed) notes.push(`MQTT port: ${process.env.MQTT_PORT || 1883}`);
+  return [new PoweredUpDriver(new PoweredUpHubs()), new ASeriesDriver(new PacketQueue(createAdvertiser())), mqtt];
+}
 
 const controller = new Controller({
   config,
-  drivers: [new PoweredUpDriver(new PoweredUpHubs()), new ASeriesDriver(new PacketQueue(createAdvertiser())), mqtt],
+  drivers: simulate ? [new SimulatedDriver()] : await realDrivers(),
   save: async (next) => {
-    await saveConfig(configPath, next, DRIVER_INFOS);
+    await saveConfig(configPath, next, infos);
     config = next;
   },
   layout,
   layoutWarning: warning,
   saveLayout: (next) => saveLayout(layoutPath, next),
+  simulation: simulate ? { clock: new ScaledClock(systemClock) } : undefined,
 });
 if (loaded.warning) controller.report(loaded.warning);
 const server = await startServer({
@@ -61,10 +82,9 @@ process.on('uncaughtException', (error) => {
   void shutdown(1);
 });
 
+if (simulate) console.log('Test mode: no hardware is used');
 console.log('Seinhuis TMS on:');
 for (const url of serverUrls(server.port, hostname(), networkInterfaces())) console.log(`  ${url}`);
-// An outside broker's URL may hold its password, so it is not printed.
-if (process.env.MQTT_URL) console.log('MQTT: outside broker');
-else if (!mqttFailed) console.log(`MQTT port: ${process.env.MQTT_PORT || 1883}`);
+for (const note of notes) console.log(note);
 // Not awaited: an outside broker that is away must not keep the page from being served.
 void controller.start();

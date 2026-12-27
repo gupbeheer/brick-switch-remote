@@ -44,6 +44,10 @@ const messages = [
   { type: 'calibrate', trainId: 't1', mark: 'stop' },
   { type: 'confirmManualSwitch', trainId: 't1' },
   { type: 'saveEngineSettings', marginMs: 2000 },
+  { type: 'setSpeedUp', factor: 1 },
+  { type: 'setSpeedUp', factor: 10 },
+  { type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 },
+  { type: 'estimateTimings', trainId: 't1', cellsPerSecond: 0.1 },
 ];
 
 describe('parseClientMessage', () => {
@@ -92,6 +96,12 @@ describe('parseClientMessage', () => {
     ['a plan that is no object', '{"type":"savePlan","plan":"t1"}', 'savePlan: missing or invalid plan'],
     ['a margin that is no number', '{"type":"saveEngineSettings","marginMs":"2000"}', 'saveEngineSettings: missing or invalid marginMs'],
     ['a startPlan without trainId', '{"type":"startPlan"}', 'startPlan: missing or invalid trainId'],
+    ['a speed-up that is no number', '{"type":"setSpeedUp","factor":"5"}', 'setSpeedUp: missing or invalid factor'],
+    ['a speed-up that is not offered', '{"type":"setSpeedUp","factor":3}', 'setSpeedUp: missing or invalid factor'],
+    ['a missing speed-up', '{"type":"setSpeedUp"}', 'setSpeedUp: missing or invalid factor'],
+    ['an estimate without trainId', '{"type":"estimateTimings","cellsPerSecond":2}', 'estimateTimings: missing or invalid trainId'],
+    ['cells per second that are no number', '{"type":"estimateTimings","trainId":"t1","cellsPerSecond":"2"}', 'estimateTimings: missing or invalid cellsPerSecond'],
+    ['missing cells per second', '{"type":"estimateTimings","trainId":"t1"}', 'estimateTimings: missing or invalid cellsPerSecond'],
   ])('rejects %s', (_, raw, reason) => {
     expect(() => parseClientMessage(raw)).toThrow(reason);
   });

@@ -76,6 +76,7 @@ describe('App with unsaved track changes', () => {
       },
       layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [] },
       drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [], busy: [], errors: [],
+      simulation: null,
     };
     render(<App />);
     act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));

@@ -41,6 +41,7 @@ function state(
     busy: [],
     engine: { trains: {}, reserved: {} },
     errors: [],
+    simulation: null,
   };
 }
 

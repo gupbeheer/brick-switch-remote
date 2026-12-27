@@ -45,6 +45,7 @@ function state(changes: Partial<State> = {}): State {
     busy: [],
     engine: { trains: {}, reserved: {} },
     errors: [],
+    simulation: null,
     ...changes,
   };
 }

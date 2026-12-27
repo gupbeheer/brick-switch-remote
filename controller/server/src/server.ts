@@ -111,6 +111,10 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.confirmManualSwitch(message.trainId);
     case 'saveEngineSettings':
       return controller.saveEngineSettings(message.marginMs);
+    case 'setSpeedUp':
+      return controller.setSpeedUp(message.factor);
+    case 'estimateTimings':
+      return controller.estimateTimings(message.trainId, message.cellsPerSecond);
   }
 }
 

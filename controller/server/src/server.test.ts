@@ -134,6 +134,12 @@ const engineMessages = [
   { method: 'calibrate', message: { type: 'calibrate', trainId: 't1', mark: 'passing' }, args: ['t1', 'passing'] },
   { method: 'confirmManualSwitch', message: { type: 'confirmManualSwitch', trainId: 't1' }, args: ['t1'] },
   { method: 'saveEngineSettings', message: { type: 'saveEngineSettings', marginMs: 3000 }, args: [3000] },
+  { method: 'setSpeedUp', message: { type: 'setSpeedUp', factor: 5 }, args: [5] },
+  {
+    method: 'estimateTimings',
+    message: { type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 },
+    args: ['t1', 2],
+  },
 ] as const;
 
 describe('without a PIN', () => {
@@ -297,6 +303,18 @@ describe('with a PIN', () => {
     await client.state();
     client.send({ type: 'startPlan', trainId: 'nope' });
     expect(await client.next()).toEqual(error('no such train'));
+  });
+
+  it('refuses the test mode commands outside test mode', async () => {
+    await start('1234');
+    const client = await connect();
+    await client.next();
+    client.send({ type: 'auth', pin: '1234' });
+    await client.state();
+    client.send({ type: 'setSpeedUp', factor: 5 });
+    expect(await client.next()).toEqual(error('only in test mode'));
+    client.send({ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 });
+    expect(await client.next()).toEqual(error('only in test mode'));
   });
 
   it.each(lightMessages)('runs $method only after the PIN', async ({ method, message, args }) => {
