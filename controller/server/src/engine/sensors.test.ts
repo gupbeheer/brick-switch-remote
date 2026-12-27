@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Timing } from '../drivers/types.ts';
 import { paths, type Block, type Cell, type Hand, type Layout, type Point, type SpeedClass } from '../layout/geometry.ts';
+import { estimateTimings } from './estimate.ts';
 import { findRoute, placeKey, portKey, type Place, type Route } from './graph.ts';
 import { passTimes, pathThrough, pickTrain, scaleTimings, shareOf, windowMs } from './sensors.ts';
 import { schedule, type Schedule } from './timing.ts';
@@ -77,6 +78,24 @@ function siding(): Layout {
   );
 }
 
+/** A figure of eight: block X is the right loop with the crossing at (5,6), block Y the left loop. */
+function figureEight(): Layout {
+  const x: Array<[number, number, Point, Point]> = [
+    [5, 5, 0, 4], [5, 4, 0, 4], [5, 3, 4, 1], [6, 2, 5, 2], [7, 2, 6, 3],
+    [8, 3, 7, 4], [8, 4, 0, 4], [8, 5, 0, 5], [7, 6, 1, 6], [6, 6, 2, 6],
+  ];
+  const y: Array<[number, number, Point, Point]> = [
+    [4, 6, 2, 6], [3, 6, 2, 5], [2, 7, 1, 4], [2, 8, 0, 3], [3, 9, 7, 2], [4, 9, 6, 1], [5, 8, 5, 0], [5, 7, 0, 4],
+  ];
+  return layoutOf(
+    [{ x: 5, y: 6, kind: 'crossing', rotation: 0 }, ...pieces([...x, ...y])],
+    [
+      block('X', 'X', 'normal', [[5, 6], ...x.map(([cx, cy]): [number, number] => [cx, cy])], [[8, 4, 4]]),
+      block('Y', 'Y', 'normal', y.map(([cx, cy]): [number, number] => [cx, cy]), [[2, 8, 3]]),
+    ],
+  );
+}
+
 const place = (blockId: string, x: number, y: number, toward: Point): Place => ({ blockId, x, y, toward });
 const NORTH = place('north', 2, 0, 2);
 const HOME = place('home', 4, 4, 6);
@@ -126,6 +145,30 @@ describe('pathThrough', () => {
     const layout = oval();
     const route = routeOf(layout, NORTH, 'south');
     expect(pathThrough(layout, route, 1, NORTH)).toEqual([{ x: 4, y: 1 }, { x: 4, y: 2 }, { x: 4, y: 3 }]);
+  });
+});
+
+describe('passTimes over a crossing', () => {
+  it('walks a step that passes its way out cell twice up to the second pass', () => {
+    const base = figureEight();
+    const layout: Layout = { ...base, sensors: [{ x: 8, y: 4, sensorId: 'sX' }, { x: 5, y: 8, sensorId: 'sY' }] };
+    const from = place('Y', 2, 8, 3);
+    const route = routeOf(layout, from, 'Y');
+    expect(route.steps.map((s) => s.blockId)).toEqual(['Y', 'X', 'Y']);
+    const cells = pathThrough(layout, route, 1, from);
+    expect(cells).toHaveLength(12);
+    expect(cells[0]).toEqual({ x: 5, y: 6 });
+    expect(cells[11]).toEqual({ x: 5, y: 6 });
+
+    const speeds = { fast: 80, normal: 60, slow: 40, crawl: 25 };
+    const sched = schedule(layout, route, from, null, estimateTimings(layout, speeds, 1), speeds);
+    if ('error' in sched) throw new Error(sched.error);
+    const passes = passTimes(layout, route, from, sched);
+    expect(passes.map((p) => p.sensorId)).toEqual(['sY', 'sX']);
+    // At 0.6 cells per second every cell takes 1000 / 0.6 ms; sX is the eighth cell of X.
+    const cell = 1000 / 0.6;
+    const sX = passes.find((p) => p.sensorId === 'sX')!;
+    expect(sX.at).toBeCloseTo(sched.entries[1].enterAt + 7.5 * cell, 0);
   });
 });
 
@@ -199,6 +242,10 @@ describe('scaleTimings', () => {
     expect(scaled[0]).not.toHaveProperty('estimated');
     expect(scaled[1]).toEqual(timings[1]);
     expect(scaled[2]).toEqual(timings[2]);
+  });
+
+  it('changes nothing for a ratio that is not a positive number', () => {
+    for (const ratio of [0, -1, NaN, Infinity]) expect(scaleTimings(timings, ['east'], ratio)).toEqual(timings);
   });
 
   it('never goes below 1 ms', () => {

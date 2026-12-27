@@ -14,40 +14,52 @@ export interface SensorPass {
   at: number;
 }
 
-/** The cells of a route step, in travel order. */
+/**
+ * The way on through a cell entered at `entry`. A cell with two ways is a switch faced from its
+ * shared end: take the way `route.switches` sets it to. `findRoute` records a position for every
+ * such switch, so a missing one only comes from a hand-made route; that walk takes the first way.
+ */
+function wayOn(layout: Layout, route: Route, x: number, y: number, entry: Point): Point | null {
+  const cell = cellAt(layout, x, y);
+  const ways = cell ? exits(cell, entry) : [];
+  if (ways.length === 0) return null;
+  if (ways.length === 1) return ways[0].exit;
+  const position = route.switches.find((s) => s.x === x && s.y === y)?.position;
+  return (ways.find((w) => w.role === position) ?? ways[0]).exit;
+}
+
+/** The cells of a route step, in travel order. A cell passed twice, such as a crossing, is listed twice. */
 export function pathThrough(layout: Layout, route: Route, step: number, from: Place): Array<{ x: number; y: number }> {
   const { wayIn, wayOut } = route.steps[step];
   const last = step === route.steps.length - 1;
-  const end = last ? { x: route.end.x, y: route.end.y } : { x: wayOut!.x, y: wayOut!.y };
-  const position = (x: number, y: number) => route.switches.find((s) => s.x === x && s.y === y)?.position;
+  // The step ends where the train leaves its last cell through this point, not on a first visit.
+  const end: { x: number; y: number; point: Point } = last
+    ? { x: route.end.x, y: route.end.y, point: route.end.toward }
+    : wayOut!;
 
-  const cells: Array<{ x: number; y: number }> = [];
   let x: number;
   let y: number;
-  let exit: Point;
+  let exit: Point | null;
   if (step === 0) {
     ({ x, y } = from);
     exit = from.toward;
   } else {
     ({ x, y } = wayIn!);
-    const cell = cellAt(layout, x, y);
-    const ways = cell ? exits(cell, wayIn!.point) : [];
-    if (ways.length === 0) return [{ x, y }];
-    exit = (ways.length > 1 ? ways.find((w) => w.role === position(x, y)) : undefined)?.exit ?? ways[0].exit;
+    exit = wayOn(layout, route, x, y, wayIn!.point);
   }
 
-  // A route never walks more cells than the drawing has; the bound only guards a bad route.
-  for (let i = 0; i <= layout.cells.length; i++) {
+  const cells: Array<{ x: number; y: number }> = [];
+  // Each path of a cell is walked at most once; the bound only guards a bad route.
+  for (let i = 0; exit !== null && i <= 2 * layout.cells.length; i++) {
     cells.push({ x, y });
-    if (x === end.x && y === end.y) break;
+    if (x === end.x && y === end.y && exit === end.point) return cells;
     const next = neighbour(x, y, exit);
-    const cell = cellAt(layout, next.x, next.y);
-    const entry = opposite(exit);
-    const ways = cell ? exits(cell, entry) : [];
-    if (ways.length === 0) break;
+    const on = wayOn(layout, route, next.x, next.y, opposite(exit));
+    if (on === null) break;
     ({ x, y } = next);
-    exit = (ways.length > 1 ? ways.find((w) => w.role === position(x, y)) : undefined)?.exit ?? ways[0].exit;
+    exit = on;
   }
+  if (exit === null) cells.push({ x, y });
   return cells;
 }
 
@@ -104,8 +116,10 @@ export function pickTrain(
   return best?.trainId ?? null;
 }
 
-/** The block times of these blocks times `ratio`, now counted as measured; other times stay. */
+/** The block times of these blocks times `ratio`, now counted as measured; other times stay. A ratio that is not a positive number changes nothing. */
 export function scaleTimings(timings: readonly Timing[], blockIds: readonly string[], ratio: number): Timing[] {
+  // A ratio from a zero or missing prediction means nothing: keep the times.
+  if (!Number.isFinite(ratio) || ratio <= 0) return [...timings];
   return timings.map((t) => {
     if (t.kind !== 'block' || !blockIds.includes(t.blockId)) return t;
     const { estimated: _, ...rest } = t;
