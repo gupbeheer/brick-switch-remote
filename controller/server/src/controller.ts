@@ -223,6 +223,8 @@ export class Controller {
   #speedErrors = new Map<string, number>();
   /** Per sensor, when its last hit that was passed on came, on the engine's clock. */
   #sensorHits = new Map<string, number>();
+  /** Trains whose suggestion is being saved by `acceptSuggestion`. */
+  #applying = new Set<string>();
   /**
    * Per train with a speed in flight: the latest speed wanted after it. Speeds in between are
    * dropped, so a slow driver never gets a backlog, and an older speed never overtakes a newer one.
@@ -842,19 +844,25 @@ export class Controller {
   /**
    * Multiplies the train's block times between the suggestion's sensors by its ratio, and saves.
    * The suggestion goes only once the save succeeded: after a failure it can be accepted again.
+   * While one accept is in flight, another for the same train is refused, so times scale once.
    */
   async acceptSuggestion(trainId: unknown): Promise<void> {
-    let used: { ratio: number; blockIds: string[] } | null = null;
-    await this.#edit((config) => {
-      const { ratio, blockIds } = (used = this.#engine.suggestionOf(trainId as string));
-      return {
+    // Read and marked before any await: a second accept sent at once finds it taken.
+    const used = this.#engine.suggestionOf(trainId as string);
+    const id = trainId as string;
+    if (this.#applying.has(id)) throw new Error(`${this.#trainName(id)} has no suggestion`);
+    this.#applying.add(id);
+    try {
+      await this.#edit((config) => ({
         ...config,
-        trains: config.trains.map((t) => (t.id === trainId ? { ...t, timings: scaleTimings(t.timings, blockIds, ratio) } : t)),
-      };
-    });
+        trains: config.trains.map((t) => (t.id === id ? { ...t, timings: scaleTimings(t.timings, used.blockIds, used.ratio) } : t)),
+      }));
+    } finally {
+      this.#applying.delete(id);
+    }
     // A newer suggestion that came during the save is kept; so is anything if the train is gone.
     try {
-      if (this.#engine.suggestionOf(trainId as string).ratio === used!.ratio) this.#engine.takeSuggestion(trainId as string);
+      if (this.#engine.suggestionOf(id).ratio === used.ratio) this.#engine.takeSuggestion(id);
     } catch {
       // No suggestion any more, or no such train: nothing to take.
     }
