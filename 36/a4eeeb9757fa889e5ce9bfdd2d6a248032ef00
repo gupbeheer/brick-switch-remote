@@ -1,0 +1,25 @@
+README.md
+  s_904cad706d0095::t_4425b09c7bf6af 56
+controller/CLAUDE.md
+  s_904cad706d0095::t_567a8f34765d30 16,26-27,34,37
+controller/docs/user-guide.md
+  s_904cad706d0095::t_23430d535c43d7 24-28,153,219-220,260-261,267,270-272,438-439,532-534,593-697,726,750-753,766-769,776
+docs/specs/2026-12-27-seinhuis-tms-part4-sensors-design.md
+  s_904cad706d0095::t_7d6e9a809d71d4 3-4,115-117,191-192,219-220,292-296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "36a4eeeb9757fa889e5ce9bfdd2d6a248032ef00",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
