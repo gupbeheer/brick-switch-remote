@@ -1,0 +1,33 @@
+controller/server/src/drivers/index.ts
+  s_904cad706d0095::t_51f5a84b4ea0ce 4,9-13
+controller/server/src/drivers/info.test.ts
+  s_904cad706d0095::t_e08f615f3fb380 61
+controller/server/src/drivers/simulated/driver.test.ts
+  s_904cad706d0095::t_e07e6d34668ddd 1-99
+controller/server/src/drivers/simulated/driver.ts
+  s_904cad706d0095::t_8fca989bd27aae 1-57
+controller/server/src/drivers/simulated/info.ts
+  s_904cad706d0095::t_f89532e789b11f 1-15
+controller/web/src/i18n/drivers.test.ts
+  s_904cad706d0095::t_f456b485a55bb0 2,7
+controller/web/src/i18n/en.json
+  s_904cad706d0095::t_0a81f51bcd4a4d 234-236
+controller/web/src/i18n/nl.json
+  s_904cad706d0095::t_b99b60f0e387c4 234-236
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "786f295beb98524b278ac009826fddc56ad16d8e",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
