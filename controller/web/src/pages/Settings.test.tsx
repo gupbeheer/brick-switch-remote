@@ -766,6 +766,43 @@ describe('Settings in test mode', () => {
     expect((form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  const { estimated: _estimated, ...measuredTime } = { ...estimated, from: '3,2,6' };
+  const times = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({ ...estimated, from: `${i + 1},2,6` }));
+
+  it('says how many times the train has estimated once the estimate is in', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+    const after = state(withTimings({ ...cargo, timings: [measuredTime, ...times(12)] }));
+    rerender(<Settings state={after} send={send} serverError={null} />);
+    expect(form('Estimate for Cargo').getByRole('status').textContent).toBe('12 times estimated');
+  });
+
+  it.each([[0, 'No times estimated'], [1, '1 time estimated']])('says %i times as "%s"', (count, text) => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    rerender(<Settings state={state(withTimings({ ...cargo, timings: times(count) }))} send={send} serverError={null} />);
+    expect(form('Estimate for Cargo').getByRole('status').textContent).toBe(text);
+  });
+
+  it('shows no result for a refused estimate', () => {
+    const send = vi.fn();
+    const shown = state(testMode);
+    const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    rerender(<Settings state={shown} send={send} serverError="no such train" />);
+    rerender(<Settings state={state(testMode)} send={send} serverError="no such train" />);
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+  });
+
+  it('shows no result before an estimate', () => {
+    settings(withTimings({ ...cargo, timings: times(3) }));
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+  });
+
   it('is in Dutch too', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
     settings(testMode);
@@ -774,5 +811,19 @@ describe('Settings in test mode', () => {
     expect(estimate.getByRole('button', { name: 'Tijden schatten uit de tekening' })).toBeTruthy();
     change(form('Cargo'), 'Snel', '33');
     expect(estimate.getByText('Sla eerst de snelheden per klasse op.')).toBeTruthy();
+  });
+
+  it('gives the result in Dutch too', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    submit('Schatting voor Cargo');
+    rerender(<Settings state={state(withTimings({ ...cargo, timings: times(12) }))} send={send} serverError={null} />);
+    expect(form('Schatting voor Cargo').getByRole('status').textContent).toBe('12 tijden geschat');
+    for (const [count, text] of [[0, 'Geen tijden geschat'], [1, '1 tijd geschat']] as const) {
+      submit('Schatting voor Cargo');
+      rerender(<Settings state={state(withTimings({ ...cargo, timings: times(count) }))} send={send} serverError={null} />);
+      expect(form('Schatting voor Cargo').getByRole('status').textContent).toBe(text);
+    }
   });
 });

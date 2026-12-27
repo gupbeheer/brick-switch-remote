@@ -492,9 +492,14 @@ function storeCells(trainId: string, text: string): void {
 }
 
 /** Test mode only: estimates a train's times from the drawing, at its saved class speeds. */
-function EstimateForm({ train, send, speedsEdited }: { train: TrainConfig; send: Send; speedsEdited: boolean }) {
+function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig; state: State; send: Send; speedsEdited: boolean }) {
   const [cells, setCells] = useState(() => storedCells(train.id));
   const [refusal, sentSave] = useRefusal();
+  /** The state when the estimate was sent: the server answers an accepted one with a new state. */
+  const [sentAt, setSentAt] = useState<State | null>(null);
+  const done = sentAt !== null && state !== sentAt && !refusal;
+  // The number in the state, so it is the one of the latest estimate once that is in.
+  const count = train.timings.filter((timing) => timing.estimated).length;
   const title = t('estimateFor', { name: train.name || t('unnamed') });
   const hintId = `estimate-hint-${train.id}`;
   const estimate = () => {
@@ -502,6 +507,7 @@ function EstimateForm({ train, send, speedsEdited }: { train: TrainConfig; send:
     if (speedsEdited) return;
     send({ type: 'estimateTimings', trainId: train.id, cellsPerSecond: Number(cells) });
     sentSave();
+    setSentAt(state);
   };
   return (
     <form className="card" aria-label={title} onSubmit={submit(estimate)}>
@@ -518,6 +524,7 @@ function EstimateForm({ train, send, speedsEdited }: { train: TrainConfig; send:
           onChange={({ target }) => {
             setCells(target.value);
             storeCells(train.id, target.value);
+            setSentAt(null);
           }}
         />
       </label>
@@ -527,6 +534,7 @@ function EstimateForm({ train, send, speedsEdited }: { train: TrainConfig; send:
         </button>
       </div>
       {speedsEdited && <p id={hintId}>{t('saveSpeedsFirst')}</p>}
+      {done && <p role="status">{count === 0 ? t('noTimesEstimated') : t(count === 1 ? 'timeEstimated' : 'timesEstimated', { count })}</p>}
       {refusal}
     </form>
   );
@@ -555,7 +563,7 @@ function Items({ role, title, state, send }: { role: Role; title: ReactNode; sta
           state={state}
           send={send}
           after={state.simulation && role === 'train'
-            ? (speedsEdited) => <EstimateForm train={item as TrainConfig} send={send} speedsEdited={speedsEdited} />
+            ? (speedsEdited) => <EstimateForm train={item as TrainConfig} state={state} send={send} speedsEdited={speedsEdited} />
             : undefined}
         />
       ))}
