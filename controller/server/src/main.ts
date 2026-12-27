@@ -54,9 +54,14 @@ async function realDrivers(): Promise<Driver[]> {
   return [new PoweredUpDriver(new PoweredUpHubs()), new ASeriesDriver(new PacketQueue(createAdvertiser())), mqtt];
 }
 
+/** Test mode's only driver; the simulation fires its sensors. */
+const simulated = simulate ? new SimulatedDriver() : null;
+/** Test mode: the engine and the simulated sensors share this clock. */
+const clock = simulate ? new ScaledClock(systemClock) : null;
+
 const controller = new Controller({
   config,
-  drivers: simulate ? [new SimulatedDriver()] : await realDrivers(),
+  drivers: simulated ? [simulated] : await realDrivers(),
   save: async (next) => {
     await saveConfig(configPath, next, infos);
     config = next;
@@ -64,7 +69,7 @@ const controller = new Controller({
   layout,
   layoutWarning: warning,
   saveLayout: (next) => saveLayout(layoutPath, next),
-  simulation: simulate ? { clock: new ScaledClock(systemClock) } : undefined,
+  simulation: simulated && clock ? { clock, hit: (id) => simulated.hit(id) } : undefined,
 });
 if (loaded.warning) controller.report(loaded.warning);
 const server = await startServer({

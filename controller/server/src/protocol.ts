@@ -1,6 +1,6 @@
 import type { Position, State } from './controller.ts';
 import type {
-  Aspect, DeviceConfig, LightConfig, Settings, SignalConfig, SwitchConfig, TrainConfig,
+  Aspect, DeviceConfig, LightConfig, SensorConfig, Settings, SignalConfig, SwitchConfig, TrainConfig,
 } from './drivers/types.ts';
 import type { Point } from './layout/geometry.ts';
 import { SPEED_UPS, type SpeedUp } from './engine/scaledClock.ts';
@@ -45,7 +45,12 @@ export type ClientMessage =
   | { type: 'confirmManualSwitch'; trainId: string }
   | { type: 'saveEngineSettings'; marginMs: number }
   | { type: 'setSpeedUp'; factor: SpeedUp }
-  | { type: 'estimateTimings'; trainId: string; cellsPerSecond: number };
+  | { type: 'estimateTimings'; trainId: string; cellsPerSecond: number }
+  | { type: 'saveSensor'; sensor: SensorConfig }
+  | { type: 'deleteSensor'; id: string }
+  | { type: 'acceptSuggestion'; trainId: string }
+  | { type: 'dismissSuggestion'; trainId: string }
+  | { type: 'setSpeedError'; trainId: string; percent: number };
 
 export type ServerMessage =
   | { type: 'state'; state: State }
@@ -114,6 +119,12 @@ const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   setSpeedUp: { factor: speedUp },
   // The controller checks the range.
   estimateTimings: { trainId: string, cellsPerSecond: number },
+  saveSensor: { sensor: item },
+  deleteSensor: { id: string },
+  acceptSuggestion: { trainId: string },
+  dismissSuggestion: { trainId: string },
+  // The controller checks the range and the steps.
+  setSpeedError: { trainId: string, percent: number },
 };
 
 /** Throws an `Error` with the reason. The reason never quotes the message, which may hold the PIN. */

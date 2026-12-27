@@ -51,6 +51,7 @@ describe("main.ts's static imports", () => {
 
   it('are found by parsing', () => {
     expect(files).toContain('drivers/simulated/driver.ts');
+    expect(files).toContain('drivers/simulated/simulation.ts');
     expect(files).toContain('server.ts');
     expect(packages).toContain('ws');
   });

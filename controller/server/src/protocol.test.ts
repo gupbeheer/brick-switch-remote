@@ -48,6 +48,11 @@ const messages = [
   { type: 'setSpeedUp', factor: 10 },
   { type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 },
   { type: 'estimateTimings', trainId: 't1', cellsPerSecond: 0.1 },
+  { type: 'saveSensor', sensor: { id: 'g1', name: 'Gate', deviceId: 'm1', settings: { debounceMs: 2000 } } },
+  { type: 'deleteSensor', id: 'g1' },
+  { type: 'acceptSuggestion', trainId: 't1' },
+  { type: 'dismissSuggestion', trainId: 't1' },
+  { type: 'setSpeedError', trainId: 't1', percent: -20 },
 ];
 
 describe('parseClientMessage', () => {
@@ -102,6 +107,12 @@ describe('parseClientMessage', () => {
     ['an estimate without trainId', '{"type":"estimateTimings","cellsPerSecond":2}', 'estimateTimings: missing or invalid trainId'],
     ['cells per second that are no number', '{"type":"estimateTimings","trainId":"t1","cellsPerSecond":"2"}', 'estimateTimings: missing or invalid cellsPerSecond'],
     ['missing cells per second', '{"type":"estimateTimings","trainId":"t1"}', 'estimateTimings: missing or invalid cellsPerSecond'],
+    ['a speed error that is text', '{"type":"setSpeedError","trainId":"t1","percent":"20"}', 'setSpeedError: missing or invalid percent'],
+    ['a speed error without trainId', '{"type":"setSpeedError","percent":20}', 'setSpeedError: missing or invalid trainId'],
+    ['a sensor without id', '{"type":"saveSensor","sensor":{"name":"Gate"}}', 'saveSensor: missing or invalid sensor'],
+    ['a sensor id that is no text', '{"type":"deleteSensor","id":1}', 'deleteSensor: missing or invalid id'],
+    ['a suggestion without trainId', '{"type":"acceptSuggestion"}', 'acceptSuggestion: missing or invalid trainId'],
+    ['a dismissal without trainId', '{"type":"dismissSuggestion"}', 'dismissSuggestion: missing or invalid trainId'],
   ])('rejects %s', (_, raw, reason) => {
     expect(() => parseClientMessage(raw)).toThrow(reason);
   });

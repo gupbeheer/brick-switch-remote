@@ -1,15 +1,17 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { parseConfig } from './config.ts';
 import type { Config } from './config.ts';
-import { blankSecrets } from './drivers/fields.ts';
+import { blankSecrets, sensorFieldsOf } from './drivers/fields.ts';
+import { SensorSimulation } from './drivers/simulated/simulation.ts';
 import type {
   Aspect, Condition, DeviceConfig, DeviceStatus, Driver, DriverConfig, DriverInfo, Field, Follow, LightConfig,
-  PlanConfig, Settings, SignalConfig, SwitchConfig, Timing, TrainConfig,
+  PlanConfig, SensorConfig, Settings, SignalConfig, SwitchConfig, Timing, TrainConfig,
 } from './drivers/types.ts';
 import { Engine, type EngineHost, type EngineState } from './engine/engine.ts';
 import { estimateTimings, timingKey, withEstimate } from './engine/estimate.ts';
 import { systemClock, type Clock } from './engine/positions.ts';
 import { SPEED_UPS, type ScaledClock, type SpeedUp } from './engine/scaledClock.ts';
+import { scaleTimings } from './engine/sensors.ts';
 import type { Cell, Layout, Point } from './layout/geometry.ts';
 import { parseLayout } from './layout/layout.ts';
 import { ASPECTS, aspectLights, followWanted, signalAspect } from './lights.ts';
@@ -35,6 +37,8 @@ export interface State {
   signals: Array<{ id: string; name: string; aspect: Aspect; mode: 'manual' | 'auto' }>;
   /** Where trains stand, what they run, and which blocks they hold. */
   engine: EngineState;
+  /** Per sensor id, the engine clock's time of its last hit that was passed on; for the flash. */
+  sensorHits: Record<string, number>;
   /** Ids of the switches and devices with a command in progress. */
   busy: string[];
   errors: string[];
@@ -151,6 +155,12 @@ function conditionBlocks(signal: unknown): unknown[] {
   });
 }
 
+/** The speed error of a simulated train, in percent: −50 to 50 in steps of 5. */
+const MAX_SPEED_ERROR = 50;
+const SPEED_ERROR_STEP = 5;
+/** What a sensor waits between hits when its settings lack the value. */
+const DEFAULT_DEBOUNCE_MS = 2000;
+
 /** Stands in for an empty name in a message. */
 const UNNAMED = '(unnamed)';
 
@@ -204,7 +214,15 @@ export class Controller {
   /** Set by `lightsOff`: from then on every light stays off. */
   #dark = false;
   #engine: Engine;
+  /** The engine's clock: sensor hits are timed and debounced on it. */
+  #clock: Clock;
   #simulation: { clock: ScaledClock } | null;
+  /** Test mode with simulated sensors: fires them when a train with its speed error passes. */
+  #sensorSimulation: SensorSimulation | null = null;
+  /** Test mode: per train, how much slower (positive) or faster it runs than its times, in %. */
+  #speedErrors = new Map<string, number>();
+  /** Per sensor, when its last hit that was passed on came, on the engine's clock. */
+  #sensorHits = new Map<string, number>();
   /**
    * Per train with a speed in flight: the latest speed wanted after it. Speeds in between are
    * dropped, so a slow driver never gets a backlog, and an older speed never overtakes a newer one.
@@ -221,8 +239,11 @@ export class Controller {
     layoutWarning?: string | null;
     /** For the engine's timings; tests pass a `FakeClock`. */
     clock?: Clock;
-    /** Test mode: the engine runs on this clock, whose speed-up the page can set. */
-    simulation?: { clock: ScaledClock };
+    /**
+     * Test mode: the engine runs on this clock, whose speed-up the page can set. With `hit`, the
+     * sensors of a leg fire through it, on the same clock, when the train would pass them.
+     */
+    simulation?: { clock: ScaledClock; hit?: (sensorId: string) => void };
   }) {
     this.#drivers = deps.drivers;
     this.#infos = deps.drivers.map((driver) => driver.info);
@@ -232,8 +253,11 @@ export class Controller {
     this.#layout = deps.layout;
     this.#saveLayout = deps.saveLayout;
     if (deps.layoutWarning) this.#errors.push(deps.layoutWarning);
-    this.#simulation = deps.simulation ?? null;
-    this.#engine = new Engine(this.#engineHost(), this.#simulation?.clock ?? deps.clock ?? systemClock);
+    this.#simulation = deps.simulation ? { clock: deps.simulation.clock } : null;
+    this.#clock = this.#simulation?.clock ?? deps.clock ?? systemClock;
+    // One clock for both: the simulated hits must line up with the engine's events.
+    if (deps.simulation?.hit) this.#sensorSimulation = new SensorSimulation(deps.simulation.clock, deps.simulation.hit);
+    this.#engine = new Engine(this.#engineHost(), this.#clock);
     this.#errors.push(...this.#problems(this.#config));
     for (const driver of this.#drivers) {
       driver.onChange(() => this.#changed());
@@ -242,7 +266,9 @@ export class Controller {
         if (fault.stopAll) void this.stopAll(fault.message);
         else this.report(fault.message);
       });
-      driver.configure(partFor(this.#config, driver.info.id));
+      driver.onSensor?.((sensorId) => this.#sensorHit(driver, sensorId));
+      const problem = this.#configure(driver, this.#config);
+      if (problem) this.#errors.push(problem);
     }
     // Every light starts off; signals show stop, auto ones then what their rules say.
     this.#syncLights();
@@ -290,6 +316,10 @@ export class Controller {
         trains: config.trains.map((train) => blank(train, info(train.deviceId)?.trainFields)),
         switches: config.switches.map((item) => blank(item, info(item.deviceId)?.switchFields)),
         lights: config.lights.map((light) => blank(light, info(light.deviceId)?.lightFields)),
+        sensors: config.sensors.map((item) => {
+          const found = info(item.deviceId);
+          return blank(item, found ? sensorFieldsOf(found) : []);
+        }),
         hasPin: pin !== null,
       },
       layout: this.#layout,
@@ -312,7 +342,8 @@ export class Controller {
       signals: config.signals.map((item) => ({
         id: item.id, name: item.name, aspect: this.#aspectOf(item, world), mode: item.mode,
       })),
-      engine: this.#engine.state(),
+      engine: this.#engineState(),
+      sensorHits: Object.fromEntries(this.#sensorHits),
       busy: [...new Set([...this.#busy].map(({ id }) => id))],
       errors: this.#errors,
       simulation: this.#simulation ? { speedUp: this.#simulation.clock.factor } : null,
@@ -505,8 +536,8 @@ export class Controller {
 
   async deleteDevice(id: string): Promise<void> {
     await this.#edit((config) => {
-      if ([...config.trains, ...config.switches, ...config.lights].some((item) => item.deviceId === id)) {
-        throw new Error('device still has trains, switches or lights');
+      if ([...config.trains, ...config.switches, ...config.lights, ...config.sensors].some((item) => item.deviceId === id)) {
+        throw new Error('device still has trains, switches, lights or sensors');
       }
       return { ...config, devices: without(config.devices, id) };
     });
@@ -635,6 +666,34 @@ export class Controller {
     });
   }
 
+  /**
+   * Test mode: how much slower (positive) or faster the simulated train runs than its times,
+   * from its next departure. Unchecked input.
+   */
+  setSpeedError(trainId: unknown, percent: unknown): void {
+    this.#testMode();
+    if (!this.#config.trains.some((t) => t.id === trainId)) throw new Error('no such train');
+    if (
+      typeof percent !== 'number' || !Number.isInteger(percent) || Math.abs(percent) > MAX_SPEED_ERROR
+      || percent % SPEED_ERROR_STEP !== 0
+    ) {
+      throw new Error(`percent must be -${MAX_SPEED_ERROR} to ${MAX_SPEED_ERROR} in steps of ${SPEED_ERROR_STEP}`);
+    }
+    // -0 % 5 is -0, which is fine; store 0 for it.
+    const value = percent === 0 ? 0 : percent;
+    this.#speedErrors.set(trainId as string, value);
+    this.#sensorSimulation?.setError(trainId as string, value);
+    this.#changed();
+  }
+
+  /** The engine's state; in test mode with every train's speed error. */
+  #engineState(): EngineState {
+    const state = this.#engine.state();
+    if (!this.#simulation) return state;
+    for (const [id, train] of Object.entries(state.trains)) train.speedError = this.#speedErrors.get(id) ?? 0;
+    return state;
+  }
+
   #testMode(): { clock: ScaledClock } {
     if (!this.#simulation) throw new Error('only in test mode');
     return this.#simulation;
@@ -706,6 +765,8 @@ export class Controller {
       speeds: () => Object.fromEntries(this.#speeds),
       handDriven: (trainId) => this.handDriven(trainId),
       emergencyStop: (message) => void this.stopAll(message),
+      legStarted: (trainId, passes) => this.#sensorSimulation?.departed(trainId, passes),
+      legEnded: (trainId) => this.#sensorSimulation?.ended(trainId),
     };
   }
 
@@ -776,6 +837,61 @@ export class Controller {
 
   #trainName(trainId: string): string {
     return this.#config.trains.find((t) => t.id === trainId)?.name ?? trainId;
+  }
+
+  /** Multiplies the train's block times between the suggestion's sensors by its ratio, and saves. */
+  async acceptSuggestion(trainId: unknown): Promise<void> {
+    await this.#edit((config) => {
+      const { ratio, blockIds } = this.#engine.takeSuggestion(trainId as string);
+      return {
+        ...config,
+        trains: config.trains.map((t) => (t.id === trainId ? { ...t, timings: scaleTimings(t.timings, blockIds, ratio) } : t)),
+      };
+    });
+  }
+
+  async dismissSuggestion(trainId: unknown): Promise<void> {
+    this.#engine.dismissSuggestion(trainId as string);
+  }
+
+  /**
+   * A driver reports a hit. Passed on to the engine unless the sensor is not one of that driver's,
+   * or its last hit that was passed on is less than its `debounceMs` ago.
+   */
+  #sensorHit(driver: Driver, sensorId: string): void {
+    const sensor = this.#config.sensors.find((item) => item.id === sensorId);
+    if (!sensor || this.#deviceOf(this.#config, sensor.deviceId)?.driver !== driver) return;
+    const now = this.#clock.now();
+    const last = this.#sensorHits.get(sensorId);
+    const debounce = sensor.settings.debounceMs;
+    const debounceMs = typeof debounce === 'number' ? debounce : DEFAULT_DEBOUNCE_MS;
+    if (last !== undefined && now - last < debounceMs) return;
+    this.#sensorHits.set(sensorId, now);
+    this.#engine.sensorHit(sensorId, now);
+    this.#changed();
+  }
+
+  /** Gives the driver its part of `config`, then its sensors; returns why it refused those, or null. */
+  #configure(driver: Driver, config: Config): string | null {
+    const part = partFor(config, driver.info.id);
+    driver.configure(part);
+    try {
+      driver.configureSensors?.(part.sensors);
+      return null;
+    } catch (error) {
+      return `${driver.info.id}: ${text(error)}`;
+    }
+  }
+
+  async saveSensor(s: SensorConfig): Promise<void> {
+    await this.#edit((config) => ({ ...config, sensors: upsert(config.sensors, s) }));
+  }
+
+  async deleteSensor(id: string): Promise<void> {
+    await this.#edit((config) => {
+      if (this.#layout.sensors.some((item) => item.sensorId === id)) throw new Error('sensor is used in the track layout');
+      return { ...config, sensors: without(config.sensors, id) };
+    });
   }
 
   async saveSwitch(s: SwitchConfig): Promise<void> {
@@ -1000,7 +1116,9 @@ export class Controller {
       }
     }
     this.#config = next;
-    for (const driver of this.#drivers) driver.configure(partFor(next, driver.info.id));
+    // Reported once every driver has its part: a report syncs the lights.
+    const problems = this.#drivers.flatMap((driver) => this.#configure(driver, next) ?? []);
+    for (const problem of problems) this.report(problem);
     // Queued behind the off; #send reports its own failure.
     for (const light of relight) stops.push(this.#send(light, true));
     return stops;
