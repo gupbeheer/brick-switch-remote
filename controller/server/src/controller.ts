@@ -611,8 +611,9 @@ export class Controller {
   }
 
   /**
-   * Adds times estimated from the drawing for every key the train has no time for; measured and
-   * earlier times stay. Unchecked input.
+   * Estimates times from the drawing for the train's current class speeds. They replace its
+   * earlier estimates; a measured time stays, and no estimate is added for its key. Stale stays
+   * only while measured times remain. Unchecked input.
    */
   async estimateTimings(trainId: unknown, cellsPerSecond: unknown): Promise<void> {
     this.#testMode();
@@ -626,13 +627,11 @@ export class Controller {
     await this.#edit((config) => {
       const train = config.trains.find((t) => t.id === trainId);
       if (!train) throw new Error('no such train');
+      const measured = train.timings.filter((t) => !t.estimated);
+      const known = new Set(measured.map(timingKey));
       const estimate = estimateTimings(this.#layout, train.classSpeeds, cellsPerSecond);
-      const known = new Set(train.timings.map(timingKey));
-      const timings = [...train.timings, ...estimate.filter((t) => !known.has(timingKey(t)))];
-      const have = new Set(timings.map(timingKey));
-      // Missing: a key the estimate has and the train has no time for.
-      const missing = estimate.some((t) => !have.has(timingKey(t)));
-      const next: TrainConfig = { ...train, timings, timingsStale: missing ? train.timingsStale : false };
+      const timings = [...measured, ...estimate.filter((t) => !known.has(timingKey(t)))];
+      const next: TrainConfig = { ...train, timings, timingsStale: train.timingsStale && measured.length > 0 };
       return { ...config, trains: config.trains.map((t) => (t.id === train.id ? next : t)) };
     });
   }

@@ -221,7 +221,11 @@ function parseTiming(value: unknown, at: string): Timing {
   const from = portKey(timing.from, `${at}.from`);
   if (kind === 'stop' && timing.to !== null) throw invalid(`${at}.to`);
   const to = kind === 'stop' ? null : portKey(timing.to, `${at}.to`);
-  return { blockId, kind, from, to, ms: integer(timing.ms, 1, Number.MAX_SAFE_INTEGER, `${at}.ms`) };
+  const ms = integer(timing.ms, 1, Number.MAX_SAFE_INTEGER, `${at}.ms`);
+  // Optional, so a file from before test mode loads as it is.
+  const { estimated = false } = timing;
+  if (typeof estimated !== 'boolean') throw invalid(`${at}.estimated`);
+  return estimated ? { blockId, kind, from, to, ms, estimated } : { blockId, kind, from, to, ms };
 }
 
 /** The fields of a train that no driver knows; a missing one gets its default. */

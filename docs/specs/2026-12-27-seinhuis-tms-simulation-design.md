@@ -28,12 +28,14 @@ Try a track, its switches, signals and plans before building it, with no real ha
 - In test mode the controller and engine get this clock; outside it, `systemClock` as today. Speeds sent to drivers are not scaled.
 
 ## Times from the drawing
-- Pure function `estimateTimings(layout, classSpeeds, cellsPerSecond): Timing[]` (`server/src/engine/estimate.ts`). For every block it gives:
+- A `Timing` has an optional `estimated: true` for a time from the drawing; a measured time has none. The config takes it as an optional boolean and keeps it, so an older file loads as it is (no new config version).
+- Pure function `estimateTimings(layout, classSpeeds, cellsPerSecond): Timing[]` (`server/src/engine/estimate.ts`), every time marked `estimated: true`. For every block it gives:
   - `block` for each way in → way out through the block,
   - `stop` for each way in → the nearest stop point it reaches facing on (one stop time per way in, as the `stop` key has no stop place),
   - `start` for each stop point → each way out ahead of it,
   with the same keys `schedule` looks up (see timing.ts). `ms = max(1, round(cells × 1000 / (cellsPerSecond × speed / 100)))`, where `cells` is the number of cells along that path inside the block (a stop or start counts the stop point's cell as half) and `speed` is the block's class speed for that train.
-- Command `estimateTimings {trainId, cellsPerSecond}` (PIN, test mode only, else refused with "only in test mode"; cellsPerSecond 0.1–20): adds the estimates for every key the train has no time for, keeps existing times, clears `timingsStale` only if nothing is missing afterwards, saves, broadcasts.
+- Command `estimateTimings {trainId, cellsPerSecond}` (PIN, test mode only, else refused with "only in test mode"; cellsPerSecond 0.1–20): estimates with the given cellsPerSecond and the train's current class speeds, replaces all of the train's earlier estimated times with them, keeps every measured time and adds no estimate for its key. Afterwards `timingsStale` is true only if it was true and the train still has measured times. Saves, broadcasts.
+- A calibrated time for a key replaces an estimated one and has no `estimated`.
 
 ## State and messages
 - `State.simulation: { speedUp: 1 | 2 | 5 | 10 } | null` (null outside test mode).

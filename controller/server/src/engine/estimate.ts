@@ -39,7 +39,7 @@ function walk(
 }
 
 /**
- * Times for every way through every block, with the keys `schedule` looks up: `block` from a way
+ * Times for every way through every block, marked estimated, with the keys `schedule` looks up: `block` from a way
  * in to a way out, `stop` from a way in to the nearest stop point facing on, `start` from a stop
  * point to a way out ahead of it. A stop point's cell counts half.
  */
@@ -62,11 +62,11 @@ export function estimateTimings(layout: Layout, speeds: ClassSpeeds, cellsPerSec
         let stop = null as number | null;
         walk(layout, block, x, y, exits(cell, entry).map((w) => w.exit), 1, (port, cells) => {
           if (leaves(layout, block, port)) {
-            timings.push({ blockId: block.id, kind: 'block', from, to: portKey(port), ms: ms(cells) });
+            timings.push({ blockId: block.id, kind: 'block', from, to: portKey(port), ms: ms(cells), estimated: true });
           }
           stop ??= stopAt(port) ? cells - 0.5 : null;
         });
-        if (stop !== null) timings.push({ blockId: block.id, kind: 'stop', from, to: null, ms: ms(stop) });
+        if (stop !== null) timings.push({ blockId: block.id, kind: 'stop', from, to: null, ms: ms(stop), estimated: true });
       }
     }
 
@@ -74,7 +74,7 @@ export function estimateTimings(layout: Layout, speeds: ClassSpeeds, cellsPerSec
       const from = placeKey({ blockId: block.id, ...s });
       walk(layout, block, s.x, s.y, [s.toward], 0.5, (port, cells) => {
         if (leaves(layout, block, port)) {
-          timings.push({ blockId: block.id, kind: 'start', from, to: portKey(port), ms: ms(cells) });
+          timings.push({ blockId: block.id, kind: 'start', from, to: portKey(port), ms: ms(cells), estimated: true });
         }
       });
     }

@@ -2005,19 +2005,18 @@ describe('engine', () => {
       expect(saved).toEqual([]);
     });
 
-    it('keeps existing times, adds the missing ones, clears stale and saves', async () => {
+    it('keeps measured times, adds estimates for the other keys and saves', async () => {
       const layout = siding();
       buildTest(layout);
-      const speeds = { fast: 80, normal: 50, slow: 40, crawl: 25 };
-      await controller.saveTrain({ ...t1(), classSpeeds: speeds });
       const before = t1();
-      expect(before.timingsStale).toBe(true);
+      expect(before.timings.length).toBeGreaterThan(0);
+      expect(before.timings.some((t) => t.estimated)).toBe(false);
       const t2 = controller.state().config.trains.find((t) => t.id === 't2')!;
 
       await controller.estimateTimings('t1', 2);
       const after = t1();
-      const expected = estimateTimings(layout, speeds, 2);
-      expect(estimated).toHaveBeenCalledWith(layout, speeds, 2);
+      const expected = estimateTimings(layout, before.classSpeeds, 2);
+      expect(estimated).toHaveBeenCalledWith(layout, before.classSpeeds, 2);
       // Every measured time is kept as it was.
       for (const old of before.timings) expect(after.timings).toContainEqual(old);
       // Every estimated key has a time now, and the estimate only fills the gaps.
@@ -2027,17 +2026,93 @@ describe('engine', () => {
       const added = after.timings.filter((t) => !before.timings.some((old) => keyOf(old) === keyOf(t)));
       expect(added.length).toBeGreaterThan(0);
       for (const t of added) expect(expected).toContainEqual(t);
-      expect(after.timingsStale).toBe(false);
       expect(saved.at(-1)!.trains.find((t) => t.id === 't1')).toEqual(after);
       expect(controller.state().config.trains.find((t) => t.id === 't2')).toEqual(t2);
     });
 
-    it('leaves times that are already there as they are on a second estimate', async () => {
+    /** t1's estimated times, by key. */
+    const estimates = () => new Map(t1().timings.filter((t) => t.estimated).map((t) => [keyOf(t), t.ms]));
+    const measured = () => t1().timings.filter((t) => !t.estimated);
+
+    it('replaces earlier estimates on a second estimate with other cells per second, and keeps measured times', async () => {
+      buildTest();
+      const before = measured();
+      await controller.estimateTimings('t1', 2);
+      const first = estimates();
+      expect(first.size).toBeGreaterThan(0);
+      await controller.estimateTimings('t1', 10);
+      const second = estimates();
+      expect([...second.keys()]).toEqual([...first.keys()]);
+      for (const [key, ms] of second) expect(ms).toBeLessThan(first.get(key)!);
+      expect(measured()).toEqual(before);
+    });
+
+    it('replaces earlier estimates after new class speeds', async () => {
+      const layout = siding();
+      buildTest(layout);
+      await controller.estimateTimings('t1', 2);
+      const first = estimates();
+      expect(first.size).toBeGreaterThan(0);
+      const speeds = { fast: 20, normal: 20, slow: 20, crawl: 20 };
+      await controller.saveTrain({ ...t1(), classSpeeds: speeds });
+      await controller.estimateTimings('t1', 2);
+      expect(estimated).toHaveBeenLastCalledWith(layout, speeds, 2);
+      const second = estimates();
+      expect(second.size).toBe(first.size);
+      for (const [key, ms] of second) expect(ms).toBeGreaterThan(first.get(key)!);
+    });
+
+    it('keeps stale times stale while measured ones remain', async () => {
+      buildTest();
+      await controller.saveTrain({ ...t1(), classSpeeds: { fast: 80, normal: 50, slow: 40, crawl: 25 } });
+      expect(t1().timingsStale).toBe(true);
+      await controller.estimateTimings('t1', 2);
+      expect(measured().length).toBeGreaterThan(0);
+      expect(t1().timingsStale).toBe(true);
+    });
+
+    it('clears stale when the train has only estimated times', async () => {
+      const layout = siding();
+      const config = engineConfig(layout);
+      buildTest(layout, { trains: config.trains.map((t) => ({ ...t, timings: [] })) });
+      await controller.estimateTimings('t1', 2);
+      await controller.saveTrain({ ...t1(), classSpeeds: { fast: 80, normal: 50, slow: 40, crawl: 25 } });
+      expect(t1().timingsStale).toBe(true);
+      await controller.estimateTimings('t1', 2);
+      expect(measured()).toEqual([]);
+      expect(t1().timingsStale).toBe(false);
+    });
+
+    it('leaves times that are not stale not stale', async () => {
       buildTest();
       await controller.estimateTimings('t1', 2);
-      const first = t1().timings;
-      await controller.estimateTimings('t1', 10);
-      expect(t1().timings).toEqual(first);
+      expect(t1().timingsStale).toBe(false);
+    });
+
+    it('replaces an estimated time with a calibrated one, which is not estimated', async () => {
+      const layout = siding();
+      const config = engineConfig(layout);
+      buildTest(layout, { trains: config.trains.map((t) => ({ ...t, timings: [] })) });
+      await controller.estimateTimings('t1', 2);
+      const before = t1().timings;
+      expect(before.every((t) => t.estimated)).toBe(true);
+      boxes.positioned('s1', 'straight');
+      boards.positioned('s2', 'straight');
+      controller.placeTrain('t1', 'home', 4, 4, 6);
+      await controller.calibrate('t1', 'start');
+      clock.advance(1234);
+      await controller.calibrate('t1', 'passing');
+      await controller.calibrate('t1', 'stop');
+      await vi.advanceTimersByTimeAsync(0);
+      const after = t1().timings;
+      const calibrated = after.filter((t) => !t.estimated);
+      expect(calibrated.length).toBeGreaterThan(0);
+      expect(calibrated.find((t) => t.kind === 'start')!.ms).toBe(1234);
+      for (const t of calibrated) {
+        expect('estimated' in t).toBe(false);
+        expect(before.some((old) => keyOf(old) === keyOf(t))).toBe(true);
+      }
+      expect(after).toHaveLength(before.length);
     });
 
     it('runs a plan right after estimating, for a train with no times', async () => {

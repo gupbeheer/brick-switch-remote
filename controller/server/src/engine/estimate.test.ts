@@ -132,6 +132,12 @@ describe('estimateTimings', () => {
     });
   }
 
+  it('marks every time as estimated', () => {
+    const timings = estimateTimings(oval(), DEFAULT_CLASS_SPEEDS, 2);
+    expect(timings.length).toBeGreaterThan(0);
+    for (const t of timings) expect(t.estimated).toBe(true);
+  });
+
   it('times a block of 4 cells at speed 50 and 2 cells per second at 4000 ms', () => {
     const timings = estimateTimings(line(), HALF, 2);
     expect(find(timings, 'b', 'block', '1,0,6', '4,0,2')?.ms).toBe(4000);

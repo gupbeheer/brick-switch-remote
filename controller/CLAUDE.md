@@ -31,7 +31,7 @@ To try a track, its switches, signals and plans before building it ([spec](../do
 - Data: its own `config.json` and `layout.json` (and so its own PIN) in `<dataDir>/simulation`, created if missing; the real ones are never read or written. `DATA_DIR` and `PORT` still apply (`<dataDir>` is `DATA_DIR`), so give one of the two another `PORT` to run test mode next to the real server.
 - Hardware: the only driver is Simulated (`server/src/drivers/simulated/`), for trains, switches and lights. Every device is online, every command is done at once and a thrown switch reports its position. Manual switches still ask you to throw them by hand.
 - Speed-up: 1×, 2×, 5× or 10× in the banner. The engine then runs on a `ScaledClock`; the speeds sent to drivers are not scaled.
-- Block times: "Estimate times from the drawing" in Settings, per train, works out from the cells per second at 100% the times the train does not have yet (`server/src/engine/estimate.ts`); existing times are kept. Calibrating by hand works as usual.
+- Block times: "Estimate times from the drawing" in Settings, per train, works out times from the cells per second at 100% and the train's class speeds (`server/src/engine/estimate.ts`). They are marked `estimated: true` and a new estimate replaces them; measured times (no `estimated`) are kept, and calibrating replaces an estimated time. "Recalibrate" stays only while measured times remain. Calibrating by hand works as usual.
 
 ## Rules
 - Tests never touch Bluetooth; they use `FakeAdvertiser` and `FakeHubs`.
