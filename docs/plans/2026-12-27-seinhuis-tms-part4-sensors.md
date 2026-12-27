@@ -143,17 +143,17 @@ Rules:
 - `shareOf` with `n` cells and index `i` (0-based), as in `estimate.ts` (a stop point's cell counts half, diagonals count as one): `start` → `i / (n − 0.5)`; `middle` → `(i + 0.5) / n`; `target` → `(i + 0.5) / (n − 0.5)`.
 - `passTimes`: span = `leaveAt − enterAt`, or `stopAt − enterAt` for the last entry; `at = enterAt + share × span`. Start-step sensors at index 0 are left out.
 
-- [ ] **Step 1: Write failing tests** (build the oval of `engine.test.ts` in this file: north cells (1,0),(2,0),(3,0) stop (2,0,2); east (4,1),(4,2),(4,3); south (3,4),(2,4),(1,4) stop (2,4,6); schedule start 1000, east 2000, stop 1500 → entries 0/1000/3000, stopAt 4500):
+- [x] **Step 1: Write failing tests** (build the oval of `engine.test.ts` in this file: north cells (1,0),(2,0),(3,0) stop (2,0,2); east (4,1),(4,2),(4,3); south (3,4),(2,4),(1,4) stop (2,4,6); schedule start 1000, east 2000, stop 1500 → entries 0/1000/3000, stopAt 4500):
   - `shareOf`: `start` 1 of 3 → 0.4, 2 of 3 → 0.8; `middle` first/middle/last of 3 → 1/6, 0.5, 5/6; `target` 0 of 2 → 1/3, last of 2 → 1.
   - `passTimes` for NORTH → south with sensors at (3,0), (4,1), (4,2), (4,3), (3,4), (2,4): `at` ≈ 666.67 (straight start block), 1333.33 (curve cell first), 2000, 2666.67, 3500, 4500 (stop cell = stopAt); a sensor at (2,0) (start cell) is left out; a sensor at (1,4) (past the stop) is left out.
   - `pathThrough` on the siding layout of `engine.test.ts`, route HOME → siding: step 0 is (4,4),(3,4),(2,4),(1,4),(0,3),(0,2),(1,1),(2,1); step 1 is (3,2),(4,2) (it ends at the stop cell); the oval's east step is (4,1),(4,2),(4,3).
   - `windowMs(2000, 0)` → 1500; `windowMs(10000, 0)` → 2500.
   - `pickTrain`: two candidates with passAt 2000 and 2600 and a hit at 2400 → the second; a hit at 2000 − 1501 with lastAnchorAt 0 → null.
   - `scaleTimings`: `[east block 2000 estimated, east stop 1500, north block 1000]` with `['east'], 1.2` → east block 2400 without `estimated`, the others unchanged; ratio 0.0001 gives ms 1.
-- [ ] **Step 2:** `npx vitest run server/src/engine/sensors.test.ts` → FAIL (module missing).
-- [ ] **Step 3: Implement** `sensors.ts` with only `import type` plus value imports from `graph.ts` and `geometry.ts`.
-- [ ] **Step 4:** same command → PASS.
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/engine/sensors.test.ts` → FAIL (module missing).
+- [x] **Step 3: Implement** `sensors.ts` with only `import type` plus value imports from `graph.ts` and `geometry.ts`.
+- [x] **Step 4:** same command → PASS.
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src/engine/sensors.ts controller/server/src/engine/sensors.test.ts
 git commit -m "Engine: pass times of sensors on a route
@@ -212,11 +212,11 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Does NOT cover:** any hit logic (Task 6).
 
-- [ ] **Step 1: Write failing test** in `sensorHits.test.ts`: `state shows no lost train and no suggestion` — after `place`, `engine.state().trains.t1` has `lost: null, suggestion: null` and no `speedError` key; `legStarted is told the passes at departure and legEnded at arrival` — with sensor `s1` at (4,2) and NORTH→south timings, `legStarted` gets `[{ sensorId: 's1', blockId: 'east', step: 1, at: 2000 }]` when the leg departs, and `legEnded('t1')` is called once at 4500.
-- [ ] **Step 2:** `npx vitest run server/src/engine/sensorHits.test.ts` → FAIL.
-- [ ] **Step 3: Implement**: in `depart`, compute `passTimes(layout, leg.route, record.place!, leg.schedule)` before `follow`, keep it on the leg with `departedAt = clock.now()`, and call `host.legStarted?.(trainId, passes)` (guarded). Call `host.legEnded?.(trainId)` (guarded) wherever a moving leg ends: `arrive`, `stopTrain`, and the lost path of Task 7. The controller's host gets `speeds: () => Object.fromEntries(this.#speeds)` and `emergencyStop: (message) => void this.stopAll(message)`.
-- [ ] **Step 4:** the Step 2 command → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` (shared contracts `EngineHost`, `TrainEngineState` changed).
-- [ ] **Step 5: Commit**
+- [x] **Step 1: Write failing test** in `sensorHits.test.ts`: `state shows no lost train and no suggestion` — after `place`, `engine.state().trains.t1` has `lost: null, suggestion: null` and no `speedError` key; `legStarted is told the passes at departure and legEnded at arrival` — with sensor `s1` at (4,2) and NORTH→south timings, `legStarted` gets `[{ sensorId: 's1', blockId: 'east', step: 1, at: 2000 }]` when the leg departs, and `legEnded('t1')` is called once at 4500.
+- [x] **Step 2:** `npx vitest run server/src/engine/sensorHits.test.ts` → FAIL.
+- [x] **Step 3: Implement**: in `depart`, compute `passTimes(layout, leg.route, record.place!, leg.schedule)` before `follow`, keep it on the leg with `departedAt = clock.now()`, and call `host.legStarted?.(trainId, passes)` (guarded). Call `host.legEnded?.(trainId)` (guarded) wherever a moving leg ends: `arrive`, `stopTrain`, and the lost path of Task 7. The controller's host gets `speeds: () => Object.fromEntries(this.#speeds)` and `emergencyStop: (message) => void this.stopAll(message)`.
+- [x] **Step 4:** the Step 2 command → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` (shared contracts `EngineHost`, `TrainEngineState` changed).
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src controller/web/src
 git commit -m "Engine: host and state fields for sensors
