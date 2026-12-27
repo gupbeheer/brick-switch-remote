@@ -160,6 +160,9 @@ for a sensor just before the stop point whose window is still open. It is then s
 release margins of blocks behind it wait, and it is not placed at the stop. A hit for that
 pass completes the arrival as usual: the train is placed and the waiting margins go on. If
 the window closes first, the train is lost as above.
+Only passes before the stop point count here. A sensor on or after the stop point is not
+checked for a miss: the train arrives as usual, and a hit there afterwards is ignored, because
+the train stands in that block.
 
 From there the user can:
 - **Place** the train, which now has to be on one of the blocks it still holds. The

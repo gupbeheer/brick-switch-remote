@@ -659,6 +659,19 @@ describe('a sensor shortly before the stop', () => {
     expect(ctx.drives.filter(([at]) => at > 4500)).toEqual([[5001, 0]]);
   });
 
+  it('a sensor on the stop cell is not checked for a miss', async () => {
+    const ctx = setup({ plan: true, drawn: [{ x: 2, y: 4, sensorId: 's1' }] });
+    ctx.engine.startPlan('t1');
+    await ctx.advance(4500);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null, run: 'idle' });
+    expect(ctx.ended).toEqual([{ at: 4500, trainId: 't1' }]);
+    await ctx.hit('s1', 5500);
+    await ctx.advance(5000);
+    expect(ctx.engine.state().trains.t1.lost).toBeNull();
+    expect(ctx.reports).toEqual([]);
+    expect(ctx.emergencies).toEqual([]);
+  });
+
   it('a hit after the stop completes the arrival', async () => {
     const ctx = near();
     ctx.engine.startPlan('t1');

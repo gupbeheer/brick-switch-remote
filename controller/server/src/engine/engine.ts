@@ -1304,6 +1304,8 @@ export class Engine {
     this.clearRamp(leg);
     leg.speed = 0;
     this.send(trainId, record, leg, 0);
+    // A sensor on or after the stop point is not checked for a miss: the train stands in its block.
+    leg.pending = leg.pending.filter((pass) => pass.at < leg.schedule.stopAt);
     if (leg.pending.length > 0) {
       // A sensor it should have passed has not seen it yet: hold every block until it does, or
       // until its window closes and the train is lost.
