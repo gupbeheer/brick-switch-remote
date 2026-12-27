@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FakeClock, TimingSource, type PositionEvents } from './positions.ts';
+import { FakeClock, TimingSource, type Clock, type PositionEvents } from './positions.ts';
+import { ScaledClock } from './scaledClock.ts';
 import type { Schedule } from './timing.ts';
 
 const leg: Schedule = {
@@ -207,6 +208,44 @@ describe('TimingSource', () => {
       '2600 t1 brake',
       '3100 t1 atStop',
     ]);
+  });
+
+  it.each(['follow', 'shift'])('keeps events due together in order on a scaled clock, after %s', (how) => {
+    // Time passes unevenly while the timers are set: each read moves it on, by ever less.
+    const fake = new FakeClock();
+    let drift = 0;
+    let step = 8;
+    const base: Clock = {
+      now: () => fake.now() + (drift += step *= 0.8),
+      setTimeout: (fn, ms) => fake.setTimeout(fn, ms),
+      clearTimeout: (handle) => fake.clearTimeout(handle),
+    };
+    const source = new TimingSource(new ScaledClock(base));
+    const log: string[] = [];
+    const events: PositionEvents = {
+      entered: () => log.push('entered'),
+      left: () => log.push('left'),
+      brake: () => log.push('brake'),
+      atStop: () => log.push('atStop'),
+    };
+    source.follow(
+      't1',
+      {
+        entries: [
+          { blockId: 'a', enterAt: 0, leaveAt: 1000, speed: 40 },
+          { blockId: 'b', enterAt: 1000, leaveAt: null, speed: 25 },
+        ],
+        brakeAt: 1000,
+        stopAt: 4000,
+      },
+      events,
+    );
+    if (how === 'shift') {
+      step = 8;
+      source.shift('t1', 500);
+    }
+    fake.advance(10_000);
+    expect(log).toEqual(['entered', 'left', 'brake', 'atStop']);
   });
 
   it('after cancel there is nothing to shift', () => {

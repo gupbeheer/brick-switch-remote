@@ -111,7 +111,7 @@ export class TimingSource implements PositionSource {
     const now = this.clock.now();
     const list: PendingEvent[] = due.map(([at, emit]) => ({ at: now + at, emit }));
     this.pending.set(trainId, list);
-    for (const event of list) this.schedule(list, event);
+    this.scheduleAll(list, now);
   }
 
   cancel(trainId: string): void {
@@ -131,14 +131,19 @@ export class TimingSource implements PositionSource {
       // Its handler may have cancelled this leg or started another.
       if (this.pending.get(trainId) !== list) return;
     }
-    for (const event of list) this.schedule(list, event);
+    this.scheduleAll(list, this.clock.now());
   }
 
-  /** (Re)sets the timer of an event. */
-  private schedule(list: PendingEvent[], event: PendingEvent): void {
-    // A handler may have shifted again and set one already.
-    this.clock.clearTimeout(event.handle);
-    event.handle = this.clock.setTimeout(() => this.fire(list, event), event.at - this.clock.now());
+  /**
+   * (Re)sets the timers. All delays count from one `now`: the time may move while they are
+   * set, and reading it per event would shuffle those due together.
+   */
+  private scheduleAll(list: PendingEvent[], now: number): void {
+    for (const event of list) {
+      // A handler may have shifted again and set one already.
+      this.clock.clearTimeout(event.handle);
+      event.handle = this.clock.setTimeout(() => this.fire(list, event), event.at - now);
+    }
   }
 
   private fire(list: PendingEvent[], event: PendingEvent): void {
