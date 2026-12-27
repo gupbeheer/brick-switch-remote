@@ -694,3 +694,191 @@ describe('starting', () => {
     expect(ctx.departures()).toEqual([0, 9500]);
   });
 });
+
+describe('waiting for each other', () => {
+  const MAIN = place('main', 4, 1, 2);
+  const SIDING = place('siding', 4, 2, 2);
+  const OVAL_EAST = place('east', 4, 2, 4);
+
+  /** Red in Home plans to drive to East; Blue in East plans to drive to Main through Home. */
+  function standoff() {
+    const layout = siding();
+    const ctx = setup(layout,
+      [
+        train('red', 'Red train', timingsFor(layout, HOME, 'east')),
+        train('blue', 'Blue train', timingsFor(layout, EAST, 'main')),
+        train('green', 'Green train', timingsFor(layout, SIDING, 'east')),
+      ],
+      [
+        { trainId: 'red', steps: [driveTo('east')], repeat: false },
+        { trainId: 'blue', steps: [driveTo('main')], repeat: false },
+        { trainId: 'green', steps: [driveTo('east')], repeat: false },
+      ],
+      { w1: 'straight', w2: 'straight' });
+    ctx.engine.place('red', 'home', HOME.x, HOME.y, HOME.toward);
+    ctx.engine.place('blue', 'east', EAST.x, EAST.y, EAST.toward);
+    return ctx;
+  }
+  const waiting = (ctx: ReturnType<typeof setup>, trainId: string) => ctx.engine.state().trains[trainId].waiting;
+
+  it('two trains that wait for each other are told so, and it is reported once', async () => {
+    const ctx = standoff();
+    ctx.engine.startPlan('red');
+    await ctx.advance(10);
+    expect(waiting(ctx, 'red')).toBe('waiting for East (Blue train)');
+    ctx.engine.startPlan('blue');
+    await ctx.advance(10);
+    const text = 'Blue train and Red train are waiting for each other';
+    expect(waiting(ctx, 'red')).toBe(text);
+    expect(waiting(ctx, 'blue')).toBe(text);
+    expect(ctx.reports).toEqual([text]);
+    // Retries, here after a reservation change elsewhere, do not report it again.
+    ctx.engine.place('green', 'siding', SIDING.x, SIDING.y, SIDING.toward);
+    await ctx.advance(5000);
+    expect(ctx.reports).toEqual([text]);
+    expect(ctx.departures('red')).toEqual([]);
+    expect(ctx.departures('blue')).toEqual([]);
+    expect(ctx.run('red')).toEqual({ run: 'plan', step: 0 });
+  });
+
+  it('three trains in a circle are named in circle order, from the one that closed it', async () => {
+    const layout = oval();
+    const ctx = setup(layout,
+      [
+        train('t1', 'Red train', timingsFor(layout, NORTH, 'east')),
+        train('t2', 'Blue train', timingsFor(layout, OVAL_EAST, 'south')),
+        train('t3', 'Green train', timingsFor(layout, SOUTH, 'north')),
+      ],
+      [
+        { trainId: 't1', steps: [driveTo('east')], repeat: false },
+        { trainId: 't2', steps: [driveTo('south')], repeat: false },
+        { trainId: 't3', steps: [driveTo('north')], repeat: false },
+      ]);
+    ctx.engine.place('t1', 'north', NORTH.x, NORTH.y, NORTH.toward);
+    ctx.engine.place('t2', 'east', OVAL_EAST.x, OVAL_EAST.y, OVAL_EAST.toward);
+    ctx.engine.place('t3', 'south', SOUTH.x, SOUTH.y, SOUTH.toward);
+    ctx.engine.startPlan('t1');
+    ctx.engine.startPlan('t2');
+    await ctx.advance(10);
+    expect(ctx.reports).toEqual([]);
+    ctx.engine.startPlan('t3');
+    await ctx.advance(10);
+    const text = 'Green train, Red train and Blue train are waiting for each other';
+    for (const id of ['t1', 't2', 't3']) expect(waiting(ctx, id)).toBe(text);
+    expect(ctx.reports).toEqual([text]);
+  });
+
+  it('a train that waits on a circle without being in it keeps its own text', async () => {
+    const ctx = standoff();
+    ctx.engine.place('green', 'siding', SIDING.x, SIDING.y, SIDING.toward);
+    ctx.engine.startPlan('red');
+    ctx.engine.startPlan('blue');
+    await ctx.advance(10);
+    ctx.engine.startPlan('green');
+    await ctx.advance(10);
+    const text = 'Blue train and Red train are waiting for each other';
+    expect(waiting(ctx, 'red')).toBe(text);
+    expect(waiting(ctx, 'blue')).toBe(text);
+    expect(waiting(ctx, 'green')).toBe('waiting for East (Blue train)');
+    expect(ctx.reports).toEqual([text]);
+  });
+
+  it('stopping one plan clears the text on the other, which then waits normally or drives on', async () => {
+    const ctx = standoff();
+    ctx.engine.startPlan('red');
+    ctx.engine.startPlan('blue');
+    await ctx.advance(10);
+    await ctx.engine.stopPlan('blue');
+    await ctx.advance(10);
+    expect(waiting(ctx, 'blue')).toBeNull();
+    expect(waiting(ctx, 'red')).toBe('waiting for East (Blue train)');
+    ctx.engine.unplace('blue');
+    await ctx.advance(10);
+    expect(waiting(ctx, 'red')).toBeNull();
+    expect(ctx.departures('red')).toEqual([20]);
+    expect(ctx.reports).toEqual(['Blue train and Red train are waiting for each other']);
+  });
+
+  it('a block kept only by its release margin makes no circle', async () => {
+    const layout = oval();
+    const ctx = setup(layout,
+      [
+        train('red', 'Red train', timingsFor(layout, OVAL_EAST, 'west')),
+        train('blue', 'Blue train', [...timingsFor(layout, WEST, 'north'), ...timingsFor(layout, NORTH, 'east')]),
+      ],
+      [
+        { trainId: 'red', steps: [driveTo('west')], repeat: false },
+        { trainId: 'blue', steps: [driveTo('north'), driveTo('east')], repeat: false },
+      ]);
+    ctx.engine.place('red', 'east', OVAL_EAST.x, OVAL_EAST.y, OVAL_EAST.toward);
+    ctx.engine.place('blue', 'west', WEST.x, WEST.y, WEST.toward);
+    ctx.engine.startPlan('red');
+    ctx.engine.startPlan('blue');
+    await ctx.advance(10);
+    expect(waiting(ctx, 'red')).toBe('waiting for West (Blue train)');
+    // Blue stands in North from 2500 and waits for East (Red); West is kept by its margin to 3000.
+    await ctx.advance(2700);
+    expect(waiting(ctx, 'blue')).toBe('waiting for East (Red train)');
+    expect(waiting(ctx, 'red')).toBe('waiting for West (Blue train)');
+    await ctx.advance(20_000);
+    expect(ctx.reports).toEqual([]);
+    expect(ctx.engine.state().trains.red.place).toEqual(WEST);
+    expect(ctx.engine.state().trains.blue.place).toEqual(OVAL_EAST);
+  });
+
+  it('a circle is still found when one block is kept by a margin and another by a standing train', async () => {
+    const layout = oval();
+    const ctx = setup(layout,
+      [
+        train('red', 'Red train', timingsFor(layout, OVAL_EAST, 'north')),
+        train('blue', 'Blue train', [...timingsFor(layout, WEST, 'north'), ...timingsFor(layout, NORTH, 'east')]),
+      ],
+      [
+        { trainId: 'red', steps: [driveTo('north')], repeat: false },
+        { trainId: 'blue', steps: [driveTo('north'), driveTo('east')], repeat: false },
+      ]);
+    ctx.engine.place('red', 'east', OVAL_EAST.x, OVAL_EAST.y, OVAL_EAST.toward);
+    ctx.engine.place('blue', 'west', WEST.x, WEST.y, WEST.toward);
+    ctx.engine.startPlan('red');
+    ctx.engine.startPlan('blue');
+    await ctx.advance(10);
+    expect(waiting(ctx, 'red')).toBe('waiting for West (Blue train)');
+    // At 2700 Red needs West (Blue's margin) and North (Blue stands there); Blue waits for East.
+    await ctx.advance(2700);
+    const text = 'Blue train and Red train are waiting for each other';
+    expect(waiting(ctx, 'red')).toBe(text);
+    expect(waiting(ctx, 'blue')).toBe(text);
+    await ctx.advance(5000);
+    expect(waiting(ctx, 'red')).toBe(text);
+    expect(ctx.reports).toEqual([text]);
+  });
+
+  it('two trains waiting for the same block of a moving train are no circle', async () => {
+    const layout = oval();
+    const ctx = setup(layout,
+      [
+        train('t1', 'Red train', timingsFor(layout, NORTH, 'east')),
+        train('t2', 'Blue train', timingsFor(layout, WEST, 'north')),
+        train('t3', 'Green train', timingsFor(layout, SOUTH, 'north')),
+      ],
+      [
+        { trainId: 't1', steps: [driveTo('east')], repeat: false },
+        { trainId: 't2', steps: [driveTo('north')], repeat: false },
+        { trainId: 't3', steps: [driveTo('north')], repeat: false },
+      ]);
+    ctx.engine.place('t1', 'north', NORTH.x, NORTH.y, NORTH.toward);
+    ctx.engine.place('t2', 'west', WEST.x, WEST.y, WEST.toward);
+    ctx.engine.place('t3', 'south', SOUTH.x, SOUTH.y, SOUTH.toward);
+    ctx.engine.startPlan('t1');
+    await ctx.advance(10);
+    ctx.engine.startPlan('t2');
+    ctx.engine.startPlan('t3');
+    await ctx.advance(10);
+    expect(waiting(ctx, 't2')).toBe('waiting for North (Red train)');
+    expect(waiting(ctx, 't3')).toBe('waiting for West (Blue train)');
+    await ctx.advance(10_000);
+    expect(ctx.engine.state().trains.t2.place).toEqual(NORTH);
+    expect(waiting(ctx, 't3')).toBe('waiting for North (Blue train)');
+    expect(ctx.reports).toEqual([]);
+  });
+});
