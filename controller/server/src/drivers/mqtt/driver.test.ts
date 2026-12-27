@@ -222,6 +222,28 @@ describe('MQTT driver', () => {
     expect(hits).toEqual(['g1']);
   });
 
+  it('keeps sensors with the same index on two boards apart', async () => {
+    const running = await startBroker({
+      port: 0,
+      host: '127.0.0.1',
+      serverPassword: 'server-token',
+      boards: () => ({ names: new Set(['b1', 'b2']), password: PASSWORD }),
+    });
+    cleanups.push(() => running.close());
+    const devices = [device, { ...device, id: 'd2', settings: { ...device.settings, board: 'b2' } }];
+    const sensors = [gate, { ...gate, id: 'g2', deviceId: 'd2' }];
+    const { driver: made } = await driver(running.port, { ...config, devices, sensors });
+    const hits: string[] = [];
+    made.onSensor((id) => hits.push(id));
+    made.configureSensors(sensors);
+    const client = await connectAsync(`mqtt://127.0.0.1:${running.port}`, { username: 'b2', password: PASSWORD, reconnectPeriod: 0 });
+    cleanups.push(() => client.endAsync(true));
+    await client.publishAsync('seinhuis/b2/sensor/3/hit', 'hit', { qos: 1 });
+    await expect.poll(() => hits).toEqual(['g2']);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(hits).toEqual(['g2']);
+  });
+
   it('ignores a retained sensor hit', async () => {
     const { port } = await broker();
     const client = await connectAsync(`mqtt://127.0.0.1:${port}`, { username: 'b1', password: PASSWORD, reconnectPeriod: 0 });
@@ -237,6 +259,8 @@ describe('MQTT driver', () => {
     cleanups.push(() => made.close());
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(hits).toEqual([]);
+    await client.publishAsync('seinhuis/b1/sensor/3/hit', 'hit', { qos: 1 });
+    await expect.poll(() => hits).toEqual(['g1']);
   });
 
   it('sets the switches of a board that goes offline to unknown', async () => {
