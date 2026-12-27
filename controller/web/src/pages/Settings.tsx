@@ -6,6 +6,7 @@ import type {
   Aspect, Condition, DeviceConfig, DriverInfo, Follow, LightConfig, PlanConfig, Role, Settings as Values, SignalConfig, Step,
   SwitchConfig, TrainConfig,
 } from '../../../server/src/drivers/types.ts';
+import { estimateTimings, timingKey, withEstimate } from '../../../server/src/engine/estimate.ts';
 import { DEFAULT_CLASS_SPEEDS, SPEED_CLASSES } from '../../../server/src/layout/geometry.ts';
 import { ASPECTS } from '../../../server/src/lights.ts';
 import { DeviceActions, DeviceStatusLine, fittingActions } from '../components/Device.tsx';
@@ -491,23 +492,32 @@ function storeCells(trainId: string, text: string): void {
   }
 }
 
+/** The train's estimated times, in a form that compares in any order. */
+function estimatedTimes(timings: TrainConfig['timings']): string {
+  return JSON.stringify(timings.filter((timing) => timing.estimated).map((timing) => [timingKey(timing), timing.ms]).sort());
+}
+
 /** Test mode only: estimates a train's times from the drawing, at its saved class speeds. */
 function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig; state: State; send: Send; speedsEdited: boolean }) {
   const [cells, setCells] = useState(() => storedCells(train.id));
   const [refusal, sentSave] = useRefusal();
-  /** The state when the estimate was sent: the server answers an accepted one with a new state. */
-  const [sentAt, setSentAt] = useState<State | null>(null);
-  const done = sentAt !== null && state !== sentAt && !refusal;
-  // The number in the state, so it is the one of the latest estimate once that is in.
-  const count = train.timings.filter((timing) => timing.estimated).length;
+  /**
+   * The latest estimate sent: the state then, and the estimated times it gives, worked out here
+   * as the server does. Its result is in once the train has those times; until then another
+   * change (such as another train's estimate) shows nothing.
+   */
+  const [sent, setSent] = useState<{ at: State; times: string; count: number } | null>(null);
+  const done = sent !== null && state !== sent.at && !refusal && !speedsEdited
+    && state.layout.version === sent.at.layout.version && estimatedTimes(train.timings) === sent.times;
   const title = t('estimateFor', { name: train.name || t('unnamed') });
   const hintId = `estimate-hint-${train.id}`;
   const estimate = () => {
     // Enter in the field submits a form whose button is disabled too.
     if (speedsEdited) return;
+    const expected = withEstimate(train.timings, estimateTimings(state.layout, train.classSpeeds, Number(cells)));
     send({ type: 'estimateTimings', trainId: train.id, cellsPerSecond: Number(cells) });
     sentSave();
-    setSentAt(state);
+    setSent({ at: state, times: estimatedTimes(expected), count: expected.filter((timing) => timing.estimated).length });
   };
   return (
     <form className="card" aria-label={title} onSubmit={submit(estimate)}>
@@ -524,7 +534,7 @@ function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig
           onChange={({ target }) => {
             setCells(target.value);
             storeCells(train.id, target.value);
-            setSentAt(null);
+            setSent(null);
           }}
         />
       </label>
@@ -534,7 +544,11 @@ function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig
         </button>
       </div>
       {speedsEdited && <p id={hintId}>{t('saveSpeedsFirst')}</p>}
-      {done && <p role="status">{count === 0 ? t('noTimesEstimated') : t(count === 1 ? 'timeEstimated' : 'timesEstimated', { count })}</p>}
+      {done && (
+        <p role="status">
+          {sent.count === 0 ? t('noTimesEstimated') : t(sent.count === 1 ? 'timeEstimated' : 'timesEstimated', { count: sent.count })}
+        </p>
+      )}
       {refusal}
     </form>
   );

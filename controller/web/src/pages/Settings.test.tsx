@@ -4,7 +4,15 @@ import { DEFAULT_CLASS_SPEEDS } from '../../../server/src/layout/geometry.ts';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
 import type { LightConfig, PlanConfig, SignalConfig, TrainConfig } from '../../../server/src/drivers/types.ts';
+import { estimateTimings } from '../../../server/src/engine/estimate.ts';
 import { Settings } from './Settings.tsx';
+
+// The page works out what an estimate gives, to know when its result is in; the tests choose that.
+vi.mock('../../../server/src/engine/estimate.ts', async (importActual) => {
+  const actual = await importActual<typeof import('../../../server/src/engine/estimate.ts')>();
+  return { ...actual, estimateTimings: vi.fn(() => []) };
+});
+const estimate = vi.mocked(estimateTimings);
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -662,6 +670,7 @@ describe('Settings in test mode', () => {
   const ESTIMATE = 'Estimate times from the drawing';
 
   beforeEach(() => {
+    estimate.mockReturnValue([]);
     stored.clear();
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en');
     vi.stubGlobal('localStorage', {
@@ -771,6 +780,7 @@ describe('Settings in test mode', () => {
     Array.from({ length: count }, (_, i) => ({ ...estimated, from: `${i + 1},2,6` }));
 
   it('says how many times the train has estimated once the estimate is in', () => {
+    estimate.mockReturnValue(times(12));
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
     submit('Estimate for Cargo');
@@ -781,6 +791,7 @@ describe('Settings in test mode', () => {
   });
 
   it.each([[0, 'No times estimated'], [1, '1 time estimated']])('says %i times as "%s"', (count, text) => {
+    estimate.mockReturnValue(times(count));
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
     submit('Estimate for Cargo');
@@ -795,6 +806,46 @@ describe('Settings in test mode', () => {
     submit('Estimate for Cargo');
     rerender(<Settings state={shown} send={send} serverError="no such train" />);
     rerender(<Settings state={state(testMode)} send={send} serverError="no such train" />);
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+  });
+
+  it('shows no earlier count while the latest estimate is not in', () => {
+    estimate.mockReturnValue(times(5));
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(withTimings({ ...cargo, timings: times(3) }))} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    // Another change comes in first, such as another train's estimate.
+    const other = { ...cargo, id: 't2', name: 'Mail', timings: times(7) };
+    const first = { ...testMode, config: { ...testMode.config, trains: [{ ...cargo, timings: times(3) }, other] } };
+    rerender(<Settings state={state(first)} send={send} serverError={null} />);
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+    expect(form('Estimate for Mail').queryByRole('status')).toBeNull();
+    const after = { ...first, config: { ...first.config, trains: [{ ...cargo, timings: times(5) }, other] } };
+    rerender(<Settings state={state(after)} send={send} serverError={null} />);
+    expect(form('Estimate for Cargo').getByRole('status').textContent).toBe('5 times estimated');
+    expect(form('Estimate for Mail').queryByRole('status')).toBeNull();
+  });
+
+  it('works out the estimate from the drawing, the saved class speeds and the cells per second', () => {
+    settings(testMode);
+    change(form('Estimate for Cargo'), CELLS, '3');
+    submit('Estimate for Cargo');
+    expect(estimate).toHaveBeenLastCalledWith(state().layout, DEFAULT_CLASS_SPEEDS, 3);
+  });
+
+  it('clears the result when the class speeds or the drawing change', () => {
+    estimate.mockReturnValue(times(2));
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    submit('Estimate for Cargo');
+    const after = state(withTimings({ ...cargo, timings: times(2) }));
+    rerender(<Settings state={after} send={send} serverError={null} />);
+    expect(form('Estimate for Cargo').getByRole('status')).toBeTruthy();
+    change(form('Cargo'), 'Fast', '33');
+    expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+    change(form('Cargo'), 'Fast', String(DEFAULT_CLASS_SPEEDS.fast));
+    expect(form('Estimate for Cargo').getByRole('status')).toBeTruthy();
+    rerender(<Settings state={{ ...after, layout: { ...after.layout, version: 1 } }} send={send} serverError={null} />);
     expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
   });
 
@@ -817,10 +868,12 @@ describe('Settings in test mode', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    estimate.mockReturnValue(times(12));
     submit('Schatting voor Cargo');
     rerender(<Settings state={state(withTimings({ ...cargo, timings: times(12) }))} send={send} serverError={null} />);
     expect(form('Schatting voor Cargo').getByRole('status').textContent).toBe('12 tijden geschat');
     for (const [count, text] of [[0, 'Geen tijden geschat'], [1, '1 tijd geschat']] as const) {
+      estimate.mockReturnValue(times(count));
       submit('Schatting voor Cargo');
       rerender(<Settings state={state(withTimings({ ...cargo, timings: times(count) }))} send={send} serverError={null} />);
       expect(form('Schatting voor Cargo').getByRole('status').textContent).toBe(text);
