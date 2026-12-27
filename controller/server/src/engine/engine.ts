@@ -135,7 +135,7 @@ export class Engine {
   private readonly source: PositionSource;
   private readonly trains = new Map<string, TrainRecord>();
   private readonly reserved = new Map<string, string>();
-  /** Trains waiting for each other, in circle order, by their sorted ids. */
+  /** Groups of trains waiting for each other, in the order shown, by their sorted ids. */
   private readonly circles = new Map<string, string[]>();
 
   constructor(host: EngineHost, clock: Clock = systemClock, source?: PositionSource) {
@@ -339,6 +339,27 @@ export class Engine {
     const resume = leg.resume;
     leg.resume = null;
     resume?.();
+  }
+
+  /**
+   * A manual switch was recorded: a train waiting for one that is now in the position it
+   * needs goes on, as if Done were pressed.
+   */
+  manualSwitchesChanged(): void {
+    const layout = this.host.layout();
+    const resumes: Array<(() => void) | null> = [];
+    for (const record of this.trains.values()) {
+      const prompt = record.manualSwitch;
+      const leg = record.leg;
+      if (!prompt || !leg || leg.done) continue;
+      if (cellAt(layout, prompt.x, prompt.y)?.manualPosition !== prompt.position) continue;
+      record.manualSwitch = null;
+      resumes.push(leg.resume);
+      leg.resume = null;
+    }
+    if (resumes.length === 0) return;
+    this.notify();
+    for (const resume of resumes) resume?.();
   }
 
   /** Stops every train that is moving or waiting to depart. */
@@ -866,40 +887,31 @@ export class Engine {
   }
 
   /**
-   * Finds trains that wait for each other in a circle: each gets the text "<names> are
-   * waiting for each other", reported once while that circle remains. Others show their own
-   * text. A new circle starts with `closer`, the train whose wait closed it.
+   * Finds the groups of trains stuck waiting for each other (see `stuckGroups`). Each train in
+   * one gets the text "<names> are waiting for each other"; each group is reported once, and
+   * again only when its set of trains changes. Others show their own text.
    */
   private updateCircles(closer: string | null, notify = true): void {
     const edges = new Map([...this.trains.keys()].map((id) => [id, this.waitsOf(id)]));
-    const waits = (id: string): string[] => edges.get(id) ?? [];
+    // Config order, then any train the config no longer has.
+    const configured = this.host.config().trains.map((t) => t.id).filter((id) => this.trains.has(id));
+    const order = [...configured, ...[...this.trains.keys()].filter((id) => !configured.includes(id))];
     const found = new Map<string, string[]>();
-    const taken = new Set<string>();
-    // A circle that still stands keeps its order.
-    for (const [key, members] of this.circles) {
-      if (!members.every((id, i) => waits(id).includes(members[(i + 1) % members.length]))) continue;
-      found.set(key, members);
-      for (const id of members) taken.add(id);
-    }
-    const starts = [...this.trains.keys()].filter((id) => waits(id).length > 0);
-    if (closer !== null && starts.includes(closer)) starts.unshift(closer);
-    for (const start of starts) {
-      if (taken.has(start)) continue;
-      const circle = this.shortestCircle(start, waits, taken);
-      if (!circle) continue;
-      found.set([...circle].sort().join(','), circle);
-      for (const id of circle) taken.add(id);
+    for (const group of stuckGroups(order, (id) => edges.get(id) ?? [], closer)) {
+      const key = [...group].sort().join(',');
+      // A group that still stands keeps its order.
+      found.set(key, this.circles.get(key) ?? group);
     }
     const fresh = [...found].filter(([key]) => !this.circles.has(key)).map(([, members]) => members);
     this.circles.clear();
     for (const [key, members] of found) this.circles.set(key, members);
 
-    let changed = false;
+    const textOf = (members: string[]): string => `${this.listNames(members)} are waiting for each other`;
     const texts = new Map<string, string>();
     for (const members of found.values()) {
-      const text = `${this.listNames(members)} are waiting for each other`;
-      for (const id of members) texts.set(id, text);
+      for (const id of members) texts.set(id, textOf(members));
     }
+    let changed = false;
     for (const [id, record] of this.trains) {
       const text = texts.get(id) ?? record.waitText;
       if (record.waiting === text) continue;
@@ -907,32 +919,7 @@ export class Engine {
       changed = true;
     }
     if (changed && notify) this.notify();
-    for (const members of fresh) {
-      this.guard(() => this.host.report(`${this.listNames(members)} are waiting for each other`));
-    }
-  }
-
-  /** The shortest chain of waits from `start` back to it, avoiding `taken`, else null. */
-  private shortestCircle(start: string, waits: (id: string) => string[], taken: Set<string>): string[] | null {
-    const before = new Map<string, string>();
-    let ring = [start];
-    while (ring.length > 0) {
-      const next: string[] = [];
-      for (const id of ring) {
-        for (const to of waits(id)) {
-          if (to === start) {
-            const circle = [id];
-            while (circle[0] !== start) circle.unshift(before.get(circle[0])!);
-            return circle;
-          }
-          if (taken.has(to) || before.has(to)) continue;
-          before.set(to, id);
-          next.push(to);
-        }
-      }
-      ring = next;
-    }
-    return null;
+    for (const members of fresh) this.guard(() => this.host.report(textOf(members)));
   }
 
   /** "A", "A and B", "A, B and C". */
@@ -1184,4 +1171,47 @@ export class Engine {
   private trainName(trainId: string): string {
     return this.host.config().trains.find((t) => t.id === trainId)?.name ?? trainId;
   }
+}
+
+/**
+ * The groups of trains stuck waiting for each other: the strongly connected components of
+ * the wait graph with two or more trains (Tarjan, linear in trains and waits). Each group
+ * lists `closer` first if it is in it, then its other trains in `order` (config order); the
+ * groups come in the order of their first train in `order`.
+ */
+export function stuckGroups(order: string[], waits: (id: string) => string[], closer: string | null): string[][] {
+  const index = new Map<string, number>();
+  const low = new Map<string, number>();
+  const stack: string[] = [];
+  const onStack = new Set<string>();
+  const groups: string[][] = [];
+  const connect = (id: string): void => {
+    index.set(id, index.size);
+    low.set(id, index.get(id)!);
+    stack.push(id);
+    onStack.add(id);
+    for (const to of waits(id)) {
+      if (!index.has(to)) {
+        connect(to);
+        low.set(id, Math.min(low.get(id)!, low.get(to)!));
+      } else if (onStack.has(to)) {
+        low.set(id, Math.min(low.get(id)!, index.get(to)!));
+      }
+    }
+    if (low.get(id) !== index.get(id)) return;
+    const group: string[] = [];
+    let member: string;
+    do {
+      member = stack.pop()!;
+      onStack.delete(member);
+      group.push(member);
+    } while (member !== id);
+    if (group.length > 1) groups.push(group);
+  };
+  for (const id of order) if (!index.has(id)) connect(id);
+  const rank = new Map(order.map((id, i) => [id, i]));
+  const at = (id: string): number => rank.get(id) ?? order.length;
+  return groups
+    .map((group) => [...group].sort((a, b) => (a === closer ? -1 : b === closer ? 1 : at(a) - at(b))))
+    .sort((a, b) => Math.min(...a.map(at)) - Math.min(...b.map(at)));
 }

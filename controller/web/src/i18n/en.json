@@ -211,6 +211,7 @@
   "cellsPerSecond": "Cells per second at 100%",
   "estimateTimes": "Estimate times from the drawing",
   "saveSpeedsFirst": "Save the class speeds first.",
+  "drawBlocksFirst": "Draw blocks first: times are estimated per block.",
   "timesEstimated": "{count} times estimated",
   "timeEstimated": "1 time estimated",
   "noTimesEstimated": "No times estimated",

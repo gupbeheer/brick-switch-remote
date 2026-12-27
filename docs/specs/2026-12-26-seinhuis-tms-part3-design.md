@@ -129,7 +129,8 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   ends the plan with the error.
 - A manual switch whose recorded position is unknown or differs: the leg waits and the
   train shows "throw <cell> to <position> by hand" with a Done button, which records that
-  position (as `setManualSwitch`) and retries.
+  position (as `setManualSwitch`) and retries. Recording that position another way (by
+  tapping the switch) does the same: the prompt goes and the leg goes on.
 - While reserved, a switch on the route cannot be thrown or a manual switch recorded
   differently: refused with "<switch> is on the route of <train>". Throwing or recording it
   to the position the route needs is accepted (`Engine.neededPosition(x, y)` gives that
@@ -153,14 +154,16 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   route (its text names the first such block), or for every train holding the switch it
   waits at. A block kept only by its holder's release margin does not count: that ends by
   itself. Each time a train starts or keeps waiting, the engine works these waits out
-  afresh and follows them from
-  train to train; when they come back round, the trains in that circle all show "<names>
-  are waiting for each other" (for example "Red train, Blue train and Green train are
-  waiting for each other"), in circle order from the train whose wait closed it, instead of
-  their "waiting for …" text. It is reported once (`host.report`, so it reaches the error
-  list) while that circle remains. Nothing else happens: no train moves, no plan stops, and
+  afresh. Trains whose waits lead back to each other form a stuck group: a strongly
+  connected part of the wait graph with two or more trains (Tarjan, linear, no cap), so
+  circles that share trains are one group. Every train in a group shows "<names> are
+  waiting for each other" (for example "Green train, Red train and Blue train are waiting
+  for each other") instead of its "waiting for …" text. The names start with the train
+  whose wait formed or changed the group, then the others in config order; the order stays
+  while the group's set of trains stays. Each group is reported once (`host.report`, so it
+  reaches the error list), and again only when its set of trains changes. Nothing else happens: no train moves, no plan stops, and
   the legs keep retrying, so stopping a plan, unplacing or moving a train clears it. A train
-  that waits on a circle without being in it keeps its own text. A calibrating train never
+  that waits on a group without being in it keeps its own text. A calibrating train never
   waits, so a chain ends there.
 - Release: a block the train has left is released at the time it was left plus the
   safety margin (`config.engine.marginMs`, default 2000, 0–10000). The target block
