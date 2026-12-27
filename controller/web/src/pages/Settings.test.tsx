@@ -720,7 +720,6 @@ describe('Settings in test mode', () => {
 
   const SPEED_ERROR = 'Cargo: Speed error in test mode (%)';
   const SPEED_INPUT = 'Speed error in test mode (%)';
-  // The server's percent is positive for a slower train; the page shows it the other way round.
   const withSpeedError = (speedError: number) => ({
     ...testMode,
     engine: {
@@ -745,21 +744,21 @@ describe('Settings in test mode', () => {
     const before = state(withSpeedError(10));
     const { rerender } = render(<Settings state={before} send={send} serverError={null} />);
     expect(speedText()).toBe('Runs 10% slower than its times');
-    expect([speedInput().value, speedInput().min, speedInput().max, speedInput().step]).toEqual(['-10', '-50', '50', '5']);
-    expect(form(SPEED_ERROR).getByText('Negative means slower.')).toBeTruthy();
-    change(form(SPEED_ERROR), SPEED_INPUT, '-20');
+    expect([speedInput().value, speedInput().min, speedInput().max, speedInput().step]).toEqual(['10', '-50', '50', '5']);
+    expect(form(SPEED_ERROR).getByText('Positive means slower.')).toBeTruthy();
+    change(form(SPEED_ERROR), SPEED_INPUT, '20');
     submit(SPEED_ERROR);
     expect(send.mock.calls).toEqual([[{ type: 'setSpeedError', trainId: 't1', percent: 20 }]]);
     rerender(<Settings state={before} send={send} serverError="only in test mode" />);
     expect(form(SPEED_ERROR).getByRole('alert').textContent).toBe('Error: only in test mode');
-    expect(speedInput().value).toBe('-20');
+    expect(speedInput().value).toBe('20');
   });
 
   it.each([
-    ['en', -15, 'Runs 15% faster than its times', '15'],
+    ['en', -15, 'Runs 15% faster than its times', '-15'],
     ['en', 0, 'Runs on its times', '0'],
-    ['nl', 10, 'Rijdt 10% langzamer dan zijn tijden', '-10'],
-    ['nl', -10, 'Rijdt 10% sneller dan zijn tijden', '10'],
+    ['nl', 10, 'Rijdt 10% langzamer dan zijn tijden', '10'],
+    ['nl', -10, 'Rijdt 10% sneller dan zijn tijden', '-10'],
     ['nl', 0, 'Rijdt volgens zijn tijden', '0'],
   ])('says in %s how a train with speed error %i runs', (language, speedError, text, value) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
@@ -774,16 +773,16 @@ describe('Settings in test mode', () => {
     const view = (speedError: number) => <Settings state={state(withSpeedError(speedError))} send={send} serverError={null} />;
     const { rerender } = render(view(0));
     rerender(view(10));
-    expect(speedInput().value).toBe('-10');
-    change(form(SPEED_ERROR), SPEED_INPUT, '-30');
+    expect(speedInput().value).toBe('10');
+    change(form(SPEED_ERROR), SPEED_INPUT, '30');
     rerender(view(5));
-    expect(speedInput().value).toBe('-30');
+    expect(speedInput().value).toBe('30');
     expect(speedText()).toBe('Runs 5% slower than its times');
     // Once what was typed is in, it follows again.
     submit(SPEED_ERROR);
     rerender(view(30));
     rerender(view(-25));
-    expect(speedInput().value).toBe('25');
+    expect(speedInput().value).toBe('-25');
   });
 
   it('offers no estimate on real hardware', () => {

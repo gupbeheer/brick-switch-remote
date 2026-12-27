@@ -226,7 +226,7 @@
   "runsFaster": "Rijdt {n}% sneller dan zijn tijden",
   "runsOnTime": "Rijdt volgens zijn tijden",
   "speedErrorPercent": "Snelheidsafwijking in testmodus (%)",
-  "speedErrorHint": "Negatief is langzamer.",
+  "speedErrorHint": "Positief is langzamer.",
   "drivers.poweredUp.name": "Powered Up",
   "drivers.poweredUp.fields.hubId": "Hub",
   "drivers.poweredUp.fields.port": "Poort",

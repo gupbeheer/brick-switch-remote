@@ -198,9 +198,8 @@ A layout save, or calibrating the train, drops its suggestion.
 ## Test mode
 
 - Settings, per train in test mode: "Speed error in test mode (%)", from −50 to 50 in steps
-  of 5, default 0, where negative means slower. It reads "Runs <n>% slower than its times",
-  "Runs <n>% faster than its times" or "Runs on its times". The command and the state count
-  the other way round: `error` is positive for a slower train. It is kept in memory, and the
+  of 5, default 0, where positive means slower. It reads "Runs <n>% slower than its times",
+  "Runs <n>% faster than its times" or "Runs on its times". It is kept in memory, and the
   state shows it.
 - When a leg departs, the simulation works out every sensor's true pass time:
   `pass time × (1 + error/100)`, counted from departure, at the current speed-up. It fires

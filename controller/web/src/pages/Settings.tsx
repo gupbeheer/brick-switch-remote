@@ -565,13 +565,9 @@ function EstimateForm({ train, state, send, speedsEdited }: { train: TrainConfig
   );
 }
 
-/**
- * Test mode only: how much slower or faster the simulated train runs than its times. The server
- * counts slower as positive; the page shows and takes it as a speed, so slower is negative.
- */
+/** Test mode only: how much slower (positive) or faster the simulated train runs than its times. */
 function SpeedErrorForm({ train, state, send }: { train: TrainConfig; state: State; send: Send }) {
-  // 0 - x, as -x would give -0.
-  const current = 0 - (state.engine.trains[train.id]?.speedError ?? 0);
+  const current = state.engine.trains[train.id]?.speedError ?? 0;
   /** What the user typed; null while the input follows the server. */
   const [draft, setDraft] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -580,7 +576,7 @@ function SpeedErrorForm({ train, state, send }: { train: TrainConfig; state: Sta
   if (sent && draft !== null && Number(draft) === current) setDraft(null);
   const value = draft ?? String(current);
   const save = () => {
-    send({ type: 'setSpeedError', trainId: train.id, percent: 0 - Number(value) });
+    send({ type: 'setSpeedError', trainId: train.id, percent: Number(value) });
     sentSave();
     setSent(true);
   };
@@ -591,7 +587,7 @@ function SpeedErrorForm({ train, state, send }: { train: TrainConfig; state: Sta
       aria-label={`${train.name || t('unnamed')}: ${t('speedErrorPercent')}`}
       onSubmit={submit(save)}
     >
-      <h3>{current === 0 ? t('runsOnTime') : t(current < 0 ? 'runsSlower' : 'runsFaster', { n: Math.abs(current) })}</h3>
+      <h3>{current === 0 ? t('runsOnTime') : t(current > 0 ? 'runsSlower' : 'runsFaster', { n: Math.abs(current) })}</h3>
       <label>
         {t('speedErrorPercent')}
         <input
