@@ -13,7 +13,7 @@ Try a track, its switches, signals and plans before building it, with no real ha
 ## Starting
 - `npm run simulate` (in `controller/`) starts the server with `SIMULATE=1`.
 - In test mode the data folder is `<dataDir>/simulation` (created if missing). The real `config.json` and `layout.json` are never read or written.
-- Only the Simulated driver is created and offered (`driverInfos(true)`); no Bluetooth advertiser, no Powered Up scan, no MQTT broker. Outside test mode the Simulated driver is not offered and a config naming it is refused as today ("unknown driver").
+- Only the Simulated driver is created and offered (`driverInfos(true)`); no Bluetooth advertiser, no Powered Up scan, no MQTT broker. `main.ts` loads the real drivers with `import()` only outside test mode. A test (`main.test.ts`) parses the files that main.ts's static imports reach, without running it, and checks that none is in `hardware/`, `drivers/aseries`, `drivers/poweredUp` or `drivers/mqtt` (apart from their pure, import-free `info.ts`) and that no Bluetooth, Powered Up, MQTT or aedes package is among them. Outside test mode the Simulated driver is not offered and a config naming it is refused as today ("unknown driver").
 - The console prints `Test mode: no hardware is used` before the URLs.
 
 ## Simulated driver (`server/src/drivers/simulated/`)
