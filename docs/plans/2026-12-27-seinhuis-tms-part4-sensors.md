@@ -64,17 +64,17 @@
 
 **Does NOT cover:** checking a sensor against the layout (Task 2), cross-item MQTT rules (Task 8).
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `config.test.ts` `parses a version 5 config with sensors`: a v5 config with an MQTT-role-capable fake info (use an info literal with `roles: ['switch', 'sensor']`, `sensorFields: [{ key: 'index', type: 'number', min: 0, max: 31, step: 1, default: 0 }]`) and `sensors: [{ id: 'g1', name: 'Gate', deviceId: 'm1', settings: { index: 3 } }]` round-trips with `settings: { debounceMs: 2000, index: 3 }`.
   - `refuses bad sensors`: `debounceMs` 100, 10001, 250 (not a multiple of 100) each throw naming `sensors[0].settings.debounceMs`; a sensor on a device whose driver lacks the role throws `sensors[0].deviceId: driver aseries has no sensors`; duplicate id throws `sensors[1].id: duplicate`.
   - `converts version 4 on load`: a v4 file loads as v5 with `sensors: []`, is saved, and the original bytes are in `config.v4.json.bak`; a second conversion does not overwrite it (it goes to the next `backupPath`). A v3 file converts to v5 and keeps `config.v3.json.bak`; a v2 file keeps `config.v2.json.bak`.
   - `info.test.ts`: every info has `sensorFields.length > 0` exactly when `roles` includes `'sensor'`; the summary test gains `sensor: []` for all three real drivers (MQTT changes in Task 8).
   - `fields.test.ts` `sensorFieldsOf puts debounceMs first`: `sensorFieldsOf({ sensorFields: [indexField] }).map((f) => f.key)` is `['debounceMs', 'index']`; `defaults(SENSOR_FIELDS)` is `{ debounceMs: 2000 }`.
   - `contract.ts` gains: `has sensor fields only for its role` (without the role `sensorFields` is `[]`); `has configureSensors and onSensor with the sensor role` (both are functions when `roles` includes `'sensor'`).
-- [ ] **Step 2:** `npx vitest run server/src/config.test.ts server/src/drivers/info.test.ts server/src/drivers/fields.test.ts` → FAIL (version 5 unknown, `sensorFields` missing).
-- [ ] **Step 3: Implement** the types and constants above. In `parseConfig`: version must be 5; `items` accepts role `'sensor'` with key `'sensors'`, and its fields map gets `sensor: sensorFieldsOf(info)`. `loadConfig`: `converted` becomes `1 | 2 | 3 | 4`; v2 and v3 go through `toVersionFour` then a new `toVersionFive(root)` (`{ ...root, version: 5, sensors: [] }`), v4 through `toVersionFive`; the v4 copy goes to `await backupPath(join(dirname(path), 'config.v4.json'))`. Update the `loadConfig` doc comment. `partFor` adds `sensors: config.sensors.filter((item) => own.has(item.deviceId))`.
-- [ ] **Step 4:** the Step 2 command → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` → all pass (shared contract changed; fix fixtures that now miss `sensors`, `sensorFields` or say `version: 4`).
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/config.test.ts server/src/drivers/info.test.ts server/src/drivers/fields.test.ts` → FAIL (version 5 unknown, `sensorFields` missing).
+- [x] **Step 3: Implement** the types and constants above. In `parseConfig`: version must be 5; `items` accepts role `'sensor'` with key `'sensors'`, and its fields map gets `sensor: sensorFieldsOf(info)`. `loadConfig`: `converted` becomes `1 | 2 | 3 | 4`; v2 and v3 go through `toVersionFour` then a new `toVersionFive(root)` (`{ ...root, version: 5, sensors: [] }`), v4 through `toVersionFive`; the v4 copy goes to `await backupPath(join(dirname(path), 'config.v4.json'))`. Update the `loadConfig` doc comment. `partFor` adds `sensors: config.sensors.filter((item) => own.has(item.deviceId))`.
+- [x] **Step 4:** the Step 2 command → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` → all pass (shared contract changed; fix fixtures that now miss `sensors`, `sensorFields` or say `version: 4`).
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src controller/web/src
 git commit -m "Config version 5: sensors and the sensor driver role
