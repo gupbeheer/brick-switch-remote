@@ -987,9 +987,13 @@ export class Engine {
         if (record.leg === leg) this.arrive(trainId, record, leg);
       }),
     };
-    leg.passes = passTimes(this.host.layout(), leg.route, record.place!, leg.schedule);
+    this.guard(() => {
+      leg.passes = passTimes(this.host.layout(), leg.route, record.place!, leg.schedule);
+    });
     leg.departedAt = this.clock.now();
     this.guard(() => this.host.legStarted?.(trainId, leg.passes));
+    // The host may have stopped the train inside the hook.
+    if (record.leg !== leg || leg.done) return;
     this.source.follow(trainId, leg.schedule, events);
     this.ramp(trainId, record, leg, leg.schedule.entries[0].speed);
   }

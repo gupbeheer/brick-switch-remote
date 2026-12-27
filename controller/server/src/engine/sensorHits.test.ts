@@ -55,6 +55,35 @@ function oval(): Layout {
 }
 
 const NORTH: Place = { blockId: 'north', x: 2, y: 0, toward: 2 };
+const HOME: Place = { blockId: 'home', x: 4, y: 4, toward: 6 };
+
+/** A loop with a passing siding; the switch at (2,1) is manual with an unknown position. */
+function manual(): Layout {
+  const list: Array<[number, number, Point, Point]> = [
+    [3, 1, 6, 2], [4, 1, 6, 2], [5, 1, 6, 2],
+    [3, 2, 7, 2], [4, 2, 6, 2], [5, 2, 6, 1],
+    [7, 1, 6, 3], [8, 2, 7, 4], [8, 3, 0, 5], [7, 4, 1, 6],
+    [6, 4, 2, 6], [5, 4, 2, 6], [4, 4, 2, 6], [3, 4, 2, 6], [2, 4, 2, 6],
+    [1, 4, 2, 7], [0, 3, 3, 0], [0, 2, 4, 1], [1, 1, 5, 2],
+  ];
+  return {
+    version: 1, width: 16, height: 16,
+    cells: [
+      { x: 2, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: null },
+      { x: 6, y: 1, kind: 'switch', rotation: 4, hand: 'left', switchId: 'w2' },
+      ...list.map((p) => piece(...p)),
+    ],
+    blocks: [
+      block('home', 'Home', 'normal',
+        [[6, 4], [5, 4], [4, 4], [3, 4], [2, 4], [1, 4], [0, 3], [0, 2], [1, 1], [2, 1]], [[4, 4, 6]]),
+      block('main', 'Main', 'normal', [[3, 1], [4, 1], [5, 1]], [[4, 1, 2]]),
+      block('siding', 'Siding', 'normal', [[3, 2], [4, 2], [5, 2]], [[4, 2, 2]]),
+      block('east', 'East', 'normal', [[6, 1], [7, 1], [8, 2], [8, 3], [7, 4]], [[8, 2, 4]]),
+    ],
+    lamps: [], signals: [],
+    sensors: [{ x: 4, y: 1, sensorId: 's1' }],
+  };
+}
 
 /** 1000 ms to leave, 2000 ms per block, 1500 ms to stop. */
 function timingsFor(layout: Layout, from: Place, to: string): Timing[] {
@@ -77,12 +106,21 @@ async function flush(): Promise<void> {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 }
 
-function setup(source?: (clock: FakeClock) => PositionSource) {
+interface Options {
+  source?: (clock: FakeClock) => PositionSource;
+  layout?: Layout;
+  from?: Place;
+  to?: string;
+  /** Runs inside the host's legStarted, after it is recorded. */
+  onLegStarted?: (engine: Engine) => void;
+}
+
+function setup({ source, layout = oval(), from = NORTH, to = 'south', onLegStarted }: Options = {}) {
   const clock = new FakeClock();
-  const layout = oval();
-  const config: Config = { ...emptyConfig(), trains: [train('t1', 'Train 1', timingsFor(layout, NORTH, 'south'))], sensors };
+  const config: Config = { ...emptyConfig(), trains: [train('t1', 'Train 1', timingsFor(layout, from, to))], sensors };
   const positions: Record<string, Position | null> = {};
   const speeds: Record<string, number> = {};
+  const drives: Array<[number, number]> = [];
   const started: Array<{ at: number; trainId: string; passes: SensorPass[] }> = [];
   const ended: Array<{ at: number; trainId: string }> = [];
   const emergencies: string[] = [];
@@ -94,6 +132,7 @@ function setup(source?: (clock: FakeClock) => PositionSource) {
     speeds: () => speeds,
     drive: async (trainId, percent) => {
       speeds[trainId] = percent;
+      drives.push([clock.now(), percent]);
     },
     throwSwitch: async (switchId, position) => {
       positions[switchId] = position;
@@ -109,15 +148,16 @@ function setup(source?: (clock: FakeClock) => PositionSource) {
     },
     legStarted: (trainId, passes) => {
       started.push({ at: clock.now(), trainId, passes: [...passes] });
+      onLegStarted?.(engine);
     },
     legEnded: (trainId) => {
       ended.push({ at: clock.now(), trainId });
     },
   };
   const engine = new Engine(host, clock, source?.(clock));
-  engine.place('t1', 'north', 2, 0, 2);
+  engine.place('t1', from.blockId, from.x, from.y, from.toward);
   return {
-    clock, engine, started, ended, emergencies, reports,
+    clock, engine, started, ended, emergencies, reports, drives,
     async advance(ms: number): Promise<void> {
       await flush();
       for (let i = 0; i < ms; i++) {
@@ -181,17 +221,44 @@ describe('leg hooks', () => {
   });
 
   it('legEnded is called when the leg fails at departure', async () => {
-    const ctx = setup((clock) => {
-      const timing = new TimingSource(clock);
-      return {
-        follow: () => {
-          throw new Error('no position source');
-        },
-        cancel: (trainId) => timing.cancel(trainId),
-        shift: (trainId, ms) => timing.shift(trainId, ms),
-      };
+    const ctx = setup({
+      source: (clock) => {
+        const timing = new TimingSource(clock);
+        return {
+          follow: () => {
+            throw new Error('no position source');
+          },
+          cancel: (trainId) => timing.cancel(trainId),
+          shift: (trainId, ms) => timing.shift(trainId, ms),
+        };
+      },
     });
     await expect(ctx.engine.drive('t1', 'south')).rejects.toThrow('no position source');
+    expect(ctx.started).toHaveLength(1);
+    expect(ctx.ended).toEqual([{ at: 0, trainId: 't1' }]);
+  });
+
+  it('a leg stopped before it departs fires neither hook', async () => {
+    const ctx = setup({ layout: manual(), from: HOME, to: 'main' });
+    const done = ctx.engine.drive('t1', 'main');
+    await ctx.advance(0);
+    expect(ctx.engine.state().trains.t1.manualSwitch).toEqual({ x: 2, y: 1, position: 'straight' });
+    await ctx.engine.stopAll();
+    expect(await done).toBe('stopped');
+    await ctx.advance(5000);
+    expect(ctx.started).toEqual([]);
+    expect(ctx.ended).toEqual([]);
+  });
+
+  it('a train stopped inside legStarted does not drive on', async () => {
+    const ctx = setup({ onLegStarted: (engine) => void engine.stopAll() });
+    const done = ctx.engine.drive('t1', 'south');
+    expect(await done).toBe('stopped');
+    await ctx.advance(6000);
+    expect(ctx.drives.every(([, percent]) => percent === 0)).toBe(true);
+    expect(ctx.drives.at(-1)).toEqual([0, 0]);
+    expect(ctx.engine.state().trains.t1.place).toBeNull();
+    expect(ctx.engine.state().reserved).toEqual({});
     expect(ctx.started).toHaveLength(1);
     expect(ctx.ended).toEqual([{ at: 0, trainId: 't1' }]);
   });
