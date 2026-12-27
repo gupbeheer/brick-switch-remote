@@ -15,21 +15,54 @@ Per board:
 - A 5 V USB power supply and cable.
 
 Per sensor:
-- A digital hall switch that watches the field all the time, works at 3.3 V and has an
-  open-collector (or open-drain) output: the **Allegro A1120** (A1120EUA-T or A1120LUA-T,
-  3-pin through-hole). It runs on 3 to 24 V and switches on at 5 mT at most, with the
-  south pole of a magnet facing its marked side. Mark the south side of every magnet.
-- Not suitable: low-power hall sensors that look only now and then, such as the TI DRV5032
-  (5 to 80 times a second). A magnet passes a sensor in about 30 ms, so they miss trains.
-- The cheap A3144 works too, but needs 4.5 V or more (feed it from the board's 5 V pin and
-  keep the pull-up at 3.3 V). Use the bare 3-pin part, not a "KY-003" module: those pull
-  their output up to 5 V, which can damage the ESP32.
+- A digital hall switch (see [Which sensors work](#which-sensors-work)). Recommended: the
+  **TI DRV5033FA** in TO-92 (order code ending in `QLPG`): it works at 3.3 V, reacts to
+  either pole of a magnet, so you cannot fit a magnet the wrong way round, and switches on
+  at about 3.5 mT. Check that the shop sells the FA in TO-92; the AJ (about 6.9 mT) is
+  sold in TO-92 too and needs a stronger magnet.
 - 3-core cable (power, ground, signal) to the board.
 - A 100 nF capacitor across power and ground, at the sensor.
 - For wires longer than about a metre: a 10 kΩ resistor from the signal to 3.3 V at the
   board, and 1 kΩ in series with the signal into the pin.
 
 Per train: one or two small neodymium disc magnets (see [Magnets](#magnets)).
+
+## Which sensors work
+
+A sensor works with this board when it watches the field all the time and its output only
+pulls the signal to ground ("open collector" or "open drain" in its datasheet).
+
+At 3.3 V (wire VCC to 3.3 V):
+
+| Sensor | Supply | Reacts to | Switches on at | Package |
+|---|---|---|---|---|
+| **TI DRV5033** (FA, AJ) | 2.7 V and up | either pole | about 3.5 mT (FA), 6.9 mT (AJ) | TO-92, SOT-23 |
+| Allegro A1120 | 3-24 V | south pole only | 5 mT at most | TO-92 |
+| TI DRV5023 (FA) | 2.5-38 V | south pole only | about 3.5 mT | TO-92, SOT-23 |
+| Honeywell SS341RT | 3-28 V | north pole only | about 7.5 mT | SOT-23 only (needs an adapter board) |
+
+At 5 V (wire VCC to the board's 5 V pin, see [5 V sensors](#5-v-sensors)):
+
+| Sensor | Supply | Reacts to | Notes |
+|---|---|---|---|
+| Melexis US5881 | 3.5-24 V | south pole (TO-92) | Not enough at 3.3 V. |
+| A3144 | 4.5 V and up | south pole | Cheap. Buy the bare 3-pin part, never a "KY-003" module. |
+
+With a sensor that reacts to one pole only, mark that side of every magnet and fit it
+facing down.
+
+Do not use:
+- Low-power hall sensors that look only now and then, such as the TI DRV5032 (5 to 80 times
+  a second) or the AH180. A magnet passes a sensor in about 30 ms, so they miss trains.
+- Latching hall sensors, such as the US1881: they stay on until the other pole comes by.
+
+Without a hall sensor, these work as they are (no firmware change):
+- A reed switch: a glass tube that closes near a magnet. No power: one wire to the pin, one to
+  ground. The glass breaks easily, and it needs a stronger magnet lying along it.
+- An infrared reflective sensor (a TCRT5000 module): sees the underside of the train, so
+  no magnet. Strong light can fool it; set it with the screw on the module. Most modules pull
+  their output up to their supply, so run the module at 3.3 V.
+- A light gate across the track: an infrared LED on one side, a receiver on the other.
 
 ## Magnets
 
@@ -40,8 +73,10 @@ Buy N52 (or N45) neodymium discs, nickel-plated:
   crack the part. Use it in a 3D-printed holder instead.
 - Stronger (more distance): two discs stacked, or 5 × 3 mm in a printed holder.
 
-How far a magnet reaches, for the A1120 (needs 5 mT; aim for twice that). Worked out from
-the magnet's size on its axis, so take it as a guide, not a promise:
+How far a magnet reaches with at least 10 mT, which is enough for a sensor that switches on
+at 5 mT or less (the A1120, the DRV5033FA in most cases); for the DRV5033AJ the distances are
+about 2 mm shorter. Worked out from the magnet's size on its axis, so take it as a guide,
+not a promise:
 
 | Magnet | Up to about |
 |---|---|
@@ -50,20 +85,21 @@ the magnet's size on its axis, so take it as a guide, not a promise:
 | 5 × 2 mm | 8 mm |
 | 2 × (5 × 2 mm) stacked | 10 mm |
 
-A pack of 20 is enough for three trains with spares. Put the south pole facing down
-(towards the sensor): magnets stick to each other north to south, so mark one side of the
-whole stack before you take them apart, and test each with a sensor and the serial monitor.
+A pack of 20 is enough for three trains with spares. For a sensor that reacts to one pole
+only, that pole faces down (towards the sensor): magnets stick to each other north to
+south, so mark one side of the whole stack before you take them apart, and test each with
+a sensor and the serial monitor.
 
 ## Wiring
 
 ```
  hall sensor                         ESP32
  ┌─────────┐
- │  VCC  ──┼──────────────────────── 3.3 V   (A3144: 5 V)
+ │  VCC  ──┼──────────────────────── 3.3 V   (5 V sensors: 5 V)
  │  GND  ──┼──────────────────────── GND
  │  OUT  ──┼──────[1 kΩ]──────┬───── GPIO (for example 13)
  └─────────┘                  └[10 kΩ]─ 3.3 V
-   100 nF between VDD and GND, close to the sensor
+   100 nF between VCC and GND, close to the sensor
 ```
 
 The output of an open-collector sensor is pulled to ground while a magnet is near it, and
@@ -74,6 +110,28 @@ Pins on an ESP32-WROOM-32:
 - Good: 4, 5, 13, 14, 16-19, 21-23, 25-27, 32, 33.
 - 34-39: input only, without their own pull-up: only with the 10 kΩ resistor.
 - Avoid 0, 2, 12 and 15 (they decide how the board boots) and 6-11 (flash memory).
+
+### 5 V sensors
+
+A sensor that needs 5 V works too, when it is wired so that the ESP32 pin never sees 5 V
+(its pins are made for 3.3 V):
+- Power the sensor from the board's 5 V pin, and share the ground with the ESP32.
+- Its output must be open collector or open drain: it only connects the signal to ground.
+- Pull the signal up to 3.3 V (the ESP32's own pull-up, or 10 kΩ to 3.3 V), never to 5 V.
+  The pin then sees 0 V with a magnet and 3.3 V without.
+
+Extra parts are needed for:
+- Modules with their own pull-up to their supply (the KY-003 and many TCRT5000 modules):
+  run the module at 3.3 V if its sensor works there (a TCRT5000 module usually does; the
+  A3144 on a KY-003 does not), or remove the pull-up resistor from the module. A divider
+  behind such a pull-up leaves too little voltage for the ESP32 to read reliably.
+- Sensors whose output drives the line high itself ("push-pull") at 5 V: a divider of
+  10 kΩ from the output to the pin and 20 kΩ from the pin to ground (5 V becomes about
+  3.3 V), instead of the 1 kΩ and 10 kΩ above. For these, set `SENSOR_ACTIVE_LOW` to match
+  the sensor's output.
+
+A 5 V hall sensor takes about 5 mA, so ten of them (50 mA) are no problem for the 5 V pin,
+which passes the USB supply through.
 
 ## Placing sensors and magnets
 
