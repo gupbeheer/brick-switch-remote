@@ -289,7 +289,7 @@ Rules:
 - `place` on a lost train: allowed while its plan is paused; the block must be one it reserves, else throws `<block> is not held by <train>`; then as now (releases the rest), and `lost = null`. `resumePlan` on a lost train throws `<train> is not placed`. `unplace` (Remove) on a lost train: allowed while paused; ends the plan, releases all, `lost = null`. Stop plan and emergency stop leave `lost` and the blocks as they are.
 - Timing check: when an anchor B follows an anchor A in the same leg, `measured = tB − tA`, `predicted = passB.at − passA.at`; if `predicted > 0` and `|measured / predicted − 1| > 0.15`, keep `{ trainId, ratio: measured / predicted, blockIds, from: A, to: B }` (`blockIds`: the route's blocks from A's step to B's step, once each), replacing an older one for that train. State shows `{ ratio, from, to }`.
 
-- [ ] **Step 1: Write failing tests** (setup as Task 6; t2 at WEST with plan `[driveTo east]` and WEST→east timings; extra timings for `place('east', 4, 2, 4)` → south):
+- [x] **Step 1: Write failing tests** (setup as Task 6; t2 at WEST with plan `[driveTo east]` and WEST→east timings; extra timings for `place('east', 4, 2, 4)` → south):
   - `a missed window makes the train lost`: no hit; at 3501 t1 gets 0, `state().trains.t1` has `place: null`, `lost: { sensorId: 's1' }`, `run: 'paused'`; `reserved` has east and south for t1 (north released at 3000); reports contain `Train 1 did not pass sensor Gate` once; t2's plan, started after that, shows `waiting for East (Train 1)` and its leg does not depart.
   - `Place on a held block releases the rest and Resume reruns the step`: `place('t1', 'east', 4, 2, 4)` → reserved east only, `lost: null`; `resumePlan('t1')` → t1 drives east→south and arrives.
   - `Place on a block the lost train does not hold is refused` → `North is not held by Train 1`; `resumePlan` while lost → `Train 1 is not placed`.
@@ -297,10 +297,10 @@ Rules:
   - `Stop plan and emergency stop keep a lost train's blocks`: `stopPlan('t1')` and `stopAll()` → east and south still t1's, `lost` set.
   - `ratio 1.10 gives no suggestion and 1.20 does`: sensors s1 (4,1) (pass 1333.33) and s2 (4,3) (pass 2666.67), predicted gap 1333.33; s1 hit at 1333, s2 at 2800 (ratio 1.100) → no suggestion; in a fresh run s2 at 2933 (ratio 1.200) → `suggestion` `{ ratio: ≈1.2, from: 's1', to: 's2' }` and `takeSuggestion('t1')` gives `blockIds: ['east']` and clears it; a second `takeSuggestion` throws `Train 1 has no suggestion`.
   - `a layout change and a calibration drop the suggestion`; `dismissSuggestion` clears it.
-- [ ] **Step 2:** `npx vitest run server/src/engine/sensorHits.test.ts` → FAIL.
-- [ ] **Step 3: Implement** as above.
-- [ ] **Step 4:** same command → PASS; then `npx vitest run server/src/engine` (existing users of `place`, `unplace`, `runPlan`, `LegResult`).
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/engine/sensorHits.test.ts` → FAIL.
+- [x] **Step 3: Implement** as above.
+- [x] **Step 4:** same command → PASS; then `npx vitest run server/src/engine` (existing users of `place`, `unplace`, `runPlan`, `LegResult`).
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src/engine/engine.ts controller/server/src/engine/sensorHits.test.ts
 git commit -m "Engine: lost trains and suggested times
