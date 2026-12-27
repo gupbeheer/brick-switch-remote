@@ -1,0 +1,55 @@
+controller/package.json
+  s_904cad706d0095::t_e6d596cfce5460 15
+controller/server/src/controller.test.ts
+  s_904cad706d0095::t_a426537c187fa0 17,20,33-37,181-184,188,1898-2058
+controller/server/src/controller.ts
+  s_904cad706d0095::t_c609881afb7934 10,12,41-42,48-50,209,226-227,237-238,320,602-644
+controller/server/src/protocol.test.ts
+  s_904cad706d0095::t_495ba2283d04c5 47-50,99-104
+controller/server/src/protocol.ts
+  s_904cad706d0095::t_c77232d31ff6eb 6,46-48,77,114-116
+controller/server/src/server.test.ts
+  s_904cad706d0095::t_7c87d910aa759e 137-142,308-319
+controller/server/src/server.ts
+  s_904cad706d0095::t_328a98e7f3807a 114-117
+controller/server/src/startup.test.ts
+  s_904cad706d0095::t_e9c18a0e5ab719 5,7-8,76-106
+controller/server/src/startup.ts
+  s_904cad706d0095::t_6b25082d10c1aa 2,15-24
+controller/web/src/App.test.tsx
+  s_904cad706d0095::t_4533dab8abccdf 79
+controller/web/src/pages/Drive.test.tsx
+  s_904cad706d0095::t_ae19a5c17efa9f 44
+controller/web/src/pages/Settings.test.tsx
+  s_904cad706d0095::t_a087a9fae8ab1f 48
+controller/web/src/pages/TrackEditor.test.tsx
+  s_904cad706d0095::t_684c69ac8bac97 53
+controller/web/src/track/DriveTrack.test.tsx
+  s_904cad706d0095::t_20373a497c7b5a 50
+controller/server/src/main.ts
+  s_2677b770446253::t_721f1725062e8b 7-11,15,17-20,26,29-55,59,61,67,85,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ccc023af4a4192d6a115888b4f961390d81987f8",
+  "prompts": {},
+  "sessions": {
+    "s_2677b770446253": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a577a78b587e81956",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    },
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
