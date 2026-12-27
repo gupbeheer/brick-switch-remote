@@ -378,7 +378,7 @@ describe('TrackEditor', () => {
   it('shows a switch cell whose linked switch is missing', () => {
     editor(layout([broken, { ...points, x: 4, switchId: 's1' }, { ...points, x: 5 }]));
     expect(cell(2, 1).querySelector('[data-outline]')).not.toBeNull();
-    expect(cell(2, 1).getAttribute('aria-label')).toBe('Switch right, 3,2, Linked switch is missing');
+    expect(cell(2, 1).getAttribute('aria-label')).toBe('Switch right, 3, 2, Linked switch is missing');
     expect(cell(4, 1).querySelector('[data-outline]')).toBeNull();
     expect(cell(5, 1).querySelector('[data-outline]')).toBeNull();
     expect(screen.getByText('Missing switches: 1')).toBeTruthy();

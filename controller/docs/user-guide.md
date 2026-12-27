@@ -712,8 +712,8 @@ The speed error is forgotten when the server restarts.
 Errors appear as red bars at the top of the page. Press **Dismiss** to close
 one. Some start with "Error:".
 
-Positions like `4,2` in messages name a square: cells are counted from 1, left to
-right and top to bottom, as in the editor. `1,1` is the top left square.
+Positions like `4, 2` in messages name a square: cells are counted from 1, left to
+right and top to bottom, as in the editor. `1, 1` is the top left square.
 
 ### The page
 
@@ -745,16 +745,16 @@ right and top to bottom, as in the editor. `1,1` is the top left square.
 | *train*: calibrate *block* | A time is missing for this block, in this direction. Calibrate (or estimate in test mode). |
 | *train*: no route to *block* | Check the drawing: gaps, links, and the direction of the train. |
 | *train*: *block* has no stop point in this direction | Add a stop point there, or use a **Reverse** step. |
-| *train*: track at 4,2 is in no block | Add that square to a block. |
-| *train*: switch at 4,2 has no motor linked | Link it under **Links**, or draw a manual switch. |
-| *train*: switch at 4,2 has no known position | Throw it once from the drawing before calibrating. |
-| *train*: track ends at 4,2 | The track stops there. Fix the drawing if that is wrong. |
-| *train*: route needs switch at 4,2 both ways | The route passes this switch twice. Split the drive into two **Drive to** steps, with a block in between. |
-| cannot turn round at 4,2 | **Reverse** is not possible on this square, for example on a buffer. Change where the train stops. |
+| *train*: track at 4, 2 is in no block | Add that square to a block. |
+| *train*: switch at 4, 2 has no motor linked | Link it under **Links**, or draw a manual switch. |
+| *train*: switch at 4, 2 has no known position | Throw it once from the drawing before calibrating. |
+| *train*: track ends at 4, 2 | The track stops there. Fix the drawing if that is wrong. |
+| *train*: route needs switch at 4, 2 both ways | The route passes this switch twice. Split the drive into two **Drive to** steps, with a block in between. |
+| cannot turn round at 4, 2 | **Reverse** is not possible on this square, for example on a buffer. Change where the train stops. |
 | *block* is reserved by *train* | Another train holds that block. Move or remove it. |
-| 4,2 is on the route of *train* | That train needs the switch at 4,2. Wait, or stop its plan. |
+| 4, 2 is on the route of *train* | That train needs the switch at 4, 2. Wait, or stop its plan. |
 | *switch* is on the route of *train* | The same, shown with the switch name. |
-| 4,2 is under *train* | The train stands on that switch. Move or remove the train. |
+| 4, 2 is under *train* | The train stands on that switch. Move or remove the train. |
 | *train* runs a plan | Stop the plan before using the slider. |
 | stop the plan first | Stop the plan before you change it. |
 | *train* is not placed | Place it. |
@@ -778,7 +778,7 @@ right and top to bottom, as in the editor. `1,1` is the top left square.
 | Unlink or relink the missing switches first | A linked switch was deleted. Fix it under **Links**. |
 | Remove or replace the missing lamps, signals and sensors first | Fix them under **Lights**. |
 | sensor is used in the track layout | Remove it from the drawing and save first. |
-| sensor *name* at 4,2 is not on plain track in a block | Move it to straight or curved track in a block. |
+| sensor *name* at 4, 2 is not on plain track in a block | Move it to straight or curved track in a block. |
 | board b1 sensor 3 is used twice | Give one sensor another **Sensor number**. |
 | Unusable layout, moved to ... (or a similar message about the config) | The file was damaged. The server kept a copy with `.bak` in the name. Restore your backup. |
 

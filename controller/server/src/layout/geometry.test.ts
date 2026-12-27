@@ -24,8 +24,8 @@ const cell = (x: number, y: number, rotation: Point = 0): Cell => ({ x, y, kind:
 
 describe('cellLabel', () => {
   test('counts cells from 1, as a person does', () => {
-    expect(cellLabel({ x: 0, y: 0 })).toBe('1,1');
-    expect(cellLabel({ x: 2, y: 4 })).toBe('3,5');
+    expect(cellLabel({ x: 0, y: 0 })).toBe('1, 1');
+    expect(cellLabel({ x: 2, y: 4 })).toBe('3, 5');
   });
 });
 

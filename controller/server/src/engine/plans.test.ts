@@ -346,7 +346,7 @@ describe('direction', () => {
     ctx.engine.startPlan('t1');
     await ctx.advance(1);
     expect(ctx.engine.state().trains.t1).toMatchObject({ place: before, run: 'idle', backwards: false });
-    expect(ctx.reports).toEqual([`Train 1: cannot turn round at ${before!.x + 1},${before!.y + 1}`]);
+    expect(ctx.reports).toEqual([`Train 1: cannot turn round at ${before!.x + 1}, ${before!.y + 1}`]);
   });
 
   it('placing resets the direction', async () => {

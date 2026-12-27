@@ -225,7 +225,7 @@ describe('parseLayout', () => {
 
   it('refuses a sensor on a switch', () => {
     expect(() => parseLayout(withSensors(gate(1, 0)), undefined, sensorLinks()))
-      .toThrow('sensor Gate at 2,1 is not on plain track in a block');
+      .toThrow('sensor Gate at 2, 1 is not on plain track in a block');
   });
 
   it('refuses a sensor on a cell without a block and on an empty square', () => {
@@ -233,9 +233,9 @@ describe('parseLayout', () => {
       l.blocks.pop();
       l.sensors = [gate(3, 0)];
     });
-    expect(() => parseLayout(loose, undefined, sensorLinks())).toThrow('sensor Gate at 4,1 is not on plain track in a block');
+    expect(() => parseLayout(loose, undefined, sensorLinks())).toThrow('sensor Gate at 4, 1 is not on plain track in a block');
     expect(() => parseLayout(withSensors(gate(5, 5)), undefined, sensorLinks()))
-      .toThrow('sensor Gate at 6,6 is not on plain track in a block');
+      .toThrow('sensor Gate at 6, 6 is not on plain track in a block');
   });
 
   it('refuses a sensor drawn twice', () => {
@@ -245,7 +245,7 @@ describe('parseLayout', () => {
 
   it('refuses two sensors on one cell', () => {
     expect(() => parseLayout(withSensors(gate(0, 0), gate(0, 0, 'g2')), undefined, sensorLinks()))
-      .toThrow('1,1 has two sensors');
+      .toThrow('1, 1 has two sensors');
   });
 
   it('refuses a sensor not in Settings, when the names are given', () => {

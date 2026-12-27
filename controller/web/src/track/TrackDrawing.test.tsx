@@ -133,7 +133,7 @@ describe('TrackDrawing', () => {
     );
     fireEvent.click(at(container, 0, 0));
     expect(onCellTap.mock.calls).toEqual([[0, 0]]);
-    expect(at(container, 0, 0).getAttribute('aria-label')).toBe('1,1');
+    expect(at(container, 0, 0).getAttribute('aria-label')).toBe('1, 1');
     rerender(<TrackDrawing layout={layout([straight])} cellPx={48} crop onCellTap={onCellTap} />);
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
