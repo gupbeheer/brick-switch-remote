@@ -100,16 +100,16 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 Rules: a missing `sensors` key gives `[]`. Each entry: `x`, `y` integers in the grid, `sensorId` non-empty text. Names in messages come from `sensorNames`, else the id. Messages are exactly: `sensor <name> at x,y is not on plain track in a block` (no cell, a kind outside `PLAIN_TRACK`, or the cell in no block), `x,y has two sensors`, `sensor <name> is drawn twice`, and with `links.sensorNames` given, `sensor <id> is not in Settings`.
 
-- [ ] **Step 1: Write failing tests** in `layout.test.ts`:
+- [x] **Step 1: Write failing tests** in `layout.test.ts`:
   - `keeps sensors on plain track in a block`: the sample plus `sensors: [{ x: 0, y: 0, sensorId: 'g1' }]` round-trips; a layout without `sensors` parses to `sensors: []`.
   - `refuses a sensor on a switch`: at (1,0) with names `{ g1: 'Gate' }` → throws `sensor Gate at 1,0 is not on plain track in a block`.
   - `refuses a sensor on a cell without a block` (cell (3,0) after removing block k2) and on an empty square, same message.
   - `refuses a sensor drawn twice` → `sensor Gate is drawn twice`; `two sensors on one cell` → `0,0 has two sensors`.
   - `refuses a sensor not in Settings` → `sensor g9 is not in Settings`; without `sensorNames` an unknown id is accepted (loading a file).
-- [ ] **Step 2:** `npx vitest run server/src/layout/layout.test.ts` → FAIL.
-- [ ] **Step 3: Implement** the parsing after blocks (it needs block cells). `controller.saveLayout` passes `sensorNames: new Map(this.#config.sensors.map((s) => [s.id, s.name || s.id]))`.
-- [ ] **Step 4:** the Step 2 command → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` (shared contract `Layout` changed).
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/layout/layout.test.ts` → FAIL.
+- [x] **Step 3: Implement** the parsing after blocks (it needs block cells). `controller.saveLayout` passes `sensorNames: new Map(this.#config.sensors.map((s) => [s.id, s.name || s.id]))`.
+- [x] **Step 4:** the Step 2 command → PASS. Then `npm test && npx tsc -p server && npx tsc -p web` (shared contract `Layout` changed).
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src controller/web/src
 git commit -m "Layout: sensors on plain track in a block
@@ -178,15 +178,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 Rules: `TimingSource` keeps, per train, each pending event's absolute due time (`clock.now()` at `follow` + its offset) and handle; a fired event leaves the list. `shift` clears the pending handles, adds `deltaMs` to every due time, fires those now due (`≤ clock.now()`) synchronously in their original order, then sets timers for the rest. If an emitted event replaces or cancels the train's list (its handler calls `follow` or `cancel`), the rest of that shift stops.
 
-- [ ] **Step 1: Write failing tests** in `positions.test.ts`, using `leg` and `setup()` there:
+- [x] **Step 1: Write failing tests** in `positions.test.ts`, using `leg` and `setup()` there:
   - `a later shift moves every pending event`: follow, advance 1500, `shift('t1', 500)`, advance to 20000 → log equals `whole('t1')` with every event after 1500 moved by 500 (`3500 entered c 2`, `3500 left b 1`, `4000 brake`, `4500 atStop`); the 1000 events are not repeated.
   - `an earlier shift`: advance 1500, `shift('t1', -1000)` → entered c and left b at 2000, brake 2500, atStop 3000.
   - `an event moved into the past fires at once, in order`: advance 2000, `shift('t1', -1500)` → at once (time still 2000) the log gains `2000 entered c 2`, `2000 left b 1`, `2000 brake` in that order; atStop at 2500.
   - `after cancel there is nothing to shift`: follow, cancel, `shift('t1', 100)`, advance 10000 → log empty; shifting an unknown train does nothing.
-- [ ] **Step 2:** `npx vitest run server/src/engine/positions.test.ts` → FAIL (`shift` is not a function).
-- [ ] **Step 3: Implement** `shift` as above.
-- [ ] **Step 4:** same command → PASS; then `npx vitest run server/src/engine` (users of `PositionSource`).
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/engine/positions.test.ts` → FAIL (`shift` is not a function).
+- [x] **Step 3: Implement** `shift` as above.
+- [x] **Step 4:** same command → PASS; then `npx vitest run server/src/engine` (users of `PositionSource`).
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src/engine/positions.ts controller/server/src/engine/positions.test.ts
 git commit -m "Engine: shift the pending events of a leg
@@ -324,15 +324,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 Rules: subscribe also to `seinhuis/+/sensor/+/hit`. In `receive`, kind `sensor`: only payload `hit`, only not retained; the key `<board>/<index>` picks the configured sensor(s) on that board's device; none → ignored. `check` adds `board <board> sensor <index> is used twice`. The broker's publish rule also allows `seinhuis/<own board>/sensor/<1–2 digits>/hit`.
 
-- [ ] **Step 1: Write failing tests**:
+- [x] **Step 1: Write failing tests**:
   - `driver.test.ts` `passes on a sensor hit`: config with `sensors: [{ id: 'g1', name: 'Gate', deviceId: 'd1', settings: { debounceMs: 2000, index: 3 } }]`; the fake board publishes `seinhuis/b1/sensor/3/hit` `hit` at QoS 0, not retained → `onSensor` got `['g1']`. Payload `clear` → nothing; index 4 → nothing; a retained `hit` → nothing.
   - `names every problem` gains a sensor index used twice → `board b1 sensor 3 is used twice`.
   - `broker.test.ts`: the board's own `seinhuis/b1/sensor/3/hit` passes; `seinhuis/b2/sensor/3/hit` is added to the dropped list.
   - `info.test.ts`: the MQTT summary has `roles: ['switch', 'sensor']`, `sensor: ['index']`; `defaults(MQTT_INFO.sensorFields)` is `{ index: 0 }`.
-- [ ] **Step 2:** `npx vitest run server/src/drivers/mqtt server/src/drivers/info.test.ts` → FAIL.
-- [ ] **Step 3: Implement** as above.
-- [ ] **Step 4:** same command → PASS.
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/drivers/mqtt server/src/drivers/info.test.ts` → FAIL.
+- [x] **Step 3: Implement** as above.
+- [x] **Step 4:** same command → PASS.
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src/drivers
 git commit -m "MQTT: sensor hits from the boards
@@ -358,13 +358,13 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 
 **Does NOT cover:** checking the percent's range (the controller, Task 10).
 
-- [ ] **Step 1: Write failing tests**:
+- [x] **Step 1: Write failing tests**:
   - `simulation.test.ts` `with +20% the hits come 20% late`: FakeClock; `setError('t1', 20)`; `departed('t1', [s1 at 1000, s2 at 2000])` → `hit` at 1200 and 2400; `ended` after 1500 → no s2; `errorOf('t2')` is 0.
   - `driver.test.ts` `sends no hit for a broken sensor`: `configureSensors([g1 broken: true, g2 broken: false])`; `hit('g1')`, `hit('g2')`, `hit('nope')` → callback got only `['g2']`. The `driverContract` still passes.
-- [ ] **Step 2:** `npx vitest run server/src/drivers/simulated` → FAIL.
-- [ ] **Step 3: Implement** with only type imports in `simulation.ts` (so `main.test.ts` stays green).
-- [ ] **Step 4:** same command → PASS; then `npx vitest run server/src/drivers server/src/main.test.ts`.
-- [ ] **Step 5: Commit**
+- [x] **Step 2:** `npx vitest run server/src/drivers/simulated` → FAIL.
+- [x] **Step 3: Implement** with only type imports in `simulation.ts` (so `main.test.ts` stays green).
+- [x] **Step 4:** same command → PASS; then `npx vitest run server/src/drivers server/src/main.test.ts`.
+- [x] **Step 5: Commit**
 ```bash
 git add controller/server/src/drivers/simulated
 git commit -m "Simulated driver: sensors that fire at the true pass times
