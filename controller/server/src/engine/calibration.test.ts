@@ -188,6 +188,7 @@ function setup(layout: Layout, trains: TrainConfig[], plans: PlanConfig[] = [], 
       reports.push(message);
     },
     speeds: () => ({}),
+    handDriven: () => false,
     emergencyStop: (message) => {
       reports.push(message);
     },

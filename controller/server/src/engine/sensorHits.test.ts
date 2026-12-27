@@ -152,13 +152,15 @@ function setup({
   };
   const positions: Record<string, Position | null> = {};
   const speeds: Record<string, number> = {};
+  /** What the host says for handDriven, per train. */
+  const hand: Record<string, boolean> = {};
   const drives: Array<[number, number]> = [];
   const started: Array<{ at: number; trainId: string; passes: SensorPass[] }> = [];
   const ended: Array<{ at: number; trainId: string }> = [];
   const emergencies: string[] = [];
   const reports: string[] = [];
   const ctx = {
-    clock, started, ended, emergencies, reports, drives, speeds,
+    clock, started, ended, emergencies, reports, drives, speeds, hand,
     engine: undefined as unknown as Engine,
     /** Held throws wait for this. */
     switchGate: Promise.resolve() as Promise<void>,
@@ -181,6 +183,7 @@ function setup({
     layout: () => layout,
     positions: () => positions,
     speeds: () => speeds,
+    handDriven: (trainId) => hand[trainId] ?? false,
     drive: async (trainId, percent) => {
       speeds[trainId] = percent;
       if (trainId === 't1') drives.push([clock.now(), percent]);
@@ -387,16 +390,65 @@ describe('sensor hits', () => {
 
   it('a hit while a train is driven by hand is ignored', async () => {
     const ctx = setup({ others: [train('t2', 'Train 2', [])] });
-    ctx.speeds.t2 = 30;
+    ctx.hand.t2 = true;
     await ctx.hit('s1', 1000);
     expect(ctx.emergencies).toEqual([]);
     expect(ctx.reports).toEqual([]);
   });
 
-  it('a train with speed 0 and no leg does not hide a hit', async () => {
+  it('a train not driven by hand does not hide a hit, whatever its last confirmed speed', async () => {
     const ctx = setup({ others: [train('t2', 'Train 2', [])] });
-    ctx.speeds.t2 = 0;
+    ctx.speeds.t2 = 30;
     await ctx.hit('s1', 1000);
+    expect(ctx.emergencies).toEqual([EMERGENCY]);
+  });
+
+  it('a placed train never counts as driven by hand', async () => {
+    const ctx = setup({ plan: true });
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 2000);
+    await ctx.advance(2500);
+    expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
+    // Its 0 not confirmed yet, or failed; even a host that calls it hand-driven.
+    ctx.speeds.t1 = 20;
+    ctx.hand.t1 = true;
+    await ctx.hit('s1', 9000);
+    expect(ctx.emergencies).toEqual([EMERGENCY]);
+  });
+
+  it('a hit on the stop cell while the train drives off is ignored', async () => {
+    const ctx = setup({ from: SOUTH_STOP, to: 'north', drawn: [{ x: 2, y: 4, sensorId: 's1' }] });
+    await ctx.advance(5000);
+    const done = ctx.engine.drive('t1', 'north');
+    await ctx.advance(0);
+    expect(ctx.started[0].passes).toEqual([]);
+    await ctx.hit('s1', 5200);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.reports).toEqual([]);
+    await ctx.advance(10_000);
+    expect(await done).toBe('arrived');
+  });
+
+  it('a hit behind the stop point while the train drives off is ignored', async () => {
+    const ctx = setup({ from: SOUTH_STOP, to: 'north', drawn: [{ x: 3, y: 4, sensorId: 's1' }] });
+    await ctx.advance(5000);
+    void ctx.engine.drive('t1', 'north');
+    await ctx.hit('s1', 5300);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('a hit in the start block after the train left it and its margin is unexpected', async () => {
+    const ctx = setup({ from: SOUTH_STOP, to: 'north', drawn: [{ x: 3, y: 4, sensorId: 's1' }] });
+    await ctx.advance(5000);
+    void ctx.engine.drive('t1', 'north');
+    // It leaves South at 6000 (1000 ms to leave); the release margin follows.
+    await ctx.advance(1000);
+    expect(ctx.emergencies).toEqual([]);
+    const margin = emptyConfig().engine.marginMs;
+    await ctx.hit('s1', 6000 + margin - 1);
+    expect(ctx.emergencies).toEqual([]);
+    await ctx.hit('s1', 6000 + margin);
     expect(ctx.emergencies).toEqual([EMERGENCY]);
   });
 

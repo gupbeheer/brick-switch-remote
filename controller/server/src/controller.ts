@@ -176,6 +176,8 @@ export class Controller {
   #layout: Layout;
   #saveLayout: (l: Layout) => Promise<void>;
   #speeds = new Map<string, number>();
+  /** Who gave each train's latest speed command, and its speed; set when it is queued. */
+  #commanded = new Map<string, { hand: boolean; percent: number }>();
   /** Number of the latest speed command per train. */
   #latest = new Map<string, number>();
   #positions = new Map<string, Position | null>();
@@ -328,6 +330,7 @@ export class Controller {
     if (this.#engine.isRunning(trainId)) return this.report(`${train.name} runs a plan`);
     // A speed still on its way (the 0 of a stop): this one waits behind it, and replaces any other.
     if (this.#lanes.has(trainId)) {
+      this.#commanded.set(trainId, { hand: true, percent });
       try {
         await this.#drive(trainId, percent);
       } catch (error) {
@@ -338,6 +341,7 @@ export class Controller {
     const { device, driver } = this.#deviceOf(this.#config, train.deviceId)!;
     if (!this.#ready(driver, device.id)) return this.report(`${device.name} is not ready`);
     const speed = Math.max(-100, Math.min(100, percent));
+    this.#commanded.set(trainId, { hand: true, percent: speed });
     const call = this.#supersede(trainId);
     try {
       await driver.setSpeed(train, speed);
@@ -472,6 +476,7 @@ export class Controller {
       this.#dropQueued(train.id);
       this.#supersede(train.id);
       this.#speeds.set(train.id, 0);
+      this.#commanded.set(train.id, { hand: false, percent: 0 });
     }
     // Lights stay as they are; manual signals show stop (synced by #changed below).
     for (const item of this.#config.signals) if (item.mode === 'manual') this.#aspects.set(item.id, 'stop');
@@ -651,13 +656,22 @@ export class Controller {
     if (blockIds.some((id) => typeof id === 'string' && !known.has(id))) throw new Error('no such block');
   }
 
+  /** The train's latest speed command came from the user and was not 0; see `EngineHost.handDriven`. */
+  handDriven(trainId: string): boolean {
+    const latest = this.#commanded.get(trainId);
+    return latest !== undefined && latest.hand && latest.percent !== 0;
+  }
+
   /** What the engine may do: drive without the slider lock, set switches, save timings. */
   #engineHost(): EngineHost {
     return {
       config: () => this.#config,
       layout: () => this.#layout,
       positions: () => Object.fromEntries(this.#positions),
-      drive: (trainId, percent) => this.#drive(trainId, percent),
+      drive: (trainId, percent) => {
+        this.#commanded.set(trainId, { hand: false, percent });
+        return this.#drive(trainId, percent);
+      },
       throwSwitch: async (switchId, position) => {
         const item = this.#config.switches.find((s) => s.id === switchId);
         if (!item) throw new Error('unknown switch');
@@ -690,6 +704,7 @@ export class Controller {
       },
       report: (message) => this.report(message),
       speeds: () => Object.fromEntries(this.#speeds),
+      handDriven: (trainId) => this.handDriven(trainId),
       emergencyStop: (message) => void this.stopAll(message),
     };
   }
@@ -944,6 +959,7 @@ export class Controller {
       this.#dropQueued(train.id);
       this.#supersede(train.id);
       this.#speeds.delete(train.id);
+      this.#commanded.delete(train.id);
       if (!moving && !this.#ready(driver, device.id)) continue;
       // The driver still has the old config, and reads it before its first await.
       const stop = async () => driver.setSpeed(train, 0);

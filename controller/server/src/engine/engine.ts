@@ -26,6 +26,11 @@ export interface EngineHost {
   report(message: string): void;
   /** The speed last set per train id, by the engine or by hand. */
   speeds(): Record<string, number>;
+  /**
+   * True only when the train's latest speed command came from the user's own drive, not from
+   * the engine, and was not 0. Counted from when the command is queued, not when it is done.
+   */
+  handDriven(trainId: string): boolean;
   /** Stops every train and switch, as the stop-all button does, and shows `message`. */
   emergencyStop(message: string): void;
   /** A leg departed: when, in ms from now, the train passes each sensor on its route. */
@@ -117,6 +122,8 @@ interface Leg {
   shift: number;
   /** The last accepted hit; before it, the departure counts. */
   lastAnchor: { sensorId: string; at: number; pass: SensorPass } | null;
+  /** When the train left its start block (its step-0 `left` event); null until then. */
+  startLeftAt: number | null;
   finish(result: LegResult): void;
   fail(error: unknown): void;
 }
@@ -348,6 +355,7 @@ export class Engine {
         pending: [],
         shift: 0,
         lastAnchor: null,
+        startLeftAt: null,
         finish: (result) => {
           if (leg.done) return;
           leg.done = true;
@@ -991,6 +999,7 @@ export class Engine {
       }),
       left: (_train, blockId, index) => this.guard(() => {
         if (record.leg !== leg) return;
+        if (index === 0) leg.startLeftAt = this.clock.now();
         // A loop back into this block keeps it.
         if (leg.route.steps.slice(index + 1).some((step) => step.blockId === blockId)) return;
         this.releaseLater(trainId, record, blockId, this.host.config().engine.marginMs);
@@ -1049,7 +1058,7 @@ export class Engine {
     if (this.positionsUnknown()) return;
     const blockId = layout.blocks.find((b) => b.cells.some((c) => c.x === drawn.x && c.y === drawn.y))?.id;
     if (blockId !== undefined) {
-      if (this.trainStandsIn(blockId)) return;
+      if (this.trainStandsIn(blockId, at)) return;
       const last = this.blockHits.get(blockId);
       if (last !== undefined && at - last < this.debounceOf(sensor.settings)) return;
     }
@@ -1074,18 +1083,26 @@ export class Engine {
   /** A train calibrates, or moves without a leg: where trains are is not known well enough. */
   private positionsUnknown(): boolean {
     for (const record of this.trains.values()) if (record.calibration) return true;
-    const speeds = this.host.speeds();
     return this.host.config().trains.some((train) => {
       const record = this.trains.get(train.id);
-      return (speeds[train.id] ?? 0) !== 0 && !record?.leg && !record?.calibration;
+      // A train the engine knows of is never driven by hand for this rule.
+      if (record?.place || record?.leg || record?.calibration) return false;
+      return this.host.handDriven(train.id);
     });
   }
 
-  /** A train has its place in the block and neither drives a leg there nor calibrates. */
-  private trainStandsIn(blockId: string): boolean {
+  /**
+   * A train has its place in the block and neither drives a leg nor calibrates; or it drives
+   * off from there and has not left the block yet, release margin included. Its start cell and
+   * the cells behind its front have no pass times.
+   */
+  private trainStandsIn(blockId: string, at: number): boolean {
+    const margin = this.host.config().engine.marginMs;
     for (const record of this.trains.values()) {
       if (record.place?.blockId !== blockId || record.calibration) continue;
-      if (record.leg?.phase !== 'moving') return true;
+      const { leg } = record;
+      if (leg?.phase !== 'moving') return true;
+      if (leg.startLeftAt === null || at < leg.startLeftAt + margin) return true;
     }
     return false;
   }

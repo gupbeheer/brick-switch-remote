@@ -1524,6 +1524,74 @@ describe('engine', () => {
     expect(controller.state().speeds.t1).toBe(60);
   });
 
+  describe('handDriven', () => {
+    /** Runs t1's plan to main until its last command, the 0 at the stop, is sent. */
+    async function arrive(): Promise<void> {
+      await runPlan();
+      for (let i = 0; i < 40 && runOf('t1') !== 'idle'; i++) {
+        clock.advance(100);
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(controller.state().engine.trains.t1!.place?.blockId).toBe('main');
+      expect(speedsOf().at(-1)).toBe(0);
+    }
+
+    it('counts a speed from the slider until a 0 or a stop takes over', async () => {
+      buildEngine();
+      expect(controller.handDriven('t1')).toBe(false);
+      await controller.setSpeed('t1', 30);
+      expect(controller.handDriven('t1')).toBe(true);
+      await controller.setSpeed('t1', 0);
+      expect(controller.handDriven('t1')).toBe(false);
+      await controller.setSpeed('t1', -30);
+      expect(controller.handDriven('t1')).toBe(true);
+      await controller.stopAll();
+      expect(controller.handDriven('t1')).toBe(false);
+    });
+
+    it('counts from when the command is queued, not when the driver is done', async () => {
+      buildEngine();
+      let finish!: () => void;
+      hubs.onSetSpeed = () => new Promise<void>((resolve) => (finish = resolve));
+      const sent = controller.setSpeed('t1', 30);
+      expect(controller.handDriven('t1')).toBe(true);
+      expect(controller.state().speeds.t1).toBeUndefined();
+      finish();
+      await sent;
+    });
+
+    it("is false once the engine drives, while the engine's 0 resolves late", async () => {
+      buildEngine();
+      await controller.setSpeed('t1', 30);
+      expect(controller.handDriven('t1')).toBe(true);
+      let finish: (() => void) | null = null;
+      hubs.onSetSpeed = async () => {
+        if (hubs.calls.at(-1)![2] === 0) await new Promise<void>((resolve) => (finish = resolve));
+      };
+      await arrive();
+      expect(finish).not.toBeNull();
+      // The 0 is not confirmed yet: the confirmed speed still shows the train moving.
+      expect(controller.state().speeds.t1).not.toBe(0);
+      expect(controller.handDriven('t1')).toBe(false);
+      finish!();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.handDriven('t1')).toBe(false);
+    });
+
+    it("is false when the engine's 0 fails", async () => {
+      buildEngine();
+      await controller.setSpeed('t1', 30);
+      hubs.onSetSpeed = async () => {
+        if (hubs.calls.at(-1)![2] === 0) throw new Error('hub gone');
+      };
+      await arrive();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.state().errors.some((e) => e.includes('hub gone'))).toBe(true);
+      expect(controller.state().speeds.t1).not.toBe(0);
+      expect(controller.handDriven('t1')).toBe(false);
+    });
+  });
+
   it('locks the slider while a plan runs', async () => {
     buildEngine();
     await runPlan();
