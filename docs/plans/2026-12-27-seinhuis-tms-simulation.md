@@ -49,11 +49,11 @@
 
 **Security flag:** none
 
-- [ ] **Step 1: Tests:** `driverContract('simulated', …)` passes; devices are online right after start; `throwSwitch` resolves and then reports the position via `onPosition`; setSpeed/setLight resolve; `driverInfos(true)` is only Simulated, `driverInfos(false)` has no Simulated.
-- [ ] **Step 2:** `npx vitest run server/src/drivers/simulated` → FAIL.
-- [ ] **Step 3:** implement; `onChange` after configure so statuses refresh.
-- [ ] **Step 4:** → PASS; also `npx vitest run server/src/drivers` and `npx tsc -p server`.
-- [ ] **Step 5: Commit** `Drivers: a simulated driver for test mode`.
+- [x] **Step 1: Tests:** `driverContract('simulated', …)` passes; devices are online right after start; `throwSwitch` resolves and then reports the position via `onPosition`; setSpeed/setLight resolve; `driverInfos(true)` is only Simulated, `driverInfos(false)` has no Simulated.
+- [x] **Step 2:** `npx vitest run server/src/drivers/simulated` → FAIL.
+- [x] **Step 3:** implement; `onChange` after configure so statuses refresh.
+- [x] **Step 4:** → PASS; also `npx vitest run server/src/drivers` and `npx tsc -p server`.
+- [x] **Step 5: Commit** `Drivers: a simulated driver for test mode`.
 
 ### Task 3: Time estimate from the drawing
 
@@ -81,7 +81,7 @@
 
 **Security flag:** security (new commands: PIN and input checks)
 
-- [ ] **Step 1: Tests:** both new messages need the PIN and validate input (unknown train, factor not in SPEED_UPS, cellsPerSecond out of 0.1–20, non-numbers); both refused with "only in test mode" outside it; `setSpeedUp` changes `State.simulation.speedUp` and a running leg arrives sooner (FakeClock base); `estimateTimings` keeps existing times, adds missing ones, clears `timingsStale` only when nothing is missing, then `startPlan` runs; `State.simulation` is null outside test mode; `simulateMode`/`simulationDir`.
+- [ ] **Step 1: Tests:** both new messages need the PIN and validate input (unknown train, factor not in SPEED_UPS, cellsPerSecond out of 0.1–20, non-numbers); both refused with "only in test mode" outside it; `setSpeedUp` changes `State.simulation.speedUp` and a running leg arrives sooner (FakeClock base); `estimateTimings` keeps existing times, adds missing ones, clears `timingsStale` only when nothing is missing, then `startPlan` runs; `State.simulation` is null outside test mode; `simulateMode`/`simulationDir`. A config naming the `simulated` driver is refused ("unknown driver") when loaded with `driverInfos(false)`, and a real driver is refused with `driverInfos(true)`.
 - [ ] **Step 2:** run those test files → FAIL.
 - [ ] **Step 3:** implement; main.ts in test mode: data dir = `simulationDir(dataDir(env))`, drivers `[new SimulatedDriver()]`, infos `driverInfos(true)`, a `ScaledClock(systemClock)` passed to the controller, no MQTT/advertiser created, and the console line. Grep the engine and controller for a global `setTimeout`/`Date.now`/`performance.now` on the engine's time path and route it through the clock.
 - [ ] **Step 4:** → PASS; `npm test && npx tsc -p server && npx tsc -p web` (shared contract: State).
