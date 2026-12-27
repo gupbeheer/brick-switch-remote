@@ -229,6 +229,16 @@ describe('TrackEditor', () => {
     expect(button('Save').disabled).toBe(false);
   });
 
+  it('keeps the draft when the server refuses a save that drops a block in use', () => {
+    const { update } = editor();
+    tap(0, 0);
+    click('Save');
+    update(layout(), 'block Main is used by plan Red');
+    expect(tracks(0, 0)).toBe(1);
+    expect(button('Save').disabled).toBe(false);
+    expect(screen.queryByText('The layout was changed elsewhere')).toBeNull();
+  });
+
   it('can save again after the connection was lost', () => {
     const send = vi.fn();
     const view = (connected: boolean) => (

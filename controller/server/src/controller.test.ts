@@ -1768,6 +1768,36 @@ describe('engine', () => {
     expect(controller.state().errors).toContain('t1: removed from the drawing by a layout change');
   });
 
+  it('refuses a layout save that removes a block a plan or a signal rule uses', async () => {
+    buildEngine(siding(), { lights: [lamp('red'), lamp('green')] });
+    await controller.savePlan({ ...toMain, steps: [...toMain.steps, { kind: 'wait', seconds: 5 }, ...toMain.steps] });
+    const rules: SignalConfig['rules'] = [{ aspect: 'go', when: [{ kind: 'block', blockId: 'main', state: 'free' }] }];
+    await controller.saveSignal(signal({ name: 'S1', mode: 'auto', rules }));
+    controller.placeTrain('t2', 'main', 4, 1, 2);
+    const layout = siding();
+    const withoutMain = { ...layout, blocks: layout.blocks.filter((b) => b.id !== 'main') };
+    await expect(controller.saveLayout(withoutMain, 1)).rejects.toThrow('block Main is used by plan t1, signal S1');
+    await controller.deleteSignal('g1');
+    await expect(controller.saveLayout(withoutMain, 1)).rejects.toThrow('block Main is used by plan t1');
+    await controller.saveSignal(signal({ name: 'S1', mode: 'auto', rules }));
+    await controller.deletePlan('t1');
+    await expect(controller.saveLayout(withoutMain, 1)).rejects.toThrow('block Main is used by signal S1');
+    // Nothing was saved, and the engine kept its train in Main.
+    expect(savedLayouts).toEqual([]);
+    expect(controller.state().layout.version).toBe(1);
+    expect(controller.state().engine.trains.t2!.place?.blockId).toBe('main');
+    expect(controller.state().errors).toEqual([]);
+  });
+
+  it('saves a layout that keeps a used block under another name', async () => {
+    buildEngine();
+    await controller.savePlan(toMain);
+    const layout = siding();
+    const renamed = { ...layout, blocks: layout.blocks.map((b) => (b.id === 'main' ? { ...b, name: 'Mainline' } : b)) };
+    await controller.saveLayout(renamed, 1);
+    expect(controller.state().layout.blocks.find((b) => b.id === 'main')!.name).toBe('Mainline');
+  });
+
   it('saves calibrated times, replacing older ones with the same key, and clears stale', async () => {
     const layout = siding();
     const old = timingsFor(layout, HOME, 'main');

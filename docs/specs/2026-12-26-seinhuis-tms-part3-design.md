@@ -173,6 +173,12 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
 - A train deleted, or a block on a reserved route changed by a layout save, stops its
   plan. A layout save that removes a placed train's block, or its cell from that block, unplaces it (with a message).
   A planned train that keeps its place is reported as "plan stopped by a layout change".
+- A layout save that drops a block (by id) that a plan's `driveTo` step or a signal's block
+  condition uses is refused with "block <name> is used by <users>", e.g. "block Main is
+  used by plan Red, signal S1" (plans by their train's name, each user once; the name is
+  the block's in the current layout). Nothing is saved and the engine is not told. Renaming
+  a block keeps its id and is accepted. The refusal shows as the page's error alert, and
+  the editor keeps the draft.
 
 ## Signals
 

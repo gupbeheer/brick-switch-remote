@@ -753,6 +753,7 @@ export class Controller {
         lightIds: new Set(this.#config.lights.map((l) => l.id)),
         signalIds: new Set(this.#config.signals.map((s) => s.id)),
       });
+      this.#refuseBlocksInUse(next);
       // The server knows where the manual switches are; a draft may be older than the last tap.
       for (const cell of next.cells) {
         if (cell.kind === 'manualSwitch') cell.manualPosition = this.#manualSwitch(cell.x, cell.y)?.manualPosition ?? null;
@@ -760,6 +761,23 @@ export class Controller {
       await this.#commitLayout({ ...next, version: this.#layout.version + 1 });
       this.#engine.layoutChanged();
     });
+  }
+
+  /** Refuses a layout that drops a block a plan step or a signal rule still uses. */
+  #refuseBlocksInUse(next: Layout): void {
+    const kept = new Set(next.blocks.map((b) => b.id));
+    for (const block of this.#layout.blocks) {
+      if (kept.has(block.id)) continue;
+      const users = [
+        ...this.#config.plans
+          .filter((plan) => plan.steps.some((step) => step.kind === 'driveTo' && step.blockId === block.id))
+          .map((plan) => `plan ${this.#trainName(plan.trainId)}`),
+        ...this.#config.signals
+          .filter((item) => item.rules.some((rule) => rule.when.some((c) => c.kind === 'block' && c.blockId === block.id)))
+          .map((item) => `signal ${item.name}`),
+      ];
+      if (users.length > 0) throw new Error(`block ${block.name} is used by ${[...new Set(users)].join(', ')}`);
+    }
   }
 
   /** Records where a switch was put by hand; the version stays, so a draft can still be saved. */
