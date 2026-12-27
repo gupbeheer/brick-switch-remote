@@ -5,7 +5,7 @@ import type { PlanConfig, Step, Timing, TrainConfig } from '../drivers/types.ts'
 import {
   DEFAULT_CLASS_SPEEDS, paths, type Block, type Cell, type Hand, type Layout, type Point, type SpeedClass,
 } from '../layout/geometry.ts';
-import { Engine, type EngineHost } from './engine.ts';
+import { Engine, stuckGroups, type EngineHost } from './engine.ts';
 import { findRoute, placeKey, portKey, type Place } from './graph.ts';
 import { FakeClock } from './positions.ts';
 
@@ -768,7 +768,7 @@ describe('waiting for each other', () => {
     expect(ctx.reports).toEqual([text]);
   });
 
-  it('two circles that share trains are both reported, and every train in one is told', async () => {
+  it('circles that share trains are one group, reported once', async () => {
     const layout = oval();
     // Red needs East (Blue); Blue needs South, West (Green) and North (Red); Green needs North (Red).
     const ctx = setup(layout,
@@ -791,16 +791,45 @@ describe('waiting for each other', () => {
     expect(ctx.reports).toEqual([]);
     ctx.engine.startPlan('t2');
     await ctx.advance(10);
-    const two = 'Blue train and Red train are waiting for each other';
-    const three = 'Blue train, Green train and Red train are waiting for each other';
-    expect(waiting(ctx, 't1')).toBe(two);
-    expect(waiting(ctx, 't2')).toBe(two);
-    expect(waiting(ctx, 't3')).toBe(three);
-    expect([...ctx.reports].sort()).toEqual([two, three].sort());
-    // Retries report neither again; nothing moves.
+    // The train that closed it first, then the others in config order.
+    const text = 'Blue train, Red train and Green train are waiting for each other';
+    for (const id of ['t1', 't2', 't3']) expect(waiting(ctx, id)).toBe(text);
+    expect(ctx.reports).toEqual([text]);
+    // Retries report it not again; nothing moves.
     await ctx.advance(5000);
-    expect(ctx.reports).toHaveLength(2);
+    expect(ctx.reports).toEqual([text]);
     for (const id of ['t1', 't2', 't3']) expect(ctx.departures(id)).toEqual([]);
+  });
+
+  it('three trains that all wait on each other are one group, reported again only as it grows', async () => {
+    const layout = oval();
+    // Each drives to the block behind it, so each needs the blocks of both others.
+    const ctx = setup(layout,
+      [
+        train('t1', 'Red train', timingsFor(layout, NORTH, 'west')),
+        train('t2', 'Blue train', timingsFor(layout, OVAL_EAST, 'north')),
+        train('t3', 'Green train', timingsFor(layout, SOUTH, 'east')),
+      ],
+      [
+        { trainId: 't1', steps: [driveTo('west')], repeat: false },
+        { trainId: 't2', steps: [driveTo('north')], repeat: false },
+        { trainId: 't3', steps: [driveTo('east')], repeat: false },
+      ]);
+    ctx.engine.place('t1', 'north', NORTH.x, NORTH.y, NORTH.toward);
+    ctx.engine.place('t2', 'east', OVAL_EAST.x, OVAL_EAST.y, OVAL_EAST.toward);
+    ctx.engine.place('t3', 'south', SOUTH.x, SOUTH.y, SOUTH.toward);
+    ctx.engine.startPlan('t1');
+    ctx.engine.startPlan('t2');
+    await ctx.advance(10);
+    ctx.engine.startPlan('t3');
+    await ctx.advance(10);
+    // Red and Blue wait on each other before Green starts.
+    const pair = 'Blue train and Red train are waiting for each other';
+    const text = 'Green train, Red train and Blue train are waiting for each other';
+    for (const id of ['t1', 't2', 't3']) expect(waiting(ctx, id)).toBe(text);
+    expect(ctx.reports).toEqual([pair, text]);
+    await ctx.advance(5000);
+    expect(ctx.reports).toEqual([pair, text]);
   });
 
   it('a train that waits on a circle without being in it keeps its own text', async () => {
@@ -915,5 +944,32 @@ describe('waiting for each other', () => {
     expect(ctx.engine.state().trains.t2.place).toEqual(NORTH);
     expect(waiting(ctx, 't3')).toBe('waiting for North (Blue train)');
     expect(ctx.reports).toEqual([]);
+  });
+});
+
+describe('stuckGroups', () => {
+  const graph = (edges: Record<string, string[]>) => (id: string) => edges[id] ?? [];
+
+  it('finds a dense group and a separate pair, each once, with no cap', () => {
+    const dense = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const edges: Record<string, string[]> = { g: ['h'], h: ['g'] };
+    for (const id of dense) edges[id] = dense.filter((other) => other !== id);
+    const groups = stuckGroups([...dense, 'g', 'h'], graph(edges), null);
+    expect(groups).toEqual([dense, ['g', 'h']]);
+  });
+
+  it('puts the closer first, then config order, and leaves out trains that only wait on a group', () => {
+    const waits = graph({ a: ['b'], b: ['c'], c: ['a'], d: ['a'] });
+    expect(stuckGroups(['a', 'b', 'c', 'd'], waits, 'c')).toEqual([['c', 'a', 'b']]);
+    expect(stuckGroups(['a', 'b', 'c', 'd'], waits, 'd')).toEqual([['a', 'b', 'c']]);
+  });
+
+  it('gives one group for three trains that all wait on each other', () => {
+    const waits = graph({ a: ['b', 'c'], b: ['a', 'c'], c: ['a', 'b'] });
+    expect(stuckGroups(['a', 'b', 'c'], waits, null)).toEqual([['a', 'b', 'c']]);
+  });
+
+  it('finds no group in a chain', () => {
+    expect(stuckGroups(['a', 'b', 'c'], graph({ a: ['b'], b: ['c'] }), null)).toEqual([]);
   });
 });
