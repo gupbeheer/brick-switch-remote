@@ -7,7 +7,8 @@ import {
   blockOf, findRoute, nextBlock, placeKey, portKey, reversed, type Place, type Port, type Route,
 } from './graph.ts';
 import { systemClock, TimingSource, type Clock, type PositionEvents, type PositionSource } from './positions.ts';
-import { passTimes, type SensorPass } from './sensors.ts';
+import { SENSOR_FIELDS } from '../drivers/fields.ts';
+import { passTimes, pickTrain, type SensorPass } from './sensors.ts';
 import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
 
 /** What the engine needs from the controller. It never touches drivers itself. */
@@ -110,6 +111,12 @@ interface Leg {
   passes: SensorPass[];
   /** On the engine's clock; null until it departs. */
   departedAt: number | null;
+  /** The passes not anchored yet, in order. */
+  pending: SensorPass[];
+  /** The sum of the shifts of its events, in ms. */
+  shift: number;
+  /** The last accepted hit; before it, the departure counts. */
+  lastAnchor: { sensorId: string; at: number; pass: SensorPass } | null;
   finish(result: LegResult): void;
   fail(error: unknown): void;
 }
@@ -156,6 +163,10 @@ export class Engine {
   private readonly reserved = new Map<string, string>();
   /** Groups of trains waiting for each other, in the order shown, by their sorted ids. */
   private readonly circles = new Map<string, string[]>();
+  /** Per block, when a sensor in it last anchored a train. */
+  private readonly blockHits = new Map<string, number>();
+  /** Sensors not on the drawing that were reported, until the drawing changes. */
+  private readonly undrawnReported = new Set<string>();
 
   constructor(host: EngineHost, clock: Clock = systemClock, source?: PositionSource) {
     this.host = host;
@@ -334,6 +345,9 @@ export class Engine {
         resume: null,
         passes: [],
         departedAt: null,
+        pending: [],
+        shift: 0,
+        lastAnchor: null,
         finish: (result) => {
           if (leg.done) return;
           leg.done = true;
@@ -540,6 +554,7 @@ export class Engine {
 
   /** Stops trains whose route lost a block; unplaces trains whose block or stop point is gone. */
   layoutChanged(): void {
+    this.undrawnReported.clear();
     const layout = this.host.layout();
     const blocks = new Map(layout.blocks.map((b) => [b.id, b]));
     const removed = new Set<string>();
@@ -990,6 +1005,7 @@ export class Engine {
     this.guard(() => {
       leg.passes = passTimes(this.host.layout(), leg.route, record.place!, leg.schedule);
     });
+    leg.pending = [...leg.passes];
     leg.departedAt = this.clock.now();
     this.guard(() => this.host.legStarted?.(trainId, leg.passes));
     // The host may have stopped the train inside the hook.
@@ -999,8 +1015,85 @@ export class Engine {
   }
 
   /** A sensor saw a train at `at` on the engine's clock. */
-  sensorHit(_sensorId: string, _at: number): void {
-    // Filled in by the hit handling.
+  sensorHit(sensorId: string, at: number): void {
+    this.guard(() => this.handleHit(sensorId, at));
+  }
+
+  private handleHit(sensorId: string, at: number): void {
+    const sensor = this.host.config().sensors.find((s) => s.id === sensorId);
+    if (!sensor) return;
+    const layout = this.host.layout();
+    const drawn = layout.sensors.find((s) => s.sensorId === sensorId);
+    if (!drawn) {
+      if (this.undrawnReported.has(sensorId)) return;
+      this.undrawnReported.add(sensorId);
+      this.host.report(`Sensor ${sensor.name} is not on the track drawing`);
+      return;
+    }
+
+    const candidates: Array<{ trainId: string; passAt: number; lastAnchorAt: number }> = [];
+    for (const [trainId, { leg }] of this.trains) {
+      if (!leg || leg.phase !== 'moving' || leg.departedAt === null) continue;
+      const pass = leg.pending.find((p) => p.sensorId === sensorId);
+      if (!pass) continue;
+      candidates.push({
+        trainId, passAt: leg.departedAt + pass.at + leg.shift, lastAnchorAt: leg.lastAnchor?.at ?? leg.departedAt,
+      });
+    }
+    const winner = pickTrain(candidates, at);
+    if (winner !== null) {
+      this.anchor(winner, sensorId, at);
+      return;
+    }
+
+    if (this.positionsUnknown()) return;
+    const blockId = layout.blocks.find((b) => b.cells.some((c) => c.x === drawn.x && c.y === drawn.y))?.id;
+    if (blockId !== undefined) {
+      if (this.trainStandsIn(blockId)) return;
+      const last = this.blockHits.get(blockId);
+      if (last !== undefined && at - last < this.debounceOf(sensor.settings)) return;
+    }
+    this.host.emergencyStop(`Sensor ${sensor.name} saw a train no plan expects. Every train is stopped.`);
+  }
+
+  /** The hit belongs to this train's leg: its events still to come move by the difference. */
+  private anchor(trainId: string, sensorId: string, at: number): void {
+    const leg = this.trains.get(trainId)!.leg!;
+    const index = leg.pending.findIndex((p) => p.sensorId === sensorId);
+    const pass = leg.pending[index];
+    const delta = at - (leg.departedAt! + pass.at + leg.shift);
+    leg.shift += delta;
+    leg.pending = leg.pending.slice(index + 1);
+    leg.lastAnchor = { sensorId, at, pass };
+    this.blockHits.set(pass.blockId, at);
+    // Events now in the past fire inside the shift: the leg may have ended there, so touch
+    // nothing of it after this without checking `record.leg === leg` first.
+    this.source.shift(trainId, delta);
+  }
+
+  /** A train calibrates, or moves without a leg: where trains are is not known well enough. */
+  private positionsUnknown(): boolean {
+    for (const record of this.trains.values()) if (record.calibration) return true;
+    const speeds = this.host.speeds();
+    return this.host.config().trains.some((train) => {
+      const record = this.trains.get(train.id);
+      return (speeds[train.id] ?? 0) !== 0 && !record?.leg && !record?.calibration;
+    });
+  }
+
+  /** A train has its place in the block and neither drives a leg there nor calibrates. */
+  private trainStandsIn(blockId: string): boolean {
+    for (const record of this.trains.values()) {
+      if (record.place?.blockId !== blockId || record.calibration) continue;
+      if (record.leg?.phase !== 'moving') return true;
+    }
+    return false;
+  }
+
+  private debounceOf(settings: Record<string, unknown>): number {
+    const value = settings.debounceMs;
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+    return SENSOR_FIELDS.find((f) => f.key === 'debounceMs')!.default as number;
   }
 
   /** Tells the host a leg that departed is over; call once per leg, wherever it ends. */

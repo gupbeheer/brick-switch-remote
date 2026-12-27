@@ -54,11 +54,22 @@ function oval(): Layout {
   };
 }
 
+/** The siding layout with w1 replaced by a manual switch of unknown position. */
+function manual(): Layout {
+  const base = siding();
+  return {
+    ...base,
+    cells: base.cells.map((cell): Cell => (cell.switchId === 'w1'
+      ? { x: 2, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: null }
+      : cell)),
+  };
+}
+
 const NORTH: Place = { blockId: 'north', x: 2, y: 0, toward: 2 };
 const HOME: Place = { blockId: 'home', x: 4, y: 4, toward: 6 };
 
-/** A loop with a passing siding; the switch at (2,1) is manual with an unknown position. */
-function manual(): Layout {
+/** A loop with a passing siding between switches w1 at (2,1) and w2 at (6,1); sensor s1 at (4,1) in Main. */
+function siding(): Layout {
   const list: Array<[number, number, Point, Point]> = [
     [3, 1, 6, 2], [4, 1, 6, 2], [5, 1, 6, 2],
     [3, 2, 7, 2], [4, 2, 6, 2], [5, 2, 6, 1],
@@ -69,7 +80,7 @@ function manual(): Layout {
   return {
     version: 1, width: 16, height: 16,
     cells: [
-      { x: 2, y: 1, kind: 'manualSwitch', rotation: 0, hand: 'right', manualPosition: null },
+      { x: 2, y: 1, kind: 'switch', rotation: 0, hand: 'right', switchId: 'w1' },
       { x: 6, y: 1, kind: 'switch', rotation: 4, hand: 'left', switchId: 'w2' },
       ...list.map((p) => piece(...p)),
     ],
@@ -100,10 +111,16 @@ const train = (id: string, name: string, timings: Timing[]): TrainConfig => ({
   id, name, deviceId: `d-${id}`, settings: {}, classSpeeds: DEFAULT_CLASS_SPEEDS, timings, timingsStale: false,
 });
 
-const sensors: SensorConfig[] = [{ id: 's1', name: 'Sensor 1', deviceId: 'd-sensors', settings: {} }];
+const gate: SensorConfig = { id: 's1', name: 'Gate', deviceId: 'd-sensors', settings: { debounceMs: 2000 } };
 
 async function flush(): Promise<void> {
   for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+
+function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => (resolve = r));
+  return { promise, resolve };
 }
 
 interface Options {
@@ -111,13 +128,28 @@ interface Options {
   layout?: Layout;
   from?: Place;
   to?: string;
+  /** Replaces the layout's sensors. */
+  drawn?: Layout['sensors'];
+  sensors?: SensorConfig[];
+  /** More trains in the config, not placed. */
+  others?: TrainConfig[];
+  /** Gives t1 the plan [driveTo `to`]. */
+  plan?: boolean;
   /** Runs inside the host's legStarted, after it is recorded. */
   onLegStarted?: (engine: Engine) => void;
 }
 
-function setup({ source, layout = oval(), from = NORTH, to = 'south', onLegStarted }: Options = {}) {
+function setup({
+  source, layout: base = oval(), from = NORTH, to = 'south', drawn, sensors = [gate], others = [], plan = false, onLegStarted,
+}: Options = {}) {
+  const layout: Layout = drawn ? { ...base, sensors: drawn } : base;
   const clock = new FakeClock();
-  const config: Config = { ...emptyConfig(), trains: [train('t1', 'Train 1', timingsFor(layout, from, to))], sensors };
+  const config: Config = {
+    ...emptyConfig(),
+    trains: [train('t1', 'Train 1', timingsFor(layout, from, to)), ...others],
+    sensors,
+    plans: plan ? [{ trainId: 't1', steps: [{ kind: 'driveTo', blockId: to }], repeat: false }] : [],
+  };
   const positions: Record<string, Position | null> = {};
   const speeds: Record<string, number> = {};
   const drives: Array<[number, number]> = [];
@@ -125,6 +157,25 @@ function setup({ source, layout = oval(), from = NORTH, to = 'south', onLegStart
   const ended: Array<{ at: number; trainId: string }> = [];
   const emergencies: string[] = [];
   const reports: string[] = [];
+  const ctx = {
+    clock, started, ended, emergencies, reports, drives, speeds,
+    engine: undefined as unknown as Engine,
+    /** Held throws wait for this. */
+    switchGate: Promise.resolve() as Promise<void>,
+    async advance(ms: number): Promise<void> {
+      await flush();
+      for (let i = 0; i < ms; i++) {
+        clock.advance(1);
+        await flush();
+      }
+    },
+    /** Advances to `at` on the clock, then the sensor sees a train. */
+    async hit(sensorId: string, at: number): Promise<void> {
+      await ctx.advance(at - clock.now());
+      ctx.engine.sensorHit(sensorId, at);
+      await flush();
+    },
+  };
   const host: EngineHost = {
     config: () => config,
     layout: () => layout,
@@ -132,9 +183,10 @@ function setup({ source, layout = oval(), from = NORTH, to = 'south', onLegStart
     speeds: () => speeds,
     drive: async (trainId, percent) => {
       speeds[trainId] = percent;
-      drives.push([clock.now(), percent]);
+      if (trainId === 't1') drives.push([clock.now(), percent]);
     },
     throwSwitch: async (switchId, position) => {
+      await ctx.switchGate;
       positions[switchId] = position;
     },
     setManualSwitch: async () => {},
@@ -148,24 +200,15 @@ function setup({ source, layout = oval(), from = NORTH, to = 'south', onLegStart
     },
     legStarted: (trainId, passes) => {
       started.push({ at: clock.now(), trainId, passes: [...passes] });
-      onLegStarted?.(engine);
+      onLegStarted?.(ctx.engine);
     },
     legEnded: (trainId) => {
       ended.push({ at: clock.now(), trainId });
     },
   };
-  const engine = new Engine(host, clock, source?.(clock));
-  engine.place('t1', from.blockId, from.x, from.y, from.toward);
-  return {
-    clock, engine, started, ended, emergencies, reports, drives,
-    async advance(ms: number): Promise<void> {
-      await flush();
-      for (let i = 0; i < ms; i++) {
-        clock.advance(1);
-        await flush();
-      }
-    },
-  };
+  ctx.engine = new Engine(host, clock, source?.(clock));
+  ctx.engine.place('t1', from.blockId, from.x, from.y, from.toward);
+  return ctx;
 }
 
 describe('engine state for sensors', () => {
@@ -261,5 +304,155 @@ describe('leg hooks', () => {
     expect(ctx.engine.state().reserved).toEqual({});
     expect(ctx.started).toHaveLength(1);
     expect(ctx.ended).toEqual([{ at: 0, trainId: 't1' }]);
+  });
+});
+
+/** When braking starts: the first step down after the ramp into South (crawl) is done. */
+function firstBrake(drives: Array<[number, number]>): number | undefined {
+  const crawl = DEFAULT_CLASS_SPEEDS.crawl;
+  const reached = drives.findIndex(([, percent]) => percent === crawl);
+  return drives.slice(reached + 1).find(([, percent]) => percent < crawl)?.[0];
+}
+
+const SOUTH_STOP: Place = { blockId: 'south', x: 2, y: 4, toward: 6 };
+const EMERGENCY = 'Sensor Gate saw a train no plan expects. Every train is stopped.';
+
+describe('sensor hits', () => {
+  it('an expected hit anchors and moves the brake and stop', async () => {
+    const ctx = setup({ plan: true });
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 2300);
+    await ctx.advance(3000);
+    // Without the hit it brakes at 4000 and stops at 4500.
+    expect(firstBrake(ctx.drives)).toBe(4300);
+    expect(ctx.drives.at(-1)).toEqual([4800, 0]);
+    expect(ctx.ended).toEqual([{ at: 4800, trainId: 't1' }]);
+    expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('an early hit moves the brake and stop earlier', async () => {
+    const ctx = setup({ plan: true });
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 1700);
+    await ctx.advance(3000);
+    expect(firstBrake(ctx.drives)).toBe(3700);
+    expect(ctx.drives.at(-1)).toEqual([4200, 0]);
+    expect(ctx.ended).toEqual([{ at: 4200, trainId: 't1' }]);
+    expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
+    expect(ctx.emergencies).toEqual([]);
+  });
+
+  it('a hit just outside the window stops everything', async () => {
+    const ctx = setup({ plan: true });
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 499);
+    expect(ctx.emergencies).toEqual([EMERGENCY]);
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('a hit just inside the window anchors', async () => {
+    const ctx = setup({ plan: true });
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 500);
+    await ctx.advance(5000);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.ended).toEqual([{ at: 3000, trainId: 't1' }]);
+  });
+
+  it('a hit while the train still switches is unexpected', async () => {
+    const ctx = setup({
+      layout: siding(), from: HOME, to: 'siding', drawn: [{ x: 3, y: 2, sensorId: 's1' }], plan: true,
+    });
+    const held = deferred();
+    ctx.switchGate = held.promise;
+    ctx.engine.startPlan('t1');
+    await ctx.advance(100);
+    expect(ctx.started).toEqual([]);
+    ctx.engine.sensorHit('s1', 100);
+    expect(ctx.emergencies).toEqual([EMERGENCY]);
+    held.resolve();
+    await ctx.advance(0);
+  });
+
+  it('a hit during calibration is ignored', async () => {
+    const ctx = setup();
+    await ctx.engine.calibrate('t1', 'start');
+    await ctx.hit('s1', 1500);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.reports).toEqual([]);
+    await ctx.engine.calibrate('t1', 'stop');
+  });
+
+  it('a hit while a train is driven by hand is ignored', async () => {
+    const ctx = setup({ others: [train('t2', 'Train 2', [])] });
+    ctx.speeds.t2 = 30;
+    await ctx.hit('s1', 1000);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('a train with speed 0 and no leg does not hide a hit', async () => {
+    const ctx = setup({ others: [train('t2', 'Train 2', [])] });
+    ctx.speeds.t2 = 0;
+    await ctx.hit('s1', 1000);
+    expect(ctx.emergencies).toEqual([EMERGENCY]);
+  });
+
+  it('a hit in a block where a train stands is ignored', async () => {
+    const ctx = setup({ drawn: [{ x: 3, y: 0, sensorId: 's1' }] });
+    await ctx.hit('s1', 1000);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it("a long train's second hit is ignored", async () => {
+    const ctx = setup({ plan: true });
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 2000);
+    await ctx.hit('s1', 3000);
+    expect(ctx.emergencies).toEqual([]);
+    // One anchor at the pass time: brake and stop stay where they were.
+    await ctx.hit('s1', 4100);
+    expect(ctx.engine.state().trains.t1.at).toBe('south');
+    expect(ctx.emergencies).toEqual([EMERGENCY]);
+    await ctx.advance(1000);
+    expect(ctx.ended).toEqual([{ at: 4500, trainId: 't1' }]);
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('a sensor that is not drawn is reported once', async () => {
+    const ctx = setup({ sensors: [gate, { id: 's2', name: 'Gate 2', deviceId: 'd-sensors', settings: {} }] });
+    await ctx.hit('s2', 100);
+    await ctx.hit('s2', 5000);
+    expect(ctx.reports).toEqual(['Sensor Gate 2 is not on the track drawing']);
+    expect(ctx.emergencies).toEqual([]);
+  });
+
+  it('a sensor that is not in Settings is ignored silently', async () => {
+    const ctx = setup({ drawn: [{ x: 4, y: 2, sensorId: 'gone' }] });
+    await ctx.hit('gone', 100);
+    expect(ctx.reports).toEqual([]);
+    expect(ctx.emergencies).toEqual([]);
+  });
+
+  it('a shift into the past ends the leg inside sensorHit', async () => {
+    const ctx = setup({
+      plan: true,
+      drawn: [{ x: 2, y: 4, sensorId: 's3' }],
+      sensors: [{ id: 's3', name: 'Gate 3', deviceId: 'd-sensors', settings: { debounceMs: 2000 } }],
+    });
+    ctx.engine.startPlan('t1');
+    await ctx.advance(0);
+    expect(ctx.started[0].passes).toEqual([{ sensorId: 's3', blockId: 'south', step: 2, at: 4500 }]);
+    await ctx.advance(4400);
+    expect(() => ctx.engine.sensorHit('s3', 4400)).not.toThrow();
+    expect(ctx.ended).toEqual([{ at: 4400, trainId: 't1' }]);
+    expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
+    await ctx.advance(1000);
+    expect(ctx.ended).toHaveLength(1);
+    expect(ctx.reports).toEqual([]);
+    expect(ctx.emergencies).toEqual([]);
   });
 });
