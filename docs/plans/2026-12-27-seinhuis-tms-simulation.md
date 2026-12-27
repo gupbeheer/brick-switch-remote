@@ -65,11 +65,11 @@
 
 **Security flag:** none
 
-- [ ] **Step 1: Tests:** on the oval and siding layouts used by engine tests: every timing key appears once, and `schedule` for every route between stop points finds all its times (no "calibrate …"); a block of 4 cells at speed 50 with cellsPerSecond 2 gives `block` 4000 ms; a stop point's cell counts half; a switch inside a block gives one `block` entry per switch position; ms ≥ 1 and whole.
-- [ ] **Step 2:** `npx vitest run server/src/engine/estimate.test.ts` → FAIL.
-- [ ] **Step 3:** implement with the graph's own walking rules (do not copy switch logic if graph.ts exports a walker; if it doesn't, export one from graph.ts without changing its behaviour).
-- [ ] **Step 4:** → PASS; `npx vitest run server/src/engine` and `npx tsc -p server`.
-- [ ] **Step 5: Commit** `Engine: estimate block times from the drawing`.
+- [x] **Step 1: Tests:** on the oval and siding layouts used by engine tests: every timing key appears once, and `schedule` for every route between stop points finds all its times (no "calibrate …"); a block of 4 cells at speed 50 with cellsPerSecond 2 gives `block` 4000 ms; a stop point's cell counts half; a switch inside a block gives one `block` entry per switch position; ms ≥ 1 and whole.
+- [x] **Step 2:** `npx vitest run server/src/engine/estimate.test.ts` → FAIL.
+- [x] **Step 3:** implement with the graph's own walking rules (do not copy switch logic if graph.ts exports a walker; if it doesn't, export one from graph.ts without changing its behaviour).
+- [x] **Step 4:** → PASS; `npx vitest run server/src/engine` and `npx tsc -p server`.
+- [x] **Step 5: Commit** `Engine: estimate block times from the drawing`.
 
 ### Task 4: Test mode wiring (server)
 
@@ -81,7 +81,7 @@
 
 **Security flag:** security (new commands: PIN and input checks)
 
-- [ ] **Step 1: Tests:** both new messages need the PIN and validate input (unknown train, factor not in SPEED_UPS, cellsPerSecond out of 0.1–20, non-numbers); both refused with "only in test mode" outside it; `setSpeedUp` changes `State.simulation.speedUp` and a running leg arrives sooner (FakeClock base); `estimateTimings` keeps existing times, adds missing ones, clears `timingsStale` only when nothing is missing, then `startPlan` runs; `State.simulation` is null outside test mode; `simulateMode`/`simulationDir`. A config naming the `simulated` driver is refused ("unknown driver") when loaded with `driverInfos(false)`, and a real driver is refused with `driverInfos(true)`.
+- [ ] **Step 1: Tests:** both new messages need the PIN and validate input (unknown train, factor not in SPEED_UPS, cellsPerSecond out of 0.1–20, non-numbers); both refused with "only in test mode" outside it; `setSpeedUp` changes `State.simulation.speedUp` and a running leg arrives sooner (FakeClock base); `estimateTimings` keeps existing times, adds missing ones, clears `timingsStale` only when nothing is missing ("missing" means a key `estimateTimings` produces that the train has no time for; turn-round departures that no time can cover do not count), then `startPlan` runs; cellsPerSecond is checked to be in 0.1–20 before `estimateTimings` is called; `State.simulation` is null outside test mode; `simulateMode`/`simulationDir`. A config naming the `simulated` driver is refused ("unknown driver") when loaded with `driverInfos(false)`, and a real driver is refused with `driverInfos(true)`.
 - [ ] **Step 2:** run those test files → FAIL.
 - [ ] **Step 3:** implement; main.ts in test mode: data dir = `simulationDir(dataDir(env))`, drivers `[new SimulatedDriver()]`, infos `driverInfos(true)`, a `ScaledClock(systemClock)` passed to the controller, no MQTT/advertiser created, and the console line. Grep the engine and controller for a global `setTimeout`/`Date.now`/`performance.now` on the engine's time path and route it through the clock.
 - [ ] **Step 4:** → PASS; `npm test && npx tsc -p server && npx tsc -p web` (shared contract: State).

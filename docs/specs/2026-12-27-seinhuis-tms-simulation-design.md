@@ -30,7 +30,7 @@ Try a track, its switches, signals and plans before building it, with no real ha
 ## Times from the drawing
 - Pure function `estimateTimings(layout, classSpeeds, cellsPerSecond): Timing[]` (`server/src/engine/estimate.ts`). For every block it gives:
   - `block` for each way in → way out through the block,
-  - `stop` for each way in → each stop point it reaches facing on,
+  - `stop` for each way in → the nearest stop point it reaches facing on (one stop time per way in, as the `stop` key has no stop place),
   - `start` for each stop point → each way out ahead of it,
   with the same keys `schedule` looks up (see timing.ts). `ms = max(1, round(cells × 1000 / (cellsPerSecond × speed / 100)))`, where `cells` is the number of cells along that path inside the block (a stop or start counts the stop point's cell as half) and `speed` is the block's class speed for that train.
 - Command `estimateTimings {trainId, cellsPerSecond}` (PIN, test mode only, else refused with "only in test mode"; cellsPerSecond 0.1–20): adds the estimates for every key the train has no time for, keeps existing times, clears `timingsStale` only if nothing is missing afterwards, saves, broadcasts.
