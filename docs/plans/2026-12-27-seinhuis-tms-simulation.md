@@ -34,11 +34,11 @@
 
 **Security flag:** none
 
-- [ ] **Step 1: Tests** (over a FakeClock base): at factor 5, `now()` advances 500 per 100 base ms; a 1000 ms timer fires after 200 base ms; changing 1→10 halfway through a 1000 ms timer (after 500 base ms) fires it 50 base ms later; 10→1 likewise; `now()` is continuous across a change; clearTimeout before and after a change cancels; two timers keep their order; a timer set inside a firing timer works.
-- [ ] **Step 2:** run `npx vitest run server/src/engine/scaledClock.test.ts` → FAIL.
-- [ ] **Step 3:** implement (rebase `now` at each change; keep own timer list with scaled due times and reschedule base timers on change).
-- [ ] **Step 4:** same command → PASS; `npx tsc -p server`.
-- [ ] **Step 5: Commit** `Engine: a clock that can run faster`.
+- [x] **Step 1: Tests** (over a FakeClock base): at factor 5, `now()` advances 500 per 100 base ms; a 1000 ms timer fires after 200 base ms; changing 1→10 halfway through a 1000 ms timer (after 500 base ms) fires it 50 base ms later; 10→1 likewise; `now()` is continuous across a change; clearTimeout before and after a change cancels; two timers keep their order; a timer set inside a firing timer works.
+- [x] **Step 2:** run `npx vitest run server/src/engine/scaledClock.test.ts` → FAIL.
+- [x] **Step 3:** implement (rebase `now` at each change; keep own timer list with scaled due times and reschedule base timers on change).
+- [x] **Step 4:** same command → PASS; `npx tsc -p server`.
+- [x] **Step 5: Commit** `Engine: a clock that can run faster`.
 
 ### Task 2: Simulated driver
 
