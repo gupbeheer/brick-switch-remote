@@ -206,30 +206,51 @@ export class Engine {
 
   /** As `routeOf`, for the switch (motorised or manual) in the cell at x,y. */
   routeOfCell(x: number, y: number): string | null {
-    return this.routesOfCell(x, y)[0] ?? null;
+    return this.holdersOf(x, y)[0]?.trainId ?? null;
   }
 
-  /** Every train whose route or calibration path holds the switch in the cell at x,y. */
-  private routesOfCell(x: number, y: number): string[] {
+  /**
+   * The position the trains holding the switch in the cell at x,y need it in: null when none
+   * holds it, or when they do not agree on one known position.
+   */
+  neededPosition(x: number, y: number): { trainId: string; position: Position } | null {
+    const holders = this.holdersOf(x, y);
+    const position = holders[0]?.position ?? null;
+    if (position === null || holders.some((h) => h.position !== position)) return null;
+    return { trainId: holders[0].trainId, position };
+  }
+
+  /**
+   * Every train whose route or calibration path holds the switch in the cell at x,y, with
+   * the position it needs (null: unknown).
+   */
+  private holdersOf(x: number, y: number): Array<{ trainId: string; position: Position | null }> {
     const layout = this.host.layout();
-    const holders: string[] = [];
+    const cell = cellAt(layout, x, y);
+    if (cell?.kind !== 'switch' && cell?.kind !== 'manualSwitch') return [];
+    const holders: Array<{ trainId: string; position: Position | null }> = [];
     for (const [trainId, { leg, calibration }] of this.trains) {
       if (calibration) {
-        const cell = cellAt(layout, x, y);
-        const isSwitch = cell?.kind === 'switch' || cell?.kind === 'manualSwitch';
         const on = (path: Array<{ x: number; y: number }>): boolean => path.some((c) => c.x === x && c.y === y);
         const held = calibration.left.some((l) => this.reserved.get(l.blockId) === trainId && on(l.path));
-        if (isSwitch && (on(calibration.path) || held)) {
-          holders.push(trainId);
+        // The path follows the switches as they are, and nobody else may throw them.
+        if (on(calibration.path) || held) {
+          holders.push({ trainId, position: this.positionOf(cell) });
           continue;
         }
       }
       if (!leg || leg.phase === 'waiting') continue;
-      const needs = leg.route.switches.some((s) =>
+      const needed = leg.route.switches.find((s) =>
         s.x === x && s.y === y && this.reserved.get(blockOf(layout, s.x, s.y) ?? '') === trainId);
-      if (needs) holders.push(trainId);
+      if (needed) holders.push({ trainId, position: needed.position });
     }
     return holders;
+  }
+
+  /** How the switch in the cell is set now; null = unknown. */
+  private positionOf(cell: Cell): Position | null {
+    if (cell.kind === 'manualSwitch') return cell.manualPosition ?? null;
+    return (cell.switchId === undefined ? null : this.host.positions()[cell.switchId]) ?? null;
   }
 
   /**
@@ -708,7 +729,7 @@ export class Engine {
     for (const needed of leg.route.switches) {
       // A calibrating train may be driving over it: wait, as for a reserved block.
       for (;;) {
-        const holder = this.routesOfCell(needed.x, needed.y).find((id) => id !== trainId);
+        const holder = this.holdersOf(needed.x, needed.y).find((h) => h.trainId !== trainId)?.trainId;
         if (holder === undefined) break;
         this.setWaiting(record, `waiting for ${this.switchName(needed)} (${this.trainName(holder)})`);
         await new Promise<void>((wake) => (leg.wake = wake));

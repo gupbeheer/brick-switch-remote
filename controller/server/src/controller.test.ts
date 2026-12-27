@@ -1523,6 +1523,44 @@ describe('engine', () => {
     expect(controller.state().engine.trains.t1!.manualSwitch).toBeNull();
   });
 
+  it('throws a switch on the route of a train to the position the route needs', async () => {
+    buildEngine();
+    await runPlan();
+    const before = boxes.commands.length;
+    await controller.throwSwitch('s1', 'straight');
+    expect(controller.state().errors).toEqual([]);
+    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'straight']]);
+    await controller.throwSwitch('s1', 'turn');
+    expect(controller.state().errors).toContain('Yard is on the route of t1');
+    expect(boxes.commands.slice(before)).toHaveLength(1);
+    // The plan goes on.
+    clock.advance(10_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().engine.trains.t1!.place?.blockId).toBe('main');
+  });
+
+  it('records a manual switch on the route in the position the route needs', async () => {
+    buildEngine(manualSiding());
+    await runPlan();
+    await controller.setManualSwitch(2, 1, 'straight');
+    expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('straight');
+    await expect(controller.setManualSwitch(2, 1, 'turn')).rejects.toThrow('2,1 is on the route of t1');
+  });
+
+  it('throws a switch on the path of a calibrating train only to the position it has', async () => {
+    buildEngine();
+    boxes.positioned('s1', 'straight');
+    boards.positioned('s2', 'straight');
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    await controller.calibrate('t1', 'start');
+    const before = boxes.commands.length;
+    await controller.throwSwitch('s1', 'turn');
+    expect(controller.state().errors).toContain('Yard is on the route of t1');
+    await controller.throwSwitch('s1', 'straight');
+    expect(boxes.commands.slice(before)).toEqual([['throwSwitch', 's1', 'straight']]);
+    await controller.calibrate('t1', 'stop');
+  });
+
   it('stops every plan on stopAll', async () => {
     buildEngine();
     await runPlan();

@@ -131,9 +131,12 @@ engine's part to `State`, and gives the engine's reservations to the lights `Wor
   train shows "throw <cell> to <position> by hand" with a Done button, which records that
   position (as `setManualSwitch`) and retries.
 - While reserved, a switch on the route cannot be thrown or a manual switch recorded
-  differently: refused with "<switch> is on the route of <train>".
+  differently: refused with "<switch> is on the route of <train>". Throwing or recording it
+  to the position the route needs is accepted, and done as usual (`Engine.neededPosition(x,
+  y)` gives that position and the train).
 - A calibrating train locks the switches on its path in the same way: those ahead of it,
-  up to the next block, and those behind it until their block is released.
+  up to the next block, and those behind it until their block is released. It needs them
+  in the position they had (as it follows them); one of unknown position cannot be thrown.
 - A calibrating train also holds the block it is heading into: another train's leg waits
   for it as for a reserved block, and placing a train there is refused as for one. A leg waits too before throwing a switch that a
   calibrating train holds ("waiting for <switch> (<train>)").

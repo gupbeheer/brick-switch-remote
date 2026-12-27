@@ -491,6 +491,22 @@ describe('switches during calibration', () => {
     expect(ctx.engine.routeOf('w2')).toBeNull();
   });
 
+  it('needs the switches on its path in the position they had', async () => {
+    const ctx = setup(siding(), [train('t1', 'Train 1')], [], { w1: 'straight', w2: 'turn' });
+    ctx.engine.place('t1', 'home', 4, 4, 6);
+    await ctx.engine.calibrate('t1', 'start');
+    expect(ctx.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'straight' });
+    expect(ctx.engine.neededPosition(6, 1)).toBeNull();
+    await ctx.advance(1000);
+    await ctx.engine.calibrate('t1', 'passing');
+    // w2 is the way into East; entered from its branch end, it is still held as it is.
+    expect(ctx.engine.neededPosition(6, 1)).toEqual({ trainId: 't1', position: 'turn' });
+    const manualRun = setup(manual('turn'), [train('t1', 'Train 1')]);
+    manualRun.engine.place('t1', 'home', 4, 4, 6);
+    await manualRun.engine.calibrate('t1', 'start');
+    expect(manualRun.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'turn' });
+  });
+
   it('holds a manual switch ahead, and once passed until its block is released', async () => {
     const ctx = setup(manual('turn'), [train('t1', 'Train 1')]);
     ctx.engine.place('t1', 'home', 4, 4, 6);

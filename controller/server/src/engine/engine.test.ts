@@ -693,6 +693,30 @@ describe('routeOf', () => {
     expect(ctx.engine.routeOfCell(2, 1)).toBeNull();
   });
 
+  it('neededPosition gives the position the route needs, for motorised and manual switches', async () => {
+    const ctx = setup(siding(), [train('t1', 'Train 1', timingsFor(siding(), HOME, 'east'))], { w1: 'turn', w2: 'turn' });
+    const gate = deferred();
+    ctx.switchGate = gate.promise;
+    ctx.engine.place('t1', 'home', 4, 4, 6);
+    expect(ctx.engine.neededPosition(2, 1)).toBeNull();
+    const result = ctx.engine.drive('t1', 'east');
+    await ctx.advance(10);
+    expect(ctx.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'straight' });
+    expect(ctx.engine.neededPosition(6, 1)).toEqual({ trainId: 't1', position: 'straight' });
+    expect(ctx.engine.neededPosition(4, 1)).toBeNull();
+    gate.resolve();
+    await ctx.advance(10_000);
+    expect(await result).toBe('arrived');
+    expect(ctx.engine.neededPosition(2, 1)).toBeNull();
+
+    const layout = manual();
+    const other = setup(layout, [train('t1', 'Train 1', timingsFor(layout, HOME, 'siding'))]);
+    other.engine.place('t1', 'home', 4, 4, 6);
+    void other.engine.drive('t1', 'siding');
+    await other.advance(10);
+    expect(other.engine.neededPosition(2, 1)).toEqual({ trainId: 't1', position: 'turn' });
+  });
+
   it('frees a switch once its block is released', async () => {
     const ctx = setup(siding(), [train('t1', 'Train 1', timingsFor(siding(), HOME, 'east'))], { w1: 'straight', w2: 'straight' });
     ctx.engine.place('t1', 'home', 4, 4, 6);

@@ -343,7 +343,8 @@ export class Controller {
     const item = this.#config.switches.find((s) => s.id === switchId);
     if (!item) return this.report('unknown switch');
     if (position !== 'straight' && position !== 'turn') return this.report('invalid position');
-    const holder = this.#engine.routeOf(switchId);
+    const cells = this.#layout.cells.filter((cell) => cell.kind === 'switch' && cell.switchId === switchId);
+    const holder = this.#holderAgainst(cells, position);
     if (holder !== null) return this.report(`${item.name} is on the route of ${this.#trainName(holder)}`);
     const { device, driver } = this.#deviceOf(this.#config, item.deviceId)!;
     if (!this.#ready(driver, device.id)) return this.report(`${device.name} is not ready`);
@@ -763,9 +764,21 @@ export class Controller {
 
   /** Records where a switch was put by hand; the version stays, so a draft can still be saved. */
   async setManualSwitch(x: number, y: number, position: Position): Promise<void> {
-    const holder = this.#engine.routeOfCell(x, y);
+    const holder = this.#holderAgainst([{ x, y }], position);
     if (holder !== null) throw new Error(`${x},${y} is on the route of ${this.#trainName(holder)}`);
     await this.#recordManualSwitch(x, y, position);
+  }
+
+  /**
+   * The train that holds the switch in one of these cells and needs it in another position
+   * (or in one it does not know), else null.
+   */
+  #holderAgainst(cells: Array<{ x: number; y: number }>, position: Position): string | null {
+    for (const { x, y } of cells) {
+      const holder = this.#engine.routeOfCell(x, y);
+      if (holder !== null && this.#engine.neededPosition(x, y)?.position !== position) return holder;
+    }
+    return null;
   }
 
   async #recordManualSwitch(x: number, y: number, position: Position): Promise<void> {
