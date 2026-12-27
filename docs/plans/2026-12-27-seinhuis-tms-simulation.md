@@ -107,8 +107,8 @@
 
 **Files:** Modify `controller/CLAUDE.md`, `README.md`, spec status line.
 
-- [ ] **Step 1:** controller/CLAUDE.md: a "Test mode" paragraph (how to start, data folder, what is simulated, that Claude may run `npm run simulate` because it uses no Bluetooth). README: a bullet `Test mode: try a track, its switches, signals and plans on simulated hardware before you build it (npm run simulate).`
-- [ ] **Step 2:** spec status → `Status: built on branch tms-sim`.
-- [ ] **Step 3:** `npm test && npx tsc -p server && npx tsc -p web && npm run build:web` → all pass; `git ls-files | grep -i lego` → nothing.
-- [ ] **Step 4: Commit** `Docs: test mode`.
-- [ ] **Step 5:** Browser check by the controller session in test mode (draw a small layout, estimate times, run a plan with two trains at 10×).
+- [x] **Step 1:** controller/CLAUDE.md: a "Test mode" paragraph (how to start, data folder, what is simulated, that Claude may run `npm run simulate` because it uses no Bluetooth). README: a bullet `Test mode: try a track, its switches, signals and plans on simulated hardware before you build it (npm run simulate).`
+- [x] **Step 2:** spec status → `Status: built on branch tms-sim`.
+- [x] **Step 3:** `npm test && npx tsc -p server && npx tsc -p web && npm run build:web` → all pass; `git ls-files | grep -i lego` → nothing.
+- [x] **Step 4: Commit** `Docs: test mode`.
+- [x] **Step 5:** Browser check by the controller session in test mode (draw a small layout, estimate times, run a plan with two trains at 10×).
