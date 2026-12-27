@@ -15,11 +15,14 @@ Per board:
 - A 5 V USB power supply and cable.
 
 Per sensor:
-- A digital hall switch (see [Which sensors work](#which-sensors-work)). Recommended: the
-  **TI DRV5033FA** in TO-92 (order code ending in `QLPG`): it works at 3.3 V, reacts to
-  either pole of a magnet, so you cannot fit a magnet the wrong way round, and switches on
-  at about 3.5 mT. Check that the shop sells the FA in TO-92; the AJ (about 6.9 mT) is
-  sold in TO-92 too and needs a stronger magnet.
+- A digital hall switch (see [Which sensors work](#which-sensors-work)). Two good choices:
+  - **TI DRV5033AJ** in TO-92 (`DRV5033AJQLPG`): works at 3.3 V and reacts to either pole
+    of a magnet, so you cannot fit a magnet the wrong way round. It switches on at about
+    6.9 mT, so use a 5 × 2 mm magnet or two stacked 4 × 2 mm. Sold by Mouser and DigiKey.
+    (The more sensitive FA version is hard to find in TO-92.)
+  - **A3144** (bare 3-pin part): cheap and easy to get, but it needs 5 V (see
+    [5 V sensors](#5-v-sensors)) and reacts to the south pole only, so mark that side of
+    every magnet. It needs a stronger field: try one with your magnet before buying many.
 - 3-core cable (power, ground, signal) to the board.
 - A 100 nF capacitor across power and ground, at the sensor.
 - For wires longer than about a metre: a 10 kΩ resistor from the signal to 3.3 V at the
@@ -36,7 +39,7 @@ At 3.3 V (wire VCC to 3.3 V):
 
 | Sensor | Supply | Reacts to | Switches on at | Package |
 |---|---|---|---|---|
-| **TI DRV5033** (FA, AJ) | 2.7 V and up | either pole | about 3.5 mT (FA), 6.9 mT (AJ) | TO-92, SOT-23 |
+| **TI DRV5033** (AJ, FA) | 2.7 V and up | either pole | about 6.9 mT (AJ), 3.5 mT (FA) | TO-92 (AJ), SOT-23 |
 | Allegro A1120 | 3-24 V | south pole only | 5 mT at most | TO-92 |
 | TI DRV5023 (FA) | 2.5-38 V | south pole only | about 3.5 mT | TO-92, SOT-23 |
 | Honeywell SS341RT | 3-28 V | north pole only | about 7.5 mT | SOT-23 only (needs an adapter board) |
@@ -74,8 +77,8 @@ Buy N52 (or N45) neodymium discs, nickel-plated:
 - Stronger (more distance): two discs stacked, or 5 × 3 mm in a printed holder.
 
 How far a magnet reaches with at least 10 mT, which is enough for a sensor that switches on
-at 5 mT or less (the A1120, the DRV5033FA in most cases); for the DRV5033AJ the distances are
-about 2 mm shorter. Worked out from the magnet's size on its axis, so take it as a guide,
+at 5 mT or less (the A1120, the DRV5033FA in most cases). For the DRV5033AJ the distances
+are about 2 mm shorter; for an A3144, try your magnet first. Worked out from the magnet's size on its axis, so take it as a guide,
 not a promise:
 
 | Magnet | Up to about |
@@ -89,6 +92,24 @@ A pack of 20 is enough for three trains with spares. For a sensor that reacts to
 only, that pole faces down (towards the sensor): magnets stick to each other north to
 south, so mark one side of the whole stack before you take them apart, and test each with
 a sensor and the serial monitor.
+
+## Where to buy
+
+Checked in December 2026; stock and prices change, so check before ordering.
+- [Tinytronics](https://www.tinytronics.nl/) (Netherlands): the bare
+  [3144 Hall Effect Sensor](https://www.tinytronics.nl/en/sensors/magnetic-field/3144-hall-effect-switch),
+  neodymium magnets of [4 × 2 mm](https://www.tinytronics.nl/en/tools-and-mounting/installation-and-mounting-material/magnets/xmp-neodymium-magnet-4x2mm-n52)
+  and [5 × 2 mm](https://www.tinytronics.nl/nl/gereedschap-en-montage/installatie-en-montagemateriaal/magneten/xmp-neodymium-magneet-5x2mm-n52)
+  (N52), resistors, capacitors and cable: one order for the A3144 option. Not their
+  "Hall Effect Switch Module": a 5 V module that may come with an analog SS49E.
+- [Mouser](https://www.mouser.com/c/sensors/magnetic-sensors/?m=Texas+Instruments&series=DRV5033)
+  and [DigiKey](https://www.digikey.com/en/products/base-product/texas-instruments/296/DRV5033/21594):
+  the `DRV5033AJQLPG`. Both deliver to the Netherlands; DigiKey ships free from €50.
+- ESP32 boards: any ESP32-WROOM-32 development board, for example from
+  [Bitsandparts](https://www.bitsandparts.nl/ESP32-WROOM-Ontwikkelboard-WiFi-Bluetooth-USB-C-CH340-p1922241),
+  [Openelab](https://openelab.io/nl/products/esp32-wroom-32-wifi-bluetooth) or
+  [Otronic](https://www.otronic.nl/en/go/product/162887058). Boards with a CH340 or CP2102 USB
+  chip work the same; your computer may need the driver for that chip.
 
 ## Wiring
 
