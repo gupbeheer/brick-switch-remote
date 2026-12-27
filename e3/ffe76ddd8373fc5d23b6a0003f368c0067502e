@@ -1,0 +1,23 @@
+controller/server/src/engine/engine.ts
+  s_904cad706d0095::t_c9f54aa76d875d 888-891,899-909,915,918-920,926,929-939,941-946,949-950,952-953
+controller/server/src/engine/plans.test.ts
+  s_904cad706d0095::t_f32d54b7dded28 771-805
+docs/specs/2026-12-26-seinhuis-tms-part3-design.md
+  s_904cad706d0095::t_9c018324c27852 161-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e3ffe76ddd8373fc5d23b6a0003f368c0067502e",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
