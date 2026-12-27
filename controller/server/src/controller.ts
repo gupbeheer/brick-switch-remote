@@ -219,8 +219,11 @@ export class Controller {
   #simulation: { clock: ScaledClock } | null;
   /** Test mode with simulated sensors: fires them when a train with its speed error passes. */
   #sensorSimulation: SensorSimulation | null = null;
-  /** Test mode: per train, how much slower (positive) or faster it runs than its times, in %. */
-  #speedErrors = new Map<string, number>();
+  /**
+   * Test mode: per train, how much longer than its times the simulated train takes (1.2 is 20%
+   * slower). Its true speed: accepted new times divide it.
+   */
+  #speedFactors = new Map<string, number>();
   /** Per sensor, when its last hit that was passed on came, on the engine's clock. */
   #sensorHits = new Map<string, number>();
   /** Trains whose suggestion is being saved by `acceptSuggestion`. */
@@ -666,6 +669,8 @@ export class Controller {
       const next: TrainConfig = { ...train, timings, timingsStale: train.timingsStale && measured };
       return { ...config, trains: config.trains.map((t) => (t.id === train.id ? next : t)) };
     });
+    // It was measured against the old times: accepted now, it would scale the estimates.
+    this.#engine.dropSuggestion(trainId as string);
   }
 
   /**
@@ -683,7 +688,7 @@ export class Controller {
     }
     // -0 % 5 is -0, which is fine; store 0 for it.
     const value = percent === 0 ? 0 : percent;
-    this.#speedErrors.set(trainId as string, value);
+    this.#speedFactors.set(trainId as string, 1 + value / 100);
     this.#sensorSimulation?.setError(trainId as string, value);
     this.#changed();
   }
@@ -692,7 +697,10 @@ export class Controller {
   #engineState(): EngineState {
     const state = this.#engine.state();
     if (!this.#simulation) return state;
-    for (const [id, train] of Object.entries(state.trains)) train.speedError = this.#speedErrors.get(id) ?? 0;
+    for (const [id, train] of Object.entries(state.trains)) {
+      // Whole percents; `|| 0` turns -0 into 0.
+      train.speedError = Math.round(((this.#speedFactors.get(id) ?? 1) - 1) * 100) || 0;
+    }
     return state;
   }
 
@@ -768,6 +776,7 @@ export class Controller {
       handDriven: (trainId) => this.handDriven(trainId),
       emergencyStop: (message) => void this.stopAll(message),
       legStarted: (trainId, passes) => this.#sensorSimulation?.departed(trainId, passes),
+      legPassesChanged: (trainId, passes) => this.#sensorSimulation?.passesChanged(trainId, passes),
       legEnded: (trainId) => this.#sensorSimulation?.ended(trainId),
     };
   }
@@ -859,6 +868,11 @@ export class Controller {
       }));
     } finally {
       this.#applying.delete(id);
+    }
+    // The times are scaled; the simulated train keeps its true speed, so it is less off them.
+    if (this.#simulation && Number.isFinite(used.ratio) && used.ratio > 0) {
+      this.#speedFactors.set(id, (this.#speedFactors.get(id) ?? 1) / used.ratio);
+      this.#sensorSimulation?.scale(id, used.ratio);
     }
     // A newer suggestion that came during the save is kept; so is anything if the train is gone.
     try {

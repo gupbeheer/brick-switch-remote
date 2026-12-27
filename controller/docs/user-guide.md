@@ -629,6 +629,15 @@ its way. When the sensor reports it a bit earlier or later, the server moves the
 rest of the drive by that difference. So the train brakes and stops more
 exactly. A sensor at or beyond the stop point is not waited for.
 
+A train that reaches its stop while a sensor just before it has not seen it yet
+waits there, holding its blocks. When any sensor in that block (for example one
+on the stop point) then sees it, the train counts as arrived; the sensor that
+missed it is let go.
+
+You may save the track while trains drive. Each driving train then works out its
+sensors again: a sensor you removed or moved is no longer waited for, and a
+sensor you drew ahead of the train is expected as usual.
+
 The train may be early or late by 1.5 seconds, or by a quarter of the time since
 the last sensor (or since it left) when that is more.
 
@@ -676,7 +685,8 @@ Bridge and Station**.
   second to match what was measured, and saves them.
 - **Dismiss** leaves your times as they are.
 
-The suggestion is also dropped when you save the track or calibrate the train.
+The suggestion is also dropped when you save the track, calibrate the train or
+estimate its times.
 
 ### Trying sensors in test mode
 
@@ -688,6 +698,9 @@ In [test mode](#3-test-mode-first) the sensors are pretend ones. Add them with a
   slower. Press **Apply**. From its next departure the train's sensor hits come
   late or early, as if it really ran that much slower or faster. At 20 you
   should see the drive being corrected and a suggestion after two sensors.
+  The speed error is the train's true speed: after **Adjust times** the train
+  runs closer to its new times, and the heading shows what is left, for example
+  **Runs on its times**. Pressing **Apply** sets the error afresh.
 - **Broken sensor.** Tick **Broken** on a sensor and press **Save**. The next
   train that should pass it gets lost, and you can try **Place** and
   **Remove**.

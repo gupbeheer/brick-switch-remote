@@ -147,7 +147,7 @@ function setup({
   source, layout: base = oval(), from = NORTH, to = 'south', drawn, sensors = [gate], others = [], plan = false, onLegStarted,
   timings = [], plans = [],
 }: Options = {}) {
-  const layout: Layout = drawn ? { ...base, sensors: drawn } : base;
+  let layout: Layout = drawn ? { ...base, sensors: drawn } : base;
   const clock = new FakeClock();
   const config: Config = {
     ...emptyConfig(),
@@ -162,10 +162,11 @@ function setup({
   const drives: Array<[number, number]> = [];
   const started: Array<{ at: number; trainId: string; passes: SensorPass[] }> = [];
   const ended: Array<{ at: number; trainId: string }> = [];
+  const changedPasses: Array<{ at: number; trainId: string; passes: SensorPass[] }> = [];
   const emergencies: string[] = [];
   const reports: string[] = [];
   const ctx = {
-    config, clock, started, ended, emergencies, reports, drives, speeds, hand,
+    config, clock, started, ended, changedPasses, emergencies, reports, drives, speeds, hand,
     engine: undefined as unknown as Engine,
     /** Held throws wait for this. */
     switchGate: Promise.resolve() as Promise<void>,
@@ -175,6 +176,11 @@ function setup({
         clock.advance(1);
         await flush();
       }
+    },
+    /** Saves a new drawing: the engine is told, as the controller does. */
+    setLayout(next: Layout): void {
+      layout = next;
+      ctx.engine.layoutChanged();
     },
     /** Advances to `at` on the clock, then the sensor sees a train. */
     async hit(sensorId: string, at: number): Promise<void> {
@@ -212,6 +218,9 @@ function setup({
     },
     legEnded: (trainId) => {
       ended.push({ at: clock.now(), trainId });
+    },
+    legPassesChanged: (trainId, passes) => {
+      changedPasses.push({ at: clock.now(), trainId, passes: [...passes] });
     },
   };
   ctx.engine = new Engine(host, clock, source?.(clock));
@@ -810,5 +819,116 @@ describe('timing check', () => {
     const dismissed = await suggested();
     dismissed.engine.dismissSuggestion('t1');
     expect(dismissed.engine.state().trains.t1.suggestion).toBeNull();
+
+    const dropped = await suggested();
+    dropped.engine.dropSuggestion('t1');
+    expect(dropped.engine.state().trains.t1.suggestion).toBeNull();
+    expect(() => dropped.engine.dropSuggestion('t1')).not.toThrow();
+    expect(() => dropped.engine.dropSuggestion('nope')).not.toThrow();
+  });
+});
+
+describe('a missed sensor before the stop and a sensor in the target block', () => {
+  const s2: SensorConfig = { id: 's2', name: 'Stop gate', deviceId: 'd-sensors', settings: { debounceMs: 2000 } };
+
+  it('a hit on the stop cell while the train waits for the missed sensor completes the arrival', async () => {
+    const layout = oval();
+    const ctx = setup({
+      plan: true,
+      drawn: [{ x: 3, y: 4, sensorId: 's1' }, { x: 2, y: 4, sensorId: 's2' }],
+      sensors: [gate, s2],
+      others: [train('t2', 'Train 2', timingsFor(layout, WEST, 'north'))],
+      plans: [{ trainId: 't2', steps: [{ kind: 'driveTo', blockId: 'north' }], repeat: false }],
+    });
+    ctx.engine.place('t2', WEST.blockId, WEST.x, WEST.y, WEST.toward);
+    ctx.engine.startPlan('t1');
+    // s1 (broken) passes at 3500 and sees nothing; the train reaches its stop at 4500.
+    await ctx.advance(4500);
+    expect(ctx.engine.state().trains.t1.place).toEqual(NORTH);
+    await ctx.hit('s2', 4600);
+    expect(ctx.emergencies).toEqual([]);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null, run: 'idle' });
+    expect(ctx.ended).toEqual([{ at: 4600, trainId: 't1' }]);
+    // The window of s1 would have closed at 5000: nothing more happens.
+    await ctx.advance(2000);
+    expect(ctx.engine.state().trains.t1.lost).toBeNull();
+    expect(ctx.reports).toEqual([]);
+    // Other trains go on.
+    ctx.engine.startPlan('t2');
+    await ctx.advance(6000);
+    expect(ctx.engine.state().trains.t2.place).toEqual(NORTH);
+    expect(ctx.emergencies).toEqual([]);
+  });
+});
+
+describe('a layout save while a leg moves', () => {
+  it('a sensor removed mid-leg is no longer expected', async () => {
+    const ctx = setup({ plan: true });
+    ctx.engine.startPlan('t1');
+    await ctx.advance(500);
+    ctx.setLayout({ ...oval(), sensors: [] });
+    expect(ctx.changedPasses).toEqual([{ at: 500, trainId: 't1', passes: [] }]);
+    await ctx.advance(5000);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null, run: 'idle' });
+    expect(ctx.reports).toEqual([]);
+    expect(ctx.emergencies).toEqual([]);
+  });
+
+  it('a sensor drawn mid-leg on the route ahead anchors its hit', async () => {
+    const ctx = setup({ plan: true, drawn: [] });
+    ctx.engine.startPlan('t1');
+    await ctx.advance(500);
+    expect(ctx.started[0].passes).toEqual([]);
+    ctx.setLayout(oval());
+    expect(ctx.changedPasses).toEqual([
+      { at: 500, trainId: 't1', passes: [{ sensorId: 's1', blockId: 'east', step: 1, at: 2000 }] },
+    ]);
+    await ctx.hit('s1', 2300);
+    expect(ctx.emergencies).toEqual([]);
+    await ctx.advance(3000);
+    // Anchored: the stop moved from 4500 to 4800.
+    expect(ctx.ended).toEqual([{ at: 4800, trainId: 't1' }]);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null });
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('a sensor drawn mid-leg is checked for a miss', async () => {
+    const ctx = setup({ plan: true, drawn: [] });
+    ctx.engine.startPlan('t1');
+    await ctx.advance(500);
+    ctx.setLayout(oval());
+    await ctx.advance(3001);
+    expect(ctx.engine.state().trains.t1.lost).toEqual({ sensorId: 's1' });
+    expect(ctx.reports).toEqual([LOST]);
+  });
+
+  it('a sensor drawn behind the train is not added', async () => {
+    const ctx = setup({ plan: true, drawn: [] });
+    ctx.engine.startPlan('t1');
+    await ctx.advance(2500);
+    ctx.setLayout(oval());
+    expect(ctx.changedPasses).toEqual([]);
+    await ctx.advance(5000);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null });
+    expect(ctx.reports).toEqual([]);
+  });
+
+  it('a pass already anchored stays done, and a save that changes nothing tells nobody', async () => {
+    const ctx = setup({
+      plan: true,
+      drawn: [{ x: 4, y: 1, sensorId: 's1' }, { x: 4, y: 3, sensorId: 's2' }],
+      sensors: [gate, { id: 's2', name: 'Exit', deviceId: 'd-sensors', settings: { debounceMs: 2000 } }],
+    });
+    ctx.engine.startPlan('t1');
+    await ctx.hit('s1', 1333);
+    ctx.setLayout({ ...oval(), sensors: [{ x: 4, y: 1, sensorId: 's1' }, { x: 4, y: 3, sensorId: 's2' }] });
+    expect(ctx.changedPasses).toEqual([]);
+    // s2 moves to the stop cell: its old pass goes, the new one comes.
+    ctx.setLayout({ ...oval(), sensors: [{ x: 4, y: 1, sensorId: 's1' }, { x: 2, y: 4, sensorId: 's2' }] });
+    expect(ctx.changedPasses.at(-1)!.passes.map((p) => [p.sensorId, p.blockId])).toEqual([['s1', 'east'], ['s2', 'south']]);
+    await ctx.advance(6000);
+    expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null });
+    expect(ctx.reports).toEqual([]);
+    expect(ctx.emergencies).toEqual([]);
   });
 });

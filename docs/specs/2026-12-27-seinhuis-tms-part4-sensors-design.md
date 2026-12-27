@@ -70,6 +70,13 @@ key, the list is empty. On a save, a sensor is refused in these cases:
 
 The rule from part 3 that a save may not drop blocks used by plans stays.
 
+A save while a leg moves works out that leg's passes again from the same route and schedule.
+Passes already anchored (or skipped) stay done. A pending pass whose sensor is gone or moved
+is dropped. A pass that is new, or moved, is added only when its time is still to come. The
+window timer is set again, and the host is told the new list (`legPassesChanged`), so test
+mode drops the removed sensors and fires the new ones, without firing one twice. A train that
+waits at its stop for a pass that is dropped arrives.
+
 ## Drivers
 
 `Role` gains `'sensor'`. `DriverInfo` gains `sensorFields: Field[]`, which is empty when the
@@ -166,7 +173,10 @@ pass completes the arrival as usual: the train is placed and the waiting margins
 the window closes first, the train is lost as above.
 Only passes before the stop point count here. A sensor on or after the stop point is not
 checked for a miss: the train arrives as usual, and a hit there afterwards is ignored, because
-the train stands in that block.
+the train stands in that block. While the train waits like this, a hit on any sensor in its
+target block (for example one on the stop cell) that is not one of its pending passes also
+completes the arrival: the train is where it should be, and the pass still pending is dropped.
+So one bad sensor before the stop does not stop every train.
 
 From there the user can:
 - **Place** the train, which now has to be on one of the blocks it still holds. The
@@ -197,7 +207,7 @@ The train's card shows: "<train> ran <n>% slower|faster than its times between <
   removes `estimated`, and saves.
 - **Dismiss**.
 
-A layout save, or calibrating the train, drops its suggestion.
+A layout save, calibrating the train, or "Estimate times" for it drops its suggestion.
 
 ## Test mode
 
@@ -205,8 +215,12 @@ A layout save, or calibrating the train, drops its suggestion.
   of 5, default 0, where positive means slower. It reads "Runs <n>% slower than its times",
   "Runs <n>% faster than its times" or "Runs on its times". It is kept in memory, and the
   state shows it.
+- The error is kept as a factor, `1 + error/100`: the train's true speed. When a suggestion
+  is accepted, the factor is divided by its ratio, so the train runs that much closer to its
+  new times, and the state shows the error left, rounded to a whole percent. Setting a speed
+  error sets the factor afresh.
 - When a leg departs, the simulation works out every sensor's true pass time:
-  `pass time × (1 + error/100)`, counted from departure, at the current speed-up. It fires
+  `pass time × factor`, counted from departure, at the current speed-up. It fires
   `onSensor` at those times, but not for a sensor marked `broken`.
 - The train's own events still come from the timings, so the anchors visibly pull them to
   the true times. A broken sensor gives a lost train.
