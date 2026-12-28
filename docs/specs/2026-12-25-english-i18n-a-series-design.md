@@ -16,7 +16,8 @@ Status: approved (including the items marked *new*, reviewed 2026-12-25)
 ## Non-goals
 
 - Other broadcast series than A Serial (their encodings are unknown).
-- Outputs C and D on an A Serial box (it has two outputs).
+- Outputs C and D on an A Serial box. (Corrected 2026-12-28: the box has four outputs; see
+  "Protocol: A Series" in `Seinhuis/CLAUDE.md`.)
 - Feedback from the box: in broadcast mode nothing comes back.
 - Testing CoreBluetooth itself; only the logic around it is unit-tested.
 - Migrating settings saved by earlier builds (see Persistence).

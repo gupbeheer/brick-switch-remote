@@ -30,7 +30,7 @@ The app supports three kinds of box. Choose yours under **Settings > Box**.
 
 | Box | In its original app | How the app talks to it | Outputs |
 |---|---|---|---|
-| **A Series** (default) | "A Serial" | Bluetooth advertising, no connection | A and B |
+| **A Series** (default) | "A Serial" | Bluetooth advertising, no connection | A to D |
 | **Xinlijie** | the box of the *新立捷* app | Bluetooth advertising, no connection | A to D |
 | **Powerbox** | a box named `powerbox` | Bluetooth connection | A to D |
 

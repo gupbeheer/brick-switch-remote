@@ -256,6 +256,8 @@
   "drivers.aseries.fields.straightIsForward": "Rechtdoor is vooruit",
   "drivers.aseries.options.output.A": "A",
   "drivers.aseries.options.output.B": "B",
+  "drivers.aseries.options.output.C": "C",
+  "drivers.aseries.options.output.D": "D",
   "drivers.aseries.status.paired": "Gekoppeld",
   "drivers.aseries.status.notPaired": "Niet gekoppeld",
   "drivers.aseries.actions.pair": "Koppelen",

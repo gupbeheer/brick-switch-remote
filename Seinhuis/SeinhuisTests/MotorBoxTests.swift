@@ -115,11 +115,10 @@ struct MotorBoxTests {
         #expect(box.speeds == [0, 90, 0, 0])
     }
 
-    @Test func outputDOnlyWithAPowerbox() {
+    @Test(arguments: BoxKind.allCases)
+    func everyKindHasOutputD(kind: BoxKind) {
         let box = demoBox()
-        box.set(3, to: .straight)
-        #expect(box.speeds == [0, 0, 0, 0])
-        box.boxKind = .powerbox
+        box.boxKind = kind
         box.startDemo()
         box.set(3, to: .straight)
         #expect(box.speeds == [0, 0, 0, 60])

@@ -85,6 +85,12 @@ describe('driver infos', () => {
     expect(defaults(MQTT_INFO.sensorFields)).toEqual({ index: 0 });
   });
 
+  it('offers outputs A to D on A Series boxes', () => {
+    for (const fields of [ASERIES_INFO.trainFields, ASERIES_INFO.switchFields, ASERIES_INFO.lightFields]) {
+      expect(fields.find((field) => field.key === 'output')).toMatchObject({ options: ['A', 'B', 'C', 'D'] });
+    }
+  });
+
   // The web page imports these, so they must not pull server code in.
   it.each(['types.ts', 'fields.ts', 'poweredUp/info.ts', 'aseries/info.ts', 'xinlijie/info.ts', 'mqtt/info.ts', 'simulated/info.ts'])(
     '%s imports only types',

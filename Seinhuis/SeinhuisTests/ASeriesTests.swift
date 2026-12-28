@@ -42,17 +42,28 @@ struct ASeriesTests {
         #expect(BoxProtocol.ASeries.step(percent: percent) == step)
     }
 
-    @Test func outputsCAndDAreIgnored() {
-        #expect(hex(BoxProtocol.ASeries.packet(speeds: [0, 0, 100, -100])) == stop)
+    /// C and D were not captured but worked out from the stop packet; they work on the real box.
+    @Test func outputsCAndD() {
+        #expect(hex(BoxProtocol.ASeries.packet(speeds: [0, 0, -60, 0]))[6] == "0AFE")
+        #expect(hex(BoxProtocol.ASeries.packet(speeds: [0, 0, 0, 100]))[6] == "0AB1")
+        let both = hex(BoxProtocol.ASeries.packet(speeds: [60, 0, 0, -60]))
+        #expect(Array(both[0..<8]) == ["19C8", "B401", "4230", "FA27", "21C7", "54D2", "0ABA", "86ED"])
+    }
+
+    /// C alone at full speed forward would repeat a UUID, so it goes at step 6.
+    @Test func fullSpeedOnCGoesOneStepSlower() {
+        #expect(BoxProtocol.ASeries.packet(speeds: [0, 0, 100, 0]) == BoxProtocol.ASeries.packet(speeds: [0, 0, 86, 0]))
     }
 
     /// iOS drops repeated service UUIDs, so a packet with two equal ones would arrive broken.
     @Test func noDuplicateUUIDs() {
-        for a in stride(from: -100, through: 100, by: 1) {
-            for b in [-100, -72, -43, -1, 0, 1, 43, 72, 100] {
-                let packet = hex(BoxProtocol.ASeries.packet(speeds: [a, b]))
-                #expect(Set(packet).count == 9, "duplicate in \(packet) for \(a), \(b)")
-            }
-        }
+        // One percentage for each of the 15 speeds.
+        let speeds = (-7...7).map { Int((Double($0) * 100 / 7).rounded()) }
+        var repeated: [[Int]] = []
+        for a in speeds { for b in speeds { for c in speeds { for d in speeds {
+            let packet = BoxProtocol.ASeries.packet(speeds: [a, b, c, d])
+            if Set(packet).count != 9 { repeated.append([a, b, c, d]) }
+        } } } }
+        #expect(repeated.isEmpty)
     }
 }

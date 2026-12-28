@@ -490,7 +490,7 @@ describe('Settings lights and signals', () => {
     }
     open('New light');
     expect(options(form('New light'), 'Device')).toEqual(['Yard box']);
-    expect(options(form('New light'), 'Output')).toEqual(['A', 'B']);
+    expect(options(form('New light'), 'Output')).toEqual(['A', 'B', 'C', 'D']);
     expect(field('New light', 'Power (%)').value).toBe('100');
     open('Shed');
     expect(field('Shed', 'Follow').value).toBe('switch');

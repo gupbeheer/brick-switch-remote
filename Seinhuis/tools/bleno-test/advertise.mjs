@@ -4,7 +4,7 @@
 // Usage (run in Terminal, it asks for Bluetooth access the first time):
 //   node advertise.mjs selftest            checks the packet code against known packets, no Bluetooth
 //   node advertise.mjs stop [seconds]      advertises the stop packet (default 60 s), for a scanner on another device
-//   node advertise.mjs box [A|B] [percent] [ms]
+//   node advertise.mjs box [A|B|C|D] [percent] [ms]
 //                                          pairs with the box (3.5 s), then one pulse on the output
 //                                          (default A, 60 %, 50 ms; negative percent = backward), then stop
 //
@@ -34,16 +34,16 @@ function step(percent) {
   return Math.max(1, Math.min(7, Math.round((size * 7) / 100)));
 }
 
-// Speeds in percent for A and B.
+// Speeds in percent for A, B, C and D.
 function packet(speeds) {
   const nibble = (i) => {
     const percent = speeds[i] ?? 0;
     const s = step(percent);
     return s > 0 && percent > 0 ? s | 0x8 : s;
   };
-  const command = (nibble(0) << 4) | nibble(1);
   const data = [...STOP_DATA];
-  data[5] = ((0x94 ^ command) << 8) | (data[5] & 0x00ff);
+  data[5] ^= ((nibble(0) << 4) | nibble(1)) << 8;
+  data[6] ^= (nibble(2) << 4) | nibble(3);
   return finish(data);
 }
 
@@ -60,6 +60,7 @@ function selftest() {
   expect("stop", stopPacket, "19C8 B401 4230 FA27 21C7 94D2 0ABE 86ED E3F9");
   expect("pairing", pairingPacket, "19C8 B401 4230 FA27 2123 14D2 8A3E 62ED E739");
   expect("speed 0 equals stop", packet([0, 0]), show(stopPacket));
+  expect("A 57%, captured", packet([57]), "19C8 B401 4230 FA27 21C7 54D2 0ABE 86ED A88E");
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -138,14 +139,16 @@ async function main() {
     const output = (args[0] ?? "A").toUpperCase();
     const percent = Number(args[1] ?? 60);
     const ms = Number(args[2] ?? 50);
-    if (!["A", "B"].includes(output)) throw new Error("output must be A or B");
+    if (!["A", "B", "C", "D"].includes(output)) throw new Error("output must be A, B, C or D");
     console.log("The box must be on already; it pairs with whatever sends the pairing packet first.");
     await advertise("pairing", pairingPacket);
     await sleep(PAIRING_TIME_MS);
     await advertise("stop", stopPacket);
     await sleep(1000);
-    const speeds = output === "A" ? [percent, 0] : [0, percent];
-    await advertise(`pulse ${output}`, packet(speeds));
+    const pulse = packet(["A", "B", "C", "D"].map((name) => (name === output ? percent : 0)));
+    // macOS drops repeated UUIDs; the app and the server then go one step slower.
+    if (new Set(pulse).size < pulse.length) throw new Error("this speed gives a repeated UUID; use a lower percent");
+    await advertise(`pulse ${output}`, pulse);
     await sleep(ms);
     await stopAll();
     console.log(`Did output ${output} move? Yes: bleno works for the A Series box.`);

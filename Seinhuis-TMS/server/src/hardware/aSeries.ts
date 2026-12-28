@@ -20,16 +20,28 @@ export function step(percent: number): number {
   return Math.max(1, Math.min(7, Math.round((size * 7) / 100)));
 }
 
-// Forward bit 8 plus the speed step.
-function nibble(percent: number): number {
-  const s = step(percent);
-  return s > 0 && percent > 0 ? s | 0x8 : s;
+// Forward bit 8 plus the speed step, for a signed step.
+const nibble = (signed: number): number => (signed > 0 ? signed | 0x8 : -signed);
+
+// A and B share the high byte of UUID 6, C and D the low byte of UUID 7.
+function build([a, b, c, d]: readonly number[]): string[] {
+  const data = [...STOP_DATA];
+  data[5]! ^= ((nibble(a!) << 4) | nibble(b!)) << 8;
+  data[6]! ^= (nibble(c!) << 4) | nibble(d!);
+  return finish(data);
 }
 
-// Speeds in percent for outputs A and B.
-export function packet(speedA: number, speedB: number): string[] {
-  const command = (nibble(speedA) << 4) | nibble(speedB);
-  const data = [...STOP_DATA];
-  data[5] = ((0x94 ^ command) << 8) | (data[5] & 0x00ff);
-  return finish(data);
+// Speeds in percent for outputs A, B, C and D.
+export function packet(...percents: number[]): string[] {
+  const steps = [0, 1, 2, 3].map((i) => Math.sign(percents[i] ?? 0) * step(percents[i] ?? 0));
+  let uuids = build(steps);
+  // macOS drops repeated UUIDs, which would break the packet. A few combinations of speeds
+  // with C or D give one; then the last running output goes one step (of 7) slower.
+  while (new Set(uuids).size < uuids.length) {
+    const last = steps.findLastIndex((value) => value !== 0);
+    if (last < 0) break;
+    steps[last]! -= Math.sign(steps[last]!);
+    uuids = build(steps);
+  }
+  return uuids;
 }
