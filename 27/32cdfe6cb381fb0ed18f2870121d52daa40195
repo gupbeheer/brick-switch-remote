@@ -1,0 +1,55 @@
+Seinhuis-TMS/CLAUDE.md
+  s_904cad706d0095::t_e154bc0508c93f 20-21
+Seinhuis-TMS/docs/user-guide.md
+  s_904cad706d0095::t_b7d90217c6d62e 141-148,153,186-187,189,203-204,229,237,239-240,248-249,269-271,296,315,337-338,413-414,427,456,539-540,555,636-639,727
+Seinhuis-TMS/web/index.html
+  s_904cad706d0095::t_be5473e3d28b82 46-62
+Seinhuis-TMS/web/src/App.test.tsx
+  s_904cad706d0095::t_c6ee5f920ec194 88,97
+Seinhuis-TMS/web/src/i18n/en.json
+  s_904cad706d0095::t_4588583cf55bc3 65-74
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_904cad706d0095::t_7efcc18b0f3ed5 65-74
+Seinhuis-TMS/web/src/pages/Settings.test.tsx
+  s_904cad706d0095::t_844a989c74403d 1,9,75-78,106,122,124,126,128,130,140,151,158,170,172,174,180,198,209,232,239,255,279,295,307,311,314,322,324,329,337,351,365,367,385,419,443,445,447,487-491,495,502,521,536,539,541,549,553,555,562,602,616,618,620,622,648,664,691,711,720,731,750,812,833,843,865,879,885,887,897,907,920,929,937,951,966,978,988,999,1006,1010,1012,1018,1028,1043,1051,1061,1068,1076,1084,1097-1507
+Seinhuis-TMS/web/src/pages/Settings.tsx
+  s_904cad706d0095::t_2d062e4358bd2f 1,4-8,10,12,16,19,21,23-26,29-31,34-41,43-47,50-53,55-66,72-114,116-133,135-137
+Seinhuis-TMS/web/src/pages/TrackEditor.test.tsx
+  s_904cad706d0095::t_491371cfb5d0ff 597-600,602,605,609,612,614,616,618
+Seinhuis-TMS/web/src/settings/SettingsTree.tsx
+  s_904cad706d0095::t_cb99025b1eff5c 1-67
+Seinhuis-TMS/web/src/settings/forms.test.tsx
+  s_904cad706d0095::t_dd158ab02352a7 1-108
+Seinhuis-TMS/web/src/settings/forms.tsx
+  s_904cad706d0095::t_aa39fc46fbe82b 1-1001
+Seinhuis-TMS/web/src/settings/panels.tsx
+  s_904cad706d0095::t_1554f00c30c199 1-171
+Seinhuis-TMS/web/src/settings/tree.test.ts
+  s_904cad706d0095::t_665bdbc9104d32 1-165
+Seinhuis-TMS/web/src/settings/tree.ts
+  s_904cad706d0095::t_87c9e83c2cba90 1-125
+Seinhuis/session-log.md
+  s_904cad706d0095::t_6a87a2a46fe8f1 273-289
+docs/plans/2026-12-28-seinhuis-tms-settings-tree.md
+  s_904cad706d0095::t_841d9798436058 1-149
+docs/specs/2026-12-28-seinhuis-tms-settings-tree-design.md
+  s_904cad706d0095::t_3bfe10960ed41d 1-158
+sensor-board/README.md
+  s_904cad706d0095::t_cd85ff32c6f932 174-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2732cdfe6cb381fb0ed18f2870121d52daa40195",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
