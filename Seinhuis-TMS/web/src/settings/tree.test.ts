@@ -136,6 +136,24 @@ describe('settings tree', () => {
     expect(shown(rows, 'train:t1')).toBe('train:t1');
   });
 
+  it('shows the parent a gone row had before, if that is still there', () => {
+    const before = settingsRows(filled());
+    const { config } = state();
+    const rows = settingsRows(state({ config: { ...config, devices: [box, board], switches: [] } }));
+    expect(shown(rows, 'device:d1', before)).toBe('driver:poweredUp');
+    expect(shown(rows, 'switch:s1', before)).toBe('switches');
+    expect(shown(rows, 'device:d2', before)).toBe('device:d2');
+    expect(shown(rows, 'device:never', before)).toBe('hardware');
+    const noDriver = settingsRows(state({ drivers: [], config: { ...config, devices: [] } }));
+    expect(shown(noDriver, 'device:d1', before)).toBe('hardware');
+  });
+
+  it('shows Hardware for an id of no known kind', () => {
+    const rows = settingsRows(state());
+    expect(shown(rows, 'nonsense')).toBe('hardware');
+    expect(shown(rows, 'nonsense:x')).toBe('hardware');
+  });
+
   it('has Dutch labels', () => {
     language.mockReturnValue('nl');
     const rows = settingsRows(state());

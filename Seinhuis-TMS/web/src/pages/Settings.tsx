@@ -75,8 +75,11 @@ export function Settings({ state, send, serverError, connected = true }: Props) 
     setPending(null);
     setMoved({ to: 'item' });
   }
-  // A deleted item, or one the server has not sent yet, shows its group.
-  const visible = shown(rows, selected);
+  /** The rows as they were when the selection last had one, to know what was above a deleted item. */
+  const before = useRef(rows);
+  if (findRow(rows, selected)) before.current = rows;
+  // A deleted item shows the row that was above it.
+  const visible = shown(rows, selected, before.current);
   const itemShown = !narrow || showItem;
   const treeShown = narrow ? !showItem : !(listHidden && visible === 'drawing');
   const select = (id: Selection) => {

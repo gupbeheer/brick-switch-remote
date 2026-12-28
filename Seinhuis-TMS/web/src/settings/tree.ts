@@ -1,5 +1,6 @@
 // The tree on the left of Settings: its rows, and which of them a selection shows. Pure.
 import type { State } from '../../../server/src/controller.ts';
+import { deviceName } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
 
 /** `hardware`, `driver:<id>`, `device:<id>`, `newDevice:<driver id>`, `switches`, `switch:<id>`, `newSwitch`, … */
@@ -34,7 +35,7 @@ export function settingsRows(state: State): Row[] {
         children: [
           ...devices
             .filter((device) => device.driver === driver.id)
-            .map((device) => ({ id: `device:${device.id}`, label: device.name || driverName(driver.id) })),
+            .map((device) => ({ id: `device:${device.id}`, label: deviceName(device) })),
           { id: `newDevice:${driver.id}`, label: t('newDevice') },
         ],
       })),
@@ -110,7 +111,15 @@ export function pathTo(rows: Row[], id: Selection): Selection[] {
   return [];
 }
 
-/** `id` if it has a row, else its group: the item was deleted, or the server has not sent it yet. */
-export function shown(rows: Row[], id: Selection): Selection {
-  return findRow(rows, id) ? id : shown(rows, groupOf(id));
+/**
+ * `id` if it has a row. Else its item was deleted, or the server has not sent it yet: then the row
+ * that was above it in `before`, if that is still there, else its group.
+ */
+export function shown(rows: Row[], id: Selection, before: Row[] = []): Selection {
+  if (findRow(rows, id)) return id;
+  const parent = pathTo(before, id).at(-2);
+  if (parent && findRow(rows, parent)) return parent;
+  const group = groupOf(id);
+  // An id of no known kind is its own group; there is nothing above it to try.
+  return group === id ? 'hardware' : shown(rows, group);
 }

@@ -85,12 +85,13 @@ The forms themselves do not change: same fields, labels, buttons and refusals.
 - It starts at `hardware`.
 - It is kept while the page is open, not in the URL, and not after a reload.
 - An id whose item is not in the state (deleted here or in another browser)
-  shows the overview of its group.
+  shows its parent row as it was, if that is still there, else its group (a
+  deleted device shows its driver).
 - Saving a New form keeps that New form shown, with any refusal under it, and
   remembers the id it sent (its id is made in the page, as now). As soon as the
   server sends a state with that item, the item is selected. A refused save
   never selects anything, so the refusal stays in view. Deleting an item shows
-  its group.
+  the row above it.
 
 ## Keeping edits
 
@@ -134,7 +135,7 @@ changes (`mayLeaveEditor`, as the Track tab does now).
   select the row of the form they use, with one helper.
 - New tests: choosing a row shows only its form; edits survive moving away and
   back; a New form selects its item once it is in the state; a deleted item
-  shows its group; a driver row offers Scan and the driver settings; a train
+  shows the row above it; a driver row offers Scan and the driver settings; a train
   shows its plan; the editor guard asks when leaving Drawing with changes;
   Back on a narrow screen; Dutch labels.
 - `App.test.tsx` and `TrackEditor.test.tsx` open the editor through the

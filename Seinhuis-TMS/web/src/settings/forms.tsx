@@ -606,7 +606,6 @@ export function formKey(item: TrainConfig | SwitchConfig | LightConfig | SensorC
   return JSON.stringify(rest);
 }
 
-
 type Rule = SignalConfig['rules'][number];
 
 interface RuleProps {

@@ -1172,6 +1172,12 @@ describe('Settings tree', () => {
     rerender(<Settings state={shown} send={send} serverError="refused!" />);
     expect(form('New signal').getByRole('alert').textContent).toContain('refused!');
     expect(row('New signal').getAttribute('aria-current')).toBe('page');
+    // Saved again, and accepted this time.
+    submit('New signal');
+    const sent: SignalConfig = send.mock.lastCall![0].signal;
+    rerender(<Settings state={state({ config: { ...shown.config, signals: [sent] } })} send={send} serverError={null} />);
+    expect(row('Exit').getAttribute('aria-current')).toBe('page');
+    expect(form('Exit')).toBeTruthy();
   });
 
   it('shows the Switches overview for a switch that is gone', () => {
@@ -1182,6 +1188,19 @@ describe('Settings tree', () => {
     expect(item().getByRole('heading', { name: 'Switches' })).toBeTruthy();
     expect(item().getByRole('button', { name: 'Yard entry' })).toBeTruthy();
     expect(item().getByRole('button', { name: 'New switch' })).toBeTruthy();
+  });
+
+  it('shows the driver of a deleted device, also after the next state', () => {
+    const send = vi.fn();
+    const view = (shown: State) => <Settings state={shown} send={send} serverError={null} />;
+    const { rerender } = render(view(state()));
+    open('Loco hub');
+    const without = () => state({ config: { ...state().config, devices: [box, board] } });
+    for (const next of [without(), without()]) {
+      rerender(view(next));
+      expect(item().getByRole('heading', { name: 'Powered Up' })).toBeTruthy();
+      expect(row('Powered Up').getAttribute('aria-current')).toBe('page');
+    }
   });
 
   it('offers a scan and the found hubs on the Powered Up row, and the driver settings on the MQTT row', () => {
@@ -1285,10 +1304,13 @@ describe('Settings tree', () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return { top: this.classList.contains('settings-item') ? top : 0, bottom: 0 } as DOMRect;
     });
-    render(<Settings state={withItems()} send={vi.fn()} serverError={null} />);
+    const view = () => <Settings state={withItems()} send={vi.fn()} serverError={null} />;
+    const { rerender } = render(view());
     open('Yard entry');
     expect(scroll).not.toHaveBeenCalled();
     top = -300;
+    // A state from the server is not a choice.
+    rerender(view());
     expect(scroll).not.toHaveBeenCalled();
     open('Cargo');
     expect(scroll.mock.calls).toEqual([[{ top: 0 }]]);
@@ -1351,6 +1373,8 @@ describe('Settings on a narrow screen', () => {
     cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    // jsdom has none; one test adds it.
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   const tree = () => screen.queryByRole('navigation', { name: 'Settings sections' });
@@ -1412,7 +1436,6 @@ describe('Settings on a narrow screen', () => {
     expect(into.mock.contexts).toEqual([chosen]);
     expect(into.mock.calls).toEqual([[{ block: 'center' }]]);
     expect(document.activeElement).toBe(chosen);
-    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it('keeps showing the chosen switch when a wide screen becomes narrow', () => {

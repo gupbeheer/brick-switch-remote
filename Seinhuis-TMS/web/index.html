@@ -43,7 +43,7 @@
       .status { width: 100%; }
       .testmode { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #ffe08a; border: 2px solid #8a5a00; border-radius: 6px; padding: 4px 8px; font-weight: 700; }
       .testmode > div { display: flex; gap: 4px; }
-      main:has(.settings) { max-width: 64rem; }
+      main:has(.settings), body:has(.settings) .bar { max-width: 64rem; }
       .settings { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 16px; align-items: start; }
       .settings.single { grid-template-columns: minmax(0, 1fr); }
       @media (max-width: 699px) { .settings { grid-template-columns: minmax(0, 1fr); } }
