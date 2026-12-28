@@ -100,6 +100,16 @@ export function findRow(rows: Row[], id: Selection): Row | undefined {
   return undefined;
 }
 
+/** The ids from the top row down to `id`; empty when it has no row. */
+export function pathTo(rows: Row[], id: Selection): Selection[] {
+  for (const row of rows) {
+    if (row.id === id) return [id];
+    const below = pathTo(row.children ?? [], id);
+    if (below.length > 0) return [row.id, ...below];
+  }
+  return [];
+}
+
 /** `id` if it has a row, else its group: the item was deleted, or the server has not sent it yet. */
 export function shown(rows: Row[], id: Selection): Selection {
   return findRow(rows, id) ? id : shown(rows, groupOf(id));

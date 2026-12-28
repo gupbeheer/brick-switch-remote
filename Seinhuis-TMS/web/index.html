@@ -45,8 +45,12 @@
       .testmode > div { display: flex; gap: 4px; }
       main:has(.settings) { max-width: 64rem; }
       .settings { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 16px; align-items: start; }
+      .settings.single { grid-template-columns: minmax(0, 1fr); }
+      @media (max-width: 699px) { .settings { grid-template-columns: minmax(0, 1fr); } }
+      .settings-item > button { margin-bottom: 8px; }
       .settings-item > div > h2:first-child { margin-top: 0; }
       .tree { display: block; }
+      .tree[hidden] { display: none; }
       .tree ul, .links { list-style: none; margin: 0; padding: 0; }
       .tree ul ul { padding-left: 16px; }
       .tree-row { display: flex; gap: 2px; }

@@ -1,6 +1,7 @@
 // The tree on the left of Settings: nested lists of buttons, not an ARIA tree widget.
 import { useState } from 'react';
 import { t } from '../i18n/i18n.ts';
+import { pathTo } from './tree.ts';
 import type { Row, Selection } from './tree.ts';
 
 interface Props {
@@ -42,9 +43,16 @@ function Rows({ rows, selected, onSelect, folded, onFold }: Props & { folded: Se
   );
 }
 
-export function SettingsTree({ rows, selected, onSelect }: Props) {
+export function SettingsTree({ rows, selected, onSelect, hidden }: Props & { hidden?: boolean }) {
   // All groups start open.
   const [folded, setFolded] = useState<Set<Selection>>(() => new Set());
+  // A newly selected row is unfolded to, so its mark can be seen; folding it away again stays possible.
+  const [seen, setSeen] = useState(selected);
+  if (seen !== selected) {
+    setSeen(selected);
+    const above = pathTo(rows, selected).slice(0, -1);
+    if (above.some((id) => folded.has(id))) setFolded(new Set([...folded].filter((id) => !above.includes(id))));
+  }
   const fold = (id: Selection) =>
     setFolded((old) => {
       const next = new Set(old);
@@ -52,7 +60,7 @@ export function SettingsTree({ rows, selected, onSelect }: Props) {
       return next;
     });
   return (
-    <nav className="tree" aria-label={t('settingsSections')}>
+    <nav className="tree" aria-label={t('settingsSections')} hidden={hidden}>
       <Rows rows={rows} selected={selected} onSelect={onSelect} folded={folded} onFold={fold} />
     </nav>
   );

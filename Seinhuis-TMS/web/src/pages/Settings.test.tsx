@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_CLASS_SPEEDS } from '../../../server/src/layout/geometry.ts';
 import type { State } from '../../../server/src/controller.ts';
@@ -1249,6 +1249,20 @@ describe('Settings tree', () => {
     expect(send.mock.calls).toEqual([[{ type: 'setPin', pin: '1234' }], [{ type: 'setPin', pin: null }]]);
   });
 
+  it('unfolds the groups above a row that is chosen from an overview', () => {
+    render(<Settings state={withItems()} send={vi.fn()} serverError={null} />);
+    const fold = (name: string) =>
+      within(row(name).closest('li') as HTMLElement).getAllByRole('button', { name: `Rows under ${name}` })[0]!;
+    open('Switches');
+    fireEvent.click(fold('Switches'));
+    fireEvent.click(fold('Layout'));
+    fireEvent.click(item().getByRole('button', { name: 'Yard exit' }));
+    expect(row('Yard exit').getAttribute('aria-current')).toBe('page');
+    // Folding it away again stays possible.
+    fireEvent.click(fold('Layout'));
+    expect(within(sections()).queryByRole('button', { name: 'Yard exit' })).toBeNull();
+  });
+
   it('folds a group away and open again', () => {
     settings();
     const fold = within(row('Trains').closest('li') as HTMLElement).getByRole('button', { expanded: true });
@@ -1273,5 +1287,145 @@ describe('Settings tree', () => {
     for (const name of ['Tekening', 'Wissels', 'Lampen', 'Seinen', 'Sensoren']) expect(item().getByRole('button', { name })).toBeTruthy();
     open('Systeem');
     expect(item().getByRole('button', { name: 'Veiligheidsmarge' })).toBeTruthy();
+  });
+});
+
+describe('Settings on a narrow screen', () => {
+  /** What `(max-width: 699px)` answers; `resize` changes it and tells the listeners. */
+  let narrow = true;
+  const listeners = new Set<() => void>();
+  const resize = (to: boolean) =>
+    act(() => {
+      narrow = to;
+      listeners.forEach((changed) => changed());
+    });
+
+  beforeEach(() => {
+    forgetDraft();
+    narrow = true;
+    listeners.clear();
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en');
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      get matches() {
+        return query === '(max-width: 699px)' && narrow;
+      },
+      addEventListener: (type: string, changed: () => void) => void (type === 'change' && listeners.add(changed)),
+      removeEventListener: (_type: string, changed: () => void) => void listeners.delete(changed),
+    }));
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  const tree = () => screen.queryByRole('navigation', { name: 'Settings sections' });
+  const button = (name: string) => screen.queryByRole('button', { name });
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const grid = () => screen.queryByRole('group', { name: 'Track drawing' });
+  const draw = () => fireEvent.click(grid()!.querySelector('[data-cell="0,0"]')!);
+
+  it('shows only the tree at first', () => {
+    settings();
+    expect(tree()).toBeTruthy();
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Hardware' })).toBeNull();
+    expect(button('← Back')).toBeNull();
+  });
+
+  it('shows the chosen switch with Back, and after Back the tree with it still marked', () => {
+    settings();
+    open('Yard entry');
+    expect(form('Yard entry')).toBeTruthy();
+    expect(tree()).toBeNull();
+    press('← Back');
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(within(tree()!).getByRole('button', { name: 'Yard entry' }).getAttribute('aria-current')).toBe('page');
+    expect(button('← Back')).toBeNull();
+  });
+
+  it('asks before Back drops unsaved changes to the drawing', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    settings();
+    open('Drawing');
+    draw();
+    press('← Back');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(grid()).toBeTruthy();
+    expect(tree()).toBeNull();
+    press('← Back');
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(grid()).toBeNull();
+    expect(tree()).toBeTruthy();
+    open('Drawing');
+    press('← Back');
+    expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps showing the chosen switch when a wide screen becomes narrow', () => {
+    narrow = false;
+    settings();
+    open('Yard entry');
+    change(form('Yard entry'), 'Name', 'Yard gate');
+    expect(button('← Back')).toBeNull();
+    resize(true);
+    expect(field('Yard entry', 'Name').value).toBe('Yard gate');
+    expect(button('← Back')).toBeTruthy();
+    expect(tree()).toBeNull();
+    resize(false);
+    expect(tree()).toBeTruthy();
+    expect(button('← Back')).toBeNull();
+  });
+
+  it('keeps a drawing with changes when the screen becomes narrow', () => {
+    narrow = false;
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    settings();
+    open('Drawing');
+    draw();
+    const before = grid();
+    resize(true);
+    expect(grid()).toBe(before);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('hides and shows the tree beside the drawing on a wide screen', () => {
+    narrow = false;
+    settings();
+    expect(button('Hide list')).toBeNull();
+    open('Drawing');
+    press('Hide list');
+    expect(tree()).toBeNull();
+    expect(document.querySelector('nav.tree')!.hasAttribute('hidden')).toBe(true);
+    expect(grid()).toBeTruthy();
+    press('Show list');
+    expect(tree()).toBeTruthy();
+    open('Trains');
+    expect(button('Hide list')).toBeNull();
+    expect(button('Show list')).toBeNull();
+    expect(tree()).toBeTruthy();
+  });
+
+  it('shows the tree again after leaving Drawing with the list hidden', () => {
+    narrow = false;
+    settings();
+    open('Drawing');
+    press('Hide list');
+    resize(true);
+    expect(button('Show list')).toBeNull();
+    press('← Back');
+    resize(false);
+    expect(tree()).toBeTruthy();
+    expect(button('Hide list')).toBeTruthy();
+  });
+
+  it('has Dutch Back and list buttons', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    settings();
+    open('Tekening');
+    expect(button('← Terug')).toBeTruthy();
+    resize(false);
+    press('Lijst verbergen');
+    expect(button('Lijst tonen')).toBeTruthy();
   });
 });
