@@ -1,0 +1,59 @@
+Seinhuis-TMS/README.md
+  s_cbed91055ddbca::t_0e791e09b34f29 32
+Seinhuis-TMS/docs/user-guide.md
+  s_cbed91055ddbca::t_4a900c34472779 27,33-34,301,320
+Seinhuis-TMS/server/src/config.test.ts
+  s_cbed91055ddbca::t_34a9035f771836 122
+Seinhuis-TMS/server/src/drivers/aseries/driver.test.ts
+  s_cbed91055ddbca::t_bc45501d231e3b 12,20,27,76-93
+Seinhuis-TMS/server/src/drivers/aseries/driver.ts
+  s_cbed91055ddbca::t_0905164bdc3bdd 8
+Seinhuis-TMS/server/src/drivers/aseries/info.ts
+  s_cbed91055ddbca::t_399baa4ebe3b9a 10,14,20
+Seinhuis-TMS/server/src/drivers/info.test.ts
+  s_cbed91055ddbca::t_14b22fa633614d 88-93
+Seinhuis-TMS/server/src/hardware/aSeries.test.ts
+  s_cbed91055ddbca::t_ab5de4a15691ba 27-47
+Seinhuis-TMS/server/src/hardware/aSeries.ts
+  s_cbed91055ddbca::t_4846f4d7db7b1b 23-24,26-27,29-30,33-47
+Seinhuis-TMS/web/src/i18n/en.json
+  s_cbed91055ddbca::t_626c8189844267 259-260
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_cbed91055ddbca::t_07ec84ec4e1279 259-260
+Seinhuis-TMS/web/src/pages/Settings.test.tsx
+  s_cbed91055ddbca::t_3301495bff297c 493
+Seinhuis/CLAUDE.md
+  s_cbed91055ddbca::t_a34e332d037e2a 26,49-50
+Seinhuis/README.md
+  s_cbed91055ddbca::t_52570f3d7c0ff9 33
+Seinhuis/Seinhuis/BoxProtocol.swift
+  s_cbed91055ddbca::t_8827e55a85ecbf 29,31-32,47,49,51-58,60-65,67-68
+Seinhuis/Seinhuis/MotorBox.swift
+  s_cbed91055ddbca::t_eb94feccb05f26 55
+Seinhuis/SeinhuisTests/ASeriesTests.swift
+  s_cbed91055ddbca::t_89f3e0f75f9f39 45-55,60-67
+Seinhuis/SeinhuisTests/MotorBoxASeriesTests.swift
+  s_cbed91055ddbca::t_0a478025fb1801 194,198-199
+Seinhuis/SeinhuisTests/MotorBoxTests.swift
+  s_cbed91055ddbca::t_abdf2f1012cb57 118-119,121
+Seinhuis/tools/bleno-test/advertise.mjs
+  s_cbed91055ddbca::t_d77d88ce8fbbee 7,37,45-46,63,142,148-151
+docs/specs/2026-12-25-english-i18n-a-series-design.md
+  s_cbed91055ddbca::t_bed53bfcd46190 19-20
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "119a4552b76a06ee13496e7520495e6b1962b33e",
+  "prompts": {},
+  "sessions": {
+    "s_cbed91055ddbca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d16c41c1-e3cc-4a45-a1d1-8c48c4b44385",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
