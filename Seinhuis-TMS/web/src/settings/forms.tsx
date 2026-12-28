@@ -104,15 +104,32 @@ export function DeviceForm({ device, driver, state, send }: DeviceProps) {
   );
 }
 
-export function NewDeviceForm({ state, send }: { state: State; send: Send }) {
-  const [draft, setDraft] = useState<{ driver: string; name: string; settings: Values } | null>(null);
+/** Told the id of a new item, along with the send: whether the server takes it is not yet known. */
+type OnCreated = (id: string) => void;
+
+interface NewDeviceProps {
+  state: State;
+  send: Send;
+  /** The driver to start with; another can still be chosen. */
+  driver?: string;
+  onCreated?: OnCreated;
+}
+
+export function NewDeviceForm({ state, send, driver: startDriver, onCreated }: NewDeviceProps) {
+  const start = () => {
+    const chosen = state.drivers.find((item) => item.id === startDriver);
+    return chosen ? { driver: chosen.id, name: '', settings: defaults(chosen.deviceFields) } : null;
+  };
+  const [draft, setDraft] = useState<{ driver: string; name: string; settings: Values } | null>(start);
   const driver = state.drivers.find((item) => item.id === draft?.driver);
   const [refusal, sentSave] = useRefusal();
   const save = () => {
     if (!draft) return;
-    send({ type: 'saveDevice', device: { id: newId(), ...draft } });
+    const id = newId();
+    send({ type: 'saveDevice', device: { id, ...draft } });
+    onCreated?.(id);
     sentSave();
-    setDraft(null);
+    setDraft(start());
   };
   const choose = (id: string) => {
     const next = state.drivers.find((item) => item.id === id)!;
@@ -330,10 +347,12 @@ interface ItemProps {
   send: Send;
   /** Shown after the form, told whether the class speeds have unsaved edits. */
   after?: (speedsEdited: boolean) => ReactNode;
+  /** Only for the form that adds one. */
+  onCreated?: OnCreated;
 }
 
 /** A train, switch, light or sensor: a device whose driver has the role, and that driver's fields. */
-export function ItemForm({ role, item, state, send, after }: ItemProps) {
+export function ItemForm({ role, item, state, send, after, onCreated }: ItemProps) {
   const [name, setName] = useState(item?.name ?? '');
   const [deviceId, setDeviceId] = useState(item?.deviceId);
   const [follow, setFollow] = useState<Follow>(item && 'follow' in item ? item.follow : { kind: 'manual' });
@@ -368,6 +387,7 @@ export function ItemForm({ role, item, state, send, after }: ItemProps) {
     else send({ type: 'saveSensor', sensor: next });
     sentSave();
     if (item) return;
+    onCreated?.(next.id);
     setName('');
     setDeviceId(undefined);
     setEdited(null);
@@ -713,7 +733,7 @@ function RuleFields({ number, rule, state, onChange, onRemove }: RuleProps) {
 const newSignal = (): Omit<SignalConfig, 'id'> => ({ name: '', lights: {}, mode: 'manual', rules: [] });
 
 /** A signal: a light per aspect, and in auto mode the rules that choose the aspect. */
-export function SignalForm({ item, state, send }: { item?: SignalConfig; state: State; send: Send }) {
+export function SignalForm({ item, state, send, onCreated }: { item?: SignalConfig; state: State; send: Send; onCreated?: OnCreated }) {
   const [draft, setDraft] = useState(() => item ?? { id: '', ...newSignal() });
   const set = (changes: Partial<SignalConfig>) => setDraft((old) => ({ ...old, ...changes }));
 
@@ -733,7 +753,9 @@ export function SignalForm({ item, state, send }: { item?: SignalConfig; state: 
   const [refusal, sentSave] = useRefusal();
 
   const save = () => {
-    send({ type: 'saveSignal', signal: { ...draft, id: item?.id ?? newId() } });
+    const id = item?.id ?? newId();
+    send({ type: 'saveSignal', signal: { ...draft, id } });
+    if (!item) onCreated?.(id);
     sentSave();
     // The server refuses a signal without a light; keep what was typed then.
     if (!item && Object.keys(draft.lights).length > 0) setDraft({ id: '', ...newSignal() });
