@@ -1,0 +1,35 @@
+Seinhuis-TMS/CLAUDE.md
+  s_904cad706d0095::t_2e193b9863ad05 20-21
+Seinhuis-TMS/docs/user-guide.md
+  s_904cad706d0095::t_86b26d526335e6 138-145,150,183-184,186,200-201,226,234,236-237,245-246,257-259,284,300,320-321,396-397,410,439,522-523,538,619-622,710
+Seinhuis-TMS/web/index.html
+  s_904cad706d0095::t_e12cedf2b80294 48-50,53
+Seinhuis-TMS/web/src/i18n/en.json
+  s_904cad706d0095::t_15dee28cafe21b 72-74
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_904cad706d0095::t_1642f3d63d5aef 72-74
+Seinhuis-TMS/web/src/pages/Settings.test.tsx
+  s_904cad706d0095::t_910f89f77444bf 1,1252-1265,1292-1431
+Seinhuis-TMS/web/src/pages/Settings.tsx
+  s_904cad706d0095::t_c3db211d9defd9 1,3,21-33,39-43,56-57,60,63-69,73,75-88,91
+Seinhuis-TMS/web/src/settings/SettingsTree.tsx
+  s_904cad706d0095::t_a6aa9d67387ce5 4,46,49-55,63
+Seinhuis-TMS/web/src/settings/tree.ts
+  s_904cad706d0095::t_ebf826cd0770fb 103-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "23288d215ae1d8ecbb477ea31794167746bcf17f",
+  "prompts": {},
+  "sessions": {
+    "s_904cad706d0095": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4b4580d3-954a-42cd-8e52-84a690e5d2a1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
