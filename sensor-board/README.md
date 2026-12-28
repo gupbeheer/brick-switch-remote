@@ -104,11 +104,12 @@ Checked in December 2026; stock and prices change, so check before ordering.
   "Hall Effect Switch Module": a 5 V module that may come with an analog SS49E.
 - [Mouser](https://www.mouser.com/c/sensors/magnetic-sensors/?m=Texas+Instruments&series=DRV5033)
   and [DigiKey](https://www.digikey.com/en/products/base-product/texas-instruments/296/DRV5033/21594):
-  the `DRV5033AJQLPG`. Both deliver to the Netherlands; DigiKey ships free from €50.
+  the `DRV5033AJQLPG`. Both deliver to the Netherlands and ship free from €75; below that
+  shipping (about €20-25) costs more than ten sensors.
 - ESP32 boards: any ESP32-WROOM-32 development board, for example from
   [Bitsandparts](https://www.bitsandparts.nl/ESP32-WROOM-Ontwikkelboard-WiFi-Bluetooth-USB-C-CH340-p1922241),
   [Openelab](https://openelab.io/nl/products/esp32-wroom-32-wifi-bluetooth) or
-  [Otronic](https://www.otronic.nl/en/go/product/162887058). Boards with a CH340 or CP2102 USB
+  [Otronic](https://www.otronic.nl/en/esp32-wroom-4mb-devkit-v1-board-with-wif-149997564.html). Boards with a CH340 or CP2102 USB
   chip work the same; your computer may need the driver for that chip.
 
 ## Wiring
