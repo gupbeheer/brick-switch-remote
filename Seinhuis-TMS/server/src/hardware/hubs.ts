@@ -18,7 +18,9 @@ export interface Hubs {
 }
 
 interface MotorLike {
-  setPower(power: number): Promise<unknown>;
+  readonly portId: number;
+  /** Resolves when the hub has confirmed the Bluetooth write. */
+  send(data: Buffer): Promise<unknown>;
 }
 
 interface HubLike {
@@ -41,6 +43,8 @@ export interface PoweredUPLike {
 
 /** How long `setPower` waits for a motor to show up on its port. */
 const MOTOR_WAIT_MS = 2000;
+/** How long a hub gets to confirm a write. */
+const WRITE_TIMEOUT_MS = 1000;
 const CONNECT_TIMEOUT_MS = 15000;
 const CONNECT_TIMED_OUT = 'connect timed out';
 /** The library reports a discover 1 s after it has stripped the listeners of the hub's peripheral. */
@@ -55,6 +59,15 @@ function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T>
 
 function clamp(percent: number): number {
   return Math.max(-100, Math.min(100, percent));
+}
+
+/**
+ * "Port output command": run at once (0x10), no feedback, direct write (0x51) to mode 0, the power.
+ * Not the library's `setPower`: that waits for the hub's feedback, and blocks for good without
+ * an error when the feedback comes before the confirmation of the write.
+ */
+function powerCommand(portId: number, percent: number): Buffer {
+  return Buffer.from([0x81, portId, 0x10, 0x51, 0x00, clamp(percent)]);
 }
 
 class Listeners {
@@ -128,6 +141,8 @@ interface Entry {
   motors: Map<Port, Promise<MotorLike>>;
   /** Number of the latest `setPower` call per port. */
   latest: Map<Port, number>;
+  /** Settles, never rejects, when the last write in line is done. */
+  writes: Promise<unknown>;
 }
 
 export class PoweredUpHubs extends Listeners implements Hubs {
@@ -196,10 +211,16 @@ export class PoweredUpHubs extends Listeners implements Hubs {
     }
     // A call that gives up here never sends, even if the motor is plugged in later.
     const device = await within(motor, MOTOR_WAIT_MS, `no motor on port ${port}`);
-    if (!entry.connected || entry.motors !== motors) throw new Error('hub not connected');
-    // A newer call wins, so a late motor never starts after it was told to stop.
-    if (latest.get(port) !== call) return;
-    await device.setPower(clamp(percent));
+    // One write at a time per hub, both ports together: the Bluetooth library forgets to report
+    // a write when the next one starts before it is confirmed.
+    const write = entry.writes.then(async () => {
+      if (!entry.connected || entry.motors !== motors) throw new Error('hub not connected');
+      // A newer call wins, so a late motor never starts after it was told to stop.
+      if (latest.get(port) !== call) return;
+      await within(device.send(powerCommand(device.portId, percent)), WRITE_TIMEOUT_MS, 'hub did not answer');
+    });
+    entry.writes = write.catch(() => {});
+    await write;
   }
 
   private async link(entry: Entry): Promise<void> {
@@ -260,7 +281,7 @@ export class PoweredUpHubs extends Listeners implements Hubs {
       this.watch(id, known, hub);
       return;
     }
-    const entry: Entry = { hub, newest: hub, connected: false, motors: new Map(), latest: new Map() };
+    const entry: Entry = { hub, newest: hub, connected: false, motors: new Map(), latest: new Map(), writes: Promise.resolve() };
     this.hubs.set(id, entry);
     this.watch(id, entry, hub);
     this.changed();
@@ -279,6 +300,7 @@ export class PoweredUpHubs extends Listeners implements Hubs {
       // New maps, so calls still waiting from before cannot move a reconnected hub.
       entry.motors = new Map();
       entry.latest = new Map();
+      entry.writes = Promise.resolve();
       this.disconnected(id);
     });
   }

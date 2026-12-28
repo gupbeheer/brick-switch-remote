@@ -1,11 +1,17 @@
 import { EventEmitter } from 'node:events';
+import { TrainMotor } from 'node-poweredup/dist/devices/trainmotor.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeHubs, PoweredUpHubs } from './hubs.ts';
 
 class FakeMotor {
   powers: number[] = [];
-  async setPower(power: number): Promise<void> {
-    this.powers.push(power);
+  /** What `send` waits for: the hub's answer to the Bluetooth write. */
+  answer: () => Promise<void> = async () => {};
+  portId = 0;
+  send(data: Buffer): Promise<void> {
+    expect([...data.subarray(0, 5)]).toEqual([0x81, this.portId, 0x10, 0x51, 0x00]);
+    this.powers.push(data.readInt8(5));
+    return this.answer();
   }
 }
 
@@ -269,6 +275,82 @@ describe('PoweredUpHubs connecting', () => {
     await connecting;
     await vi.advanceTimersByTimeAsync(0);
     expect([poweredUp.scans, poweredUp.stops]).toEqual([1, 1]);
+  });
+});
+
+describe('PoweredUpHubs sending', () => {
+  // The library's own `setPower` blocks for good when the hub's feedback beats the write's answer.
+  it('keeps sending when the feedback comes before the answer to the write', async () => {
+    const { hubs, hub } = setup();
+    const sent: number[] = [];
+    const libraryHub = Object.assign(new EventEmitter(), {
+      type: 2,
+      isPortVirtual: () => false,
+      getPortNameForPortId: () => 'A',
+      send: async (data: Buffer) => {
+        sent.push(data.readInt8(5));
+        motor.finish(0x0a);
+      },
+    });
+    const motor = new TrainMotor(libraryHub as never, 0);
+    hub.attached = Promise.resolve(motor as never);
+    await connect(hubs);
+    const done = vi.fn();
+    void (async () => {
+      for (const power of [0, 50, -80, 0]) await hubs.setPower('h1', 'A', power);
+      done();
+    })();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent).toEqual([0, 50, -80, 0]);
+    expect(done).toHaveBeenCalled();
+  });
+
+  it('writes one at a time per hub, also for two ports, and then only the latest power', async () => {
+    const { hubs, hub } = setup();
+    const answers: (() => void)[] = [];
+    hub.motor.answer = () => new Promise((resolve) => answers.push(resolve));
+    await connect(hubs);
+    const calls = [
+      hubs.setPower('h1', 'A', 10),
+      hubs.setPower('h1', 'B', 20),
+    ];
+    await vi.advanceTimersByTimeAsync(0);
+    calls.push(hubs.setPower('h1', 'A', 30), hubs.setPower('h1', 'A', 40));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hub.motor.powers).toEqual([10]);
+    for (let i = 0; i < 3; i++) {
+      answers[i]();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    await Promise.all(calls);
+    expect(hub.motor.powers).toEqual([10, 20, 40]);
+  });
+
+  it('reports a write without an answer after 1000 ms and sends the next one', async () => {
+    const { hubs, hub } = setup();
+    await connect(hubs);
+    hub.motor.answer = () => new Promise(() => {});
+    const outcome = vi.fn();
+    hubs.setPower('h1', 'A', 50).then(outcome, outcome);
+    await vi.advanceTimersByTimeAsync(0);
+    hub.motor.answer = async () => {};
+    const stop = hubs.setPower('h1', 'A', 0);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(outcome).toHaveBeenCalledWith(new Error('hub did not answer'));
+    await stop;
+    expect(hub.motor.powers).toEqual([50, 0]);
+  });
+
+  it('does not send a waiting power after the hub dropped', async () => {
+    const { hubs, hub } = setup();
+    await connect(hubs);
+    hub.motor.answer = () => new Promise(() => {});
+    const calls = Promise.allSettled([hubs.setPower('h1', 'A', 50), hubs.setPower('h1', 'B', 60)]);
+    await vi.advanceTimersByTimeAsync(0);
+    hub.emit('disconnect');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await calls).map(({ status }) => status)).toEqual(['rejected', 'rejected']);
+    expect(hub.motor.powers).toEqual([50]);
   });
 });
 
