@@ -29,6 +29,7 @@ The page is in English, or in Dutch when the browser is set to Dutch.
 | Box or board | Trains | Switches | Lights | Sensors |
 |---|---|---|---|---|
 | Powered Up hub (88009) | yes | no | no | no |
+| JG_JMC hub, of the XP Block app, such as the XC-5 (outputs A to F, or A to D) | yes | yes | yes | no |
 | "A Series" box (outputs A and B) | yes | yes | yes | no |
 | Xinlijie box, of the "新立捷" app (outputs A to D) | yes | yes | yes | no |
 | MQTT board, such as an ESP32 | no | yes | no | yes |

@@ -24,6 +24,7 @@ Both need Node 24 or newer. Check with `node --version`.
 | Box or board | Trains | Switches | Lights | Sensors |
 |---|---|---|---|---|
 | Powered Up hub (88009) | yes | no | no | no |
+| XP Block hub, named `JG_JMC-…`, such as the XC-5 (outputs A to F, or A to D) | yes | yes | yes | no |
 | "A Series" box (outputs A and B) | yes | yes | yes | no |
 | Xinlijie box, of the "新立捷" app (outputs A to D) | yes | yes | yes | no |
 | MQTT board, such as an ESP32 (optional) | no | yes | no | yes |
@@ -243,6 +244,30 @@ A **device** is a real box, hub or board. A **train**, **switch**, **light** or
 
 After a restart of the server, scan and connect again.
 
+### XP Block hub (JG_JMC)
+
+This is for hubs of the XP Block app whose Bluetooth name starts with `JG_JMC`,
+such as the XC-5.
+
+1. Switch the hub on and close the XP Block app.
+2. Under **Hardware** > **XP Block hub (JG_JMC)**, press **Scan for hubs**. The
+   scan lasts a minute. The hubs it finds are shown after **Found:**.
+3. Choose **New device** under **XP Block hub (JG_JMC)**. Type a name, choose the
+   **Hub** and the **Number of outputs** (6 or 4), and press **Add**.
+4. Press **Connect** on the new device. It shows **Connected** and the battery
+   level.
+
+Outputs A and B share one speed, and so do C and D. E and F each have their own.
+So put trains on E and F first; a train on A to D needs a pair of its own. Two
+switches can share a pair. If the speed does not change or E and F do nothing,
+check the **Number of outputs**.
+
+**The motors keep running when the connection drops**, for example when the
+server loses power. If the server still runs, it looks for the hub for two
+minutes and stops it. Otherwise, switch the hub off by hand.
+
+After a restart of the server, scan and connect again.
+
 ### A Series box
 
 1. Choose **Hardware** > **A Series box** > **New device**, type a name and
@@ -298,6 +323,8 @@ fill in the fields and press **Add**.
 
 | Device | Field | Meaning |
 |---|---|---|
+| XP Block | **Output** | A to F (or A to D) |
+| XP Block | **Power**, **Run time**, **Straight is forward** | As for Xinlijie |
 | A Series | **Output** | A or B |
 | A Series | **Power** | Motor power, default 60% |
 | A Series | **Run time** | Length of the pulse, default 50 ms |
@@ -317,6 +344,8 @@ Choose **Trains** > **New train**. Type a name, choose the **Device** and fill i
 | Device | Field | Meaning |
 |---|---|---|
 | Powered Up | **Port** | A or B, where the motor is plugged in |
+| XP Block | **Output** | A to F (or A to D) |
+| XP Block | **Reverse** | Tick if the train drives the wrong way |
 | A Series | **Output** | A or B |
 | A Series | **Reverse** | Tick if the train drives the wrong way |
 | Xinlijie | **Output** | A, B, C or D |
@@ -410,7 +439,7 @@ Link every motor switch on a route. A train cannot pass an unlinked one.
 
 ### Lights
 
-Lights use an A Series or Xinlijie output (or Simulated in test mode). Under **Layout** >
+Lights use an XP Block, A Series or Xinlijie output (or Simulated in test mode). Under **Layout** >
 **Lights** > **New light**, choose a name and a **Device**. For these boxes, also choose
 **Output** and **Power** (default 100%).
 
@@ -763,6 +792,7 @@ right and top to bottom, as in the editor. `1, 1` is the top left square.
 |---|---|
 | *name* is not ready | Connect the hub, pair the box, or check that the board is online. |
 | hub disconnected: *name* | All trains were stopped. Check the hub's battery. Scan and connect again. |
+| *device*: outputs A and B share one speed, so… | Move one of them to another pair, to E or F, or to another device. |
 | box not paired | Press **Pair** on the box. |
 | stop the A Series (or Xinlijie) trains first | Stop them, then pair. |
 | *switch* did not answer | The MQTT board did not confirm in time. Check the board, or raise **Answer time**. |

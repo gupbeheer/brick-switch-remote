@@ -3,15 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { ASERIES_INFO } from './aseries/info.ts';
 import { defaults } from './fields.ts';
 import { DRIVER_INFOS } from './index.ts';
+import { JMC_INFO } from './jmc/info.ts';
 import { MQTT_INFO } from './mqtt/info.ts';
 import { POWERED_UP_INFO } from './poweredUp/info.ts';
 import { SIMULATED_INFO } from './simulated/info.ts';
 import { XINLIJIE_INFO } from './xinlijie/info.ts';
 
 describe('driver infos', () => {
-  it('lists poweredUp, aseries, xinlijie and mqtt', () => {
-    expect(DRIVER_INFOS).toEqual([POWERED_UP_INFO, ASERIES_INFO, XINLIJIE_INFO, MQTT_INFO]);
-    expect(DRIVER_INFOS.map((info) => info.id)).toEqual(['poweredUp', 'aseries', 'xinlijie', 'mqtt']);
+  it('lists poweredUp, jmc, aseries, xinlijie and mqtt', () => {
+    expect(DRIVER_INFOS).toEqual([POWERED_UP_INFO, JMC_INFO, ASERIES_INFO, XINLIJIE_INFO, MQTT_INFO]);
+    expect(DRIVER_INFOS.map((info) => info.id)).toEqual(['poweredUp', 'jmc', 'aseries', 'xinlijie', 'mqtt']);
   });
 
   it.each(DRIVER_INFOS)('$id has train and switch fields only for its roles', (info) => {
@@ -42,6 +43,16 @@ describe('driver infos', () => {
     }));
     expect(summary).toEqual([
       { roles: ['train'], driver: [], device: ['hubId'], train: ['port'], switch: [], sensor: [], deviceActions: ['connect'], driverActions: ['scan'] },
+      {
+        roles: ['train', 'switch', 'light'],
+        driver: [],
+        device: ['hubId', 'outputs'],
+        train: ['output', 'reverse'],
+        switch: ['output', 'power', 'ms', 'straightIsForward'],
+        sensor: [],
+        deviceActions: ['connect'],
+        driverActions: ['scan'],
+      },
       {
         roles: ['train', 'switch', 'light'],
         driver: [],
@@ -86,7 +97,7 @@ describe('driver infos', () => {
   });
 
   // The web page imports these, so they must not pull server code in.
-  it.each(['types.ts', 'fields.ts', 'poweredUp/info.ts', 'aseries/info.ts', 'xinlijie/info.ts', 'mqtt/info.ts', 'simulated/info.ts'])(
+  it.each(['types.ts', 'fields.ts', 'poweredUp/info.ts', 'jmc/info.ts', 'aseries/info.ts', 'xinlijie/info.ts', 'mqtt/info.ts', 'simulated/info.ts'])(
     '%s imports only types',
     async (file) => {
       const text = await readFile(new URL(file, import.meta.url), 'utf8');
