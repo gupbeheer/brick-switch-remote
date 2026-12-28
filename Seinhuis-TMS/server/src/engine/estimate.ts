@@ -1,6 +1,6 @@
 // Block times estimated from the drawing: cells walked, at a train's class speed.
 // Pure: no runtime imports but geometry.ts and the pure graph.ts, because the web page may load this file.
-import type { ClassSpeeds, Timing } from '../drivers/types.ts';
+import type { ClassSpeeds, Timing, TimingKey } from '../drivers/types.ts';
 import { cellAt, neighbour, opposite, type Block, type Cell, type Layout, type Point } from '../layout/geometry.ts';
 import { blockOf, exits, placeKey, portKey, type Port } from './graph.ts';
 
@@ -83,7 +83,7 @@ export function estimateTimings(layout: Layout, speeds: ClassSpeeds, cellsPerSec
 }
 
 /** The key under which a time replaces an older one. */
-export function timingKey({ blockId, kind, from, to }: Timing): string {
+export function timingKey({ blockId, kind, from, to }: TimingKey): string {
   return JSON.stringify([blockId, kind, from, to]);
 }
 

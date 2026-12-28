@@ -145,6 +145,11 @@ const engineMessages = [
   },
   { method: 'acceptSuggestion', message: { type: 'acceptSuggestion', trainId: 't1' }, args: ['t1'] },
   { method: 'dismissSuggestion', message: { type: 'dismissSuggestion', trainId: 't1' }, args: ['t1'] },
+  {
+    method: 'adjustTiming',
+    message: { type: 'adjustTiming', trainId: 't1', timing: { blockId: 'k1', kind: 'stop', from: '3,2,2', to: null }, byMs: 50 },
+    args: ['t1', { blockId: 'k1', kind: 'stop', from: '3,2,2', to: null }, 50],
+  },
   { method: 'setSpeedError', message: { type: 'setSpeedError', trainId: 't1', percent: 20 }, args: ['t1', 20] },
 ] as const;
 

@@ -123,6 +123,8 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.acceptSuggestion(message.trainId);
     case 'dismissSuggestion':
       return controller.dismissSuggestion(message.trainId);
+    case 'adjustTiming':
+      return controller.adjustTiming(message.trainId, message.timing, message.byMs);
     case 'setSpeedError':
       return controller.setSpeedError(message.trainId, message.percent);
   }

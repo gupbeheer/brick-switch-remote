@@ -232,6 +232,96 @@ describe('Drive train plans and calibration', () => {
     expect(send.mock.calls).toEqual([[message]]);
   });
 
+  describe('adjusting times', () => {
+    const time = (kind: 'start' | 'stop' | 'block', from: string, to: string | null, ms: number) => ({ blockId: 'b1', kind, from, to, ms });
+    function timed(engine: Parameters<typeof shownTrain>[0] = { place }): State {
+      const shown = shownTrain(engine);
+      shown.config.trains[0].timings = [
+        time('block', '1,0,6', '1,0,2', 2403), time('start', '1,0,2', '1,0,2', 904), time('stop', '1,0,6', null, 2028),
+        { ...time('stop', '9,9,0', null, 1), blockId: 'gone' },
+      ];
+      return shown;
+    }
+
+    it('lists the times of the blocks that are drawn, to the stop point first', () => {
+      drive(timed());
+      const rows = within(screen.getByText('Adjust times').closest('details')!).getAllByRole('group');
+      expect(rows.map((item) => item.getAttribute('aria-label'))).toEqual([
+        'Station: up to the stop point, from 2, 1', 'Station: from the stop point out, 2, 1 to 2, 1', 'Station: whole block, 2, 1 to 2, 1',
+      ]);
+      expect(rows[0].textContent).toContain('2.03 s');
+    });
+
+    it('makes a time longer or shorter, also while a plan runs', () => {
+      const send = drive(timed({ place, run: 'plan', step: 0 }));
+      const line = row('Station: up to the stop point, from 2, 1');
+      fireEvent.click(line.getByRole('button', { name: 'Longer' }));
+      fireEvent.click(line.getByRole('button', { name: 'Shorter' }));
+      const timing = { blockId: 'b1', kind: 'stop', from: '1,0,6', to: null };
+      expect(send.mock.calls).toEqual([
+        [{ type: 'adjustTiming', trainId: 't1', timing, byMs: 50 }],
+        [{ type: 'adjustTiming', trainId: 't1', timing, byMs: -50 }],
+      ]);
+    });
+
+    it('is not there without times or while calibrating', () => {
+      drive(shownTrain({ place }));
+      expect(screen.queryByText('Adjust times')).toBeNull();
+      cleanup();
+      drive(timed({ place, run: 'calibrating' }));
+      expect(screen.queryByText('Adjust times')).toBeNull();
+    });
+  });
+
+  describe('calibration keys', () => {
+    const mark = (name: string) => [[{ type: 'calibrate', trainId: 't1', mark: name }]];
+    const calibrating = (): State => shownTrain({ place, run: 'calibrating' });
+
+    it.each([
+      ['Digit1', 'passing'],
+      ['Numpad1', 'passing'],
+      ['Digit2', 'atStop'],
+      ['Numpad2', 'atStop'],
+    ])('%s marks %s, once while held', (code, name) => {
+      const send = drive(calibrating());
+      fireEvent.keyDown(document.body, { code });
+      fireEvent.keyDown(document.body, { code, repeat: true });
+      expect(send.mock.calls).toEqual(mark(name));
+    });
+
+    it('are shown only while calibrating', () => {
+      const view = render(<Drive state={calibrating()} send={vi.fn()} stops={0} receivedAt={0} />);
+      expect(screen.getByText('Keys: 1 = Passing, 2 = At stop point')).toBeTruthy();
+      view.rerender(<Drive state={shownTrain({ place })} send={vi.fn()} stops={0} receivedAt={0} />);
+      expect(screen.queryByText(/^Keys:/)).toBeNull();
+    });
+
+    it('do nothing without a calibration, with a modifier, or while typing', () => {
+      const idle = drive(shownTrain({ place }));
+      fireEvent.keyDown(document.body, { code: 'Digit1' });
+      expect(idle).not.toHaveBeenCalled();
+      cleanup();
+      const send = drive(calibrating());
+      for (const held of ['ctrlKey', 'metaKey', 'altKey']) fireEvent.keyDown(document.body, { code: 'Digit1', [held]: true });
+      const input = document.body.appendChild(document.createElement('input'));
+      fireEvent.keyDown(input, { code: 'Digit1' });
+      input.remove();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('are off while two trains calibrate: they would not say which one', () => {
+      const one = calibrating();
+      const send = drive({
+        ...one,
+        config: { ...one.config, trains: [...one.config.trains, { ...one.config.trains[0], id: 't9', name: 'Other' }] },
+        engine: { ...one.engine, trains: { ...one.engine.trains, t9: one.engine.trains.t1 } },
+      });
+      fireEvent.keyDown(document.body, { code: 'Digit1' });
+      expect(send).not.toHaveBeenCalled();
+      expect(screen.queryByText(/^Keys:/)).toBeNull();
+    });
+  });
+
   it('disables the slider while a plan or calibration runs', () => {
     const { update } = rendered(shownTrain({ place }));
     expect(slider().disabled).toBe(false);
