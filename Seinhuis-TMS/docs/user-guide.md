@@ -138,11 +138,19 @@ use the address with `.local` or the number (IP address). Other names, such as
 The top of the page shows **Connected** when all is well. It has two pages,
 **Drive** and **Settings**, and a red **Emergency stop** button.
 
+**Settings** has a list on the left: **Hardware**, **Layout** (with **Drawing**,
+**Switches**, **Lights**, **Signals** and **Sensors**), **Trains** and
+**System**. Choose a row and it is shown on the right. Each device, switch,
+light, signal, sensor and train has its own row. The small arrow before a row
+folds the rows under it away. What you typed stays when you choose another row,
+as long as you stay on **Settings**. On a narrow screen, such as a phone, you
+see the list or the chosen row; **← Back** returns to the list.
+
 ### The PIN
 
 By default anyone on your network can use the page. To add a PIN:
 
-1. Go to **Settings** > **General** and scroll to **PIN**.
+1. Go to **Settings** > **System** > **PIN**.
 2. Type 4 to 8 digits and press **Save**.
 
 Other browsers now have to type the PIN once and press **Unlock**. **Remove
@@ -175,10 +183,10 @@ A yellow bar says **Test mode: no hardware is used**.
 
 ### Try your layout
 
-1. **Settings** > **General** > **Add device**. Choose driver **Simulated**,
-   type a name and press **Add**.
+1. **Settings** > **Hardware** > **Simulated** > **New device**. Type a name
+   and press **Add**.
 2. Add your switches, trains, lights and signals (section 4 and 6).
-3. **Settings** > **Track**: draw the track (section 5) and press **Save**.
+3. **Settings** > **Layout** > **Drawing**: draw the track (section 5) and press **Save**.
 4. Estimate the times (below).
 5. Place a train, make a plan and press **Start** (sections 7 and 8).
 
@@ -192,8 +200,8 @@ time run faster, so you do not have to wait for a slow train.
 A plan needs to know how long a train takes through each block. In test mode you
 can work this out from the drawing.
 
-1. In **Settings** > **General**, find your train under **Trains**. Under it is
-   a box called **Estimate for** and the train's name.
+1. In **Settings** > **Trains**, choose your train. Under it is a box called
+   **Estimate for** and the train's name.
 2. Fill in **Cells per second at 100%**. This is how many grid squares the train
    passes per second at full speed. The default is 2.
 3. Press **Estimate times from the drawing**. The box says how many times were
@@ -218,7 +226,7 @@ Simulated driver.
 
 ## 4. Adding devices and trains
 
-Everything is on **Settings** > **General**.
+Everything is on **Settings**.
 
 A **device** is a real box, hub or board. A **train**, **switch**, **light** or
 **sensor** is something connected to a device. So add the device first.
@@ -226,10 +234,10 @@ A **device** is a real box, hub or board. A **train**, **switch**, **light** or
 ### Powered Up hub (for a train)
 
 1. Switch the hub on.
-2. Under **Devices** > **Powered Up**, press **Scan for hubs**. The names of
+2. Under **Hardware** > **Powered Up**, press **Scan for hubs**. The names of
    the hubs it finds are shown after **Found:**.
-3. Under **Add device**, choose driver **Powered Up**. Type a name, choose the
-   **Hub** and press **Add**.
+3. Choose **New device** under **Powered Up**. Type a name, choose the **Hub**
+   and press **Add**.
 4. Press **Connect** on the new device. It shows **Connected** and the battery
    level.
 
@@ -237,8 +245,8 @@ After a restart of the server, scan and connect again.
 
 ### A Series box
 
-1. Under **Add device**, choose driver **A Series box**, type a name and press
-   **Add**.
+1. Choose **Hardware** > **A Series box** > **New device**, type a name and
+   press **Add**.
 2. Switch the box on. Close the Power Box app on your phone.
 3. Press **Pair** on the device. It takes a few seconds and then shows
    **Paired**.
@@ -258,9 +266,9 @@ turns. This works, but with trains on both kinds a motor may stutter now and the
 
 ### MQTT boards
 
-1. Under **Driver settings** > **MQTT board**, type a **Board password** of 8 to
-   64 characters and press **Save**.
-2. Under **Add device**, choose driver **MQTT board**. Fill in:
+1. Under **Hardware** > **MQTT board**, type a **Board password** of 8 to 64
+   characters and press **Save**.
+2. Choose **New device** under **MQTT board**. Fill in:
 
 | Field | Meaning |
 |---|---|
@@ -285,7 +293,7 @@ when the beam of a light gate breaks. Send it with QoS 0 and not retained.
 
 ### Switches
 
-Scroll to **Switches**. In **New switch**, type a name, choose the **Device**,
+Choose **Layout** > **Switches** > **New switch**. Type a name, choose the **Device**,
 fill in the fields and press **Add**.
 
 | Device | Field | Meaning |
@@ -304,7 +312,7 @@ first. Then raise the run time in steps of 20 ms.
 
 ### Trains
 
-In **New train**, type a name, choose the **Device** and fill in the fields.
+Choose **Trains** > **New train**. Type a name, choose the **Device** and fill in the fields.
 
 | Device | Field | Meaning |
 |---|---|---|
@@ -326,7 +334,8 @@ To change something, edit it and press **Save**. **Delete** removes it.
 
 ## 5. Drawing the track
 
-Go to **Settings** > **Track**. The drawing is a schematic, not to scale. It
+Go to **Settings** > **Layout** > **Drawing**. On a wide screen, **Hide list**
+gives the drawing the full width; **Show list** brings the list back. The drawing is a schematic, not to scale. It
 only has to show how the track is connected.
 
 Nothing is saved until you press **Save**. **Undo**, **Redo** and **Discard**
@@ -401,8 +410,8 @@ Link every motor switch on a route. A train cannot pass an unlinked one.
 
 ### Lights
 
-Lights use an A Series or Xinlijie output (or Simulated in test mode). Under **Lights** >
-**New light**, choose a name and a **Device**. For these boxes, also choose
+Lights use an A Series or Xinlijie output (or Simulated in test mode). Under **Layout** >
+**Lights** > **New light**, choose a name and a **Device**. For these boxes, also choose
 **Output** and **Power** (default 100%).
 
 **Follow** decides who switches the light:
@@ -415,7 +424,7 @@ Lights use an A Series or Xinlijie output (or Simulated in test mode). Under **L
 
 A signal is one or more lights that show **Stop**, **Go** or **Caution**.
 
-1. Under **Signals** > **New signal**, type a name.
+1. Under **Layout** > **Signals** > **New signal**, type a name.
 2. Choose a light for one or more of **Stop**, **Go** and **Caution**. Only
    lights with **Follow** set to **Manual** that are not in another signal are
    listed. A signal with only a red light is fine.
@@ -444,7 +453,7 @@ Example: show **Go** when **Block** "Station" is **Free**.
 
 ### Putting them in the drawing
 
-In **Settings** > **Track**, choose **Lights**.
+In **Settings** > **Layout** > **Drawing**, choose **Lights**.
 
 - **Lamp**: tap any square, then choose a light.
 - **Signal**: tap a square with track, choose a signal, then choose the
@@ -527,8 +536,8 @@ A plan is a list of steps for one train.
 
 ### Making a plan
 
-1. In **Settings** > **General**, under **Plans**, press **New plan for** and the
-   train's name.
+1. In **Settings** > **Trains**, choose your train. Under it, press **New plan
+   for** and the train's name.
 2. Press **Add step** and choose the **Action**:
    - **Drive to**: choose a **Block**. The train drives to a stop point there.
    - **Wait**: give the **Seconds** (1 to 3600).
@@ -543,7 +552,7 @@ A train never turns around by itself. Use **Reverse** for that.
 
 ### Safety margin
 
-Under **Safety margin** you set how long a block stays taken after a train has
+Under **System** > **Safety margin** you set how long a block stays taken after a train has
 left it: 0 to 10 seconds, default 2. Raise it if your trains are long or your
 times are rough.
 
@@ -624,9 +633,10 @@ For hall sensors on an ESP32, the parts, wiring and firmware are in
 
 ### Adding and drawing sensors
 
-1. Under **Settings** > **General** > **Sensors**, in **New sensor**, type a
-   name, choose the **Device**, fill in the fields and press **Add**.
-2. Go to **Settings** > **Track**, choose **Lights** and then **Sensor**.
+1. Choose **Settings** > **Layout** > **Sensors** > **New sensor**. Type a name,
+   choose the **Device**, fill in the fields and press **Add**.
+2. Go to **Settings** > **Layout** > **Drawing**, choose **Lights** and then
+   **Sensor**.
 3. Tap a square with straight or curved track that is in a block. Then choose
    the sensor. Press **Save**.
 
@@ -714,7 +724,7 @@ estimate its times.
 In [test mode](#3-test-mode-first) the sensors are pretend ones. Add them with a
 **Simulated** device, draw them, estimate the times and start a plan.
 
-- **Speed error.** Under **Settings** > **General** > **Trains**, each train has
+- **Speed error.** Under **Settings** > **Trains**, each train has
   **Speed error in test mode (%)**, from -50 to 50 in steps of 5. Positive means
   slower. Press **Apply**. From its next departure the train's sensor hits come
   late or early, as if it really ran that much slower or faster. At 20 you

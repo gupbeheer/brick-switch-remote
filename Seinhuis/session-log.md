@@ -270,3 +270,20 @@ Rejected: one shared PacketQueue (a train stop would wait for the other kind's p
 Result: works on the real Xinlijie box (user, 2026-12-28).
 Result: also works with an A Series box paired at the same time, with one stutter, only with a train on each kind, not with switches (user, 2026-12-28).
 Open: cause of the stutter, if it comes back.
+
+## 2026-12-28 15:00 [saved]
+Goal: Replace the long Settings list with a tree left, chosen item right.
+Decisions:
+- Folder controller/ renamed to Seinhuis-TMS/ with its own README; clearer name for the TMS part.
+- Tree goes down to single items; a train's plan shows with the train, no separate Plans heading.
+- All forms stay mounted but hidden; only the editor mounts on demand, so edits survive navigation.
+- Narrow screens (<700 px) drill down with Back; Drawing can fold the tree away.
+Rejected: ARIA tree widget (buttons in lists work without extra code); a separate editor page.
+Open: selection in URL, status marks in tree, search are non-goals for now.
+
+## 2026-12-28 16:30 [saved]
+Goal: Settings tree: how a newly saved item gets selected.
+Decisions:
+- After a New form's save the New form stays shown; the item is selected once the server's state has it, so a refusal stays visible.
+- Hardware overview keeps a generic "Add device" form; driver rows get one with that driver chosen.
+Rejected: selecting the new id at once (a refused save hid its refusal behind the group overview).

@@ -85,7 +85,7 @@ describe('App with unsaved track changes', () => {
     const placed = () => grid()!.querySelector('[data-cell="0,0"] [data-path]');
 
     click('Settings');
-    click('Track');
+    click('Drawing');
     fireEvent.click(grid()!.querySelector('[data-cell="0,0"]')!);
     click('Settings');
     expect(confirm).not.toHaveBeenCalled();
@@ -94,7 +94,7 @@ describe('App with unsaved track changes', () => {
     click('Drive');
     expect(grid()).toBeNull();
     click('Settings');
-    click('Track');
+    click('Drawing');
     expect(placed()).toBeNull();
     expect(confirm).toHaveBeenCalledTimes(2);
   });

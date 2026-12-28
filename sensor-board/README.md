@@ -171,12 +171,12 @@ which passes the USB supply through.
 
 ## Setting up
 
-1. In Seinhuis TMS, **Settings** > **General**:
-   - Under **Driver settings**, give **MQTT board** a **Board password** (8 to 64 characters).
-   - Under **Devices**, **Add device** with driver **MQTT board**, and give it a **Board name**,
-     for example `loop`.
-   - Under **Sensors**, add each sensor in **New sensor**: choose this device and set its
-     **Sensor number**.
+1. In Seinhuis TMS, **Settings**:
+   - Under **Hardware** > **MQTT board**, give it a **Board password** (8 to 64 characters).
+   - Under **MQTT board**, choose **New device** and give it a **Board name**, for example
+     `loop`.
+   - Under **Layout** > **Sensors** > **New sensor**, add each sensor: choose this device and
+     set its **Sensor number**.
 2. Copy `config.example.h` to `config.h` and fill it in: wifi, the server's name or IP
    address (as the server prints it at startup), the same board name and password, and one
    `{ sensor number, pin }` per sensor.
