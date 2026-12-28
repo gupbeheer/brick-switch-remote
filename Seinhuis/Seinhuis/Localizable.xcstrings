@@ -432,16 +432,6 @@
         }
       }
     },
-    "The A Series has outputs A and B.": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De A Series heeft de uitgangen A en B."
-          }
-        }
-      }
-    },
     "The box doesn't confirm messages. If a motor is still running, switch the box off.": {
       "localizations": {
         "nl": {

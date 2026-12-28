@@ -24,14 +24,14 @@ Both need Node 24 or newer. Check with `node --version`.
 | Box or board | Trains | Switches | Lights | Sensors |
 |---|---|---|---|---|
 | Powered Up hub (88009) | yes | no | no | no |
-| "A Series" box (outputs A and B) | yes | yes | yes | no |
+| "A Series" box (outputs A to D) | yes | yes | yes | no |
 | Xinlijie box, of the "新立捷" app (outputs A to D) | yes | yes | yes | no |
 | MQTT board, such as an ESP32 (optional) | no | yes | no | yes |
 
 About the A Series boxes: at the moment, every paired box obeys the same
 command. Output A on one box does the same as output A on all other boxes. So
-you have two A Series outputs in total, A and B, however many boxes you own.
-Xinlijie boxes work the same way, with four outputs in total, A to D. You can use both
+you have four A Series outputs in total, A to D, however many boxes you own.
+Xinlijie boxes work the same way, also with four outputs in total. You can use both
 kinds together: they do not react to each other.
 
 About the MQTT board: for sensors, this project includes firmware for an ESP32 in
@@ -298,7 +298,7 @@ fill in the fields and press **Add**.
 
 | Device | Field | Meaning |
 |---|---|---|
-| A Series | **Output** | A or B |
+| A Series | **Output** | A, B, C or D |
 | A Series | **Power** | Motor power, default 60% |
 | A Series | **Run time** | Length of the pulse, default 50 ms |
 | A Series | **Straight is forward** | Untick if the switch goes the wrong way |
@@ -317,7 +317,7 @@ Choose **Trains** > **New train**. Type a name, choose the **Device** and fill i
 | Device | Field | Meaning |
 |---|---|---|
 | Powered Up | **Port** | A or B, where the motor is plugged in |
-| A Series | **Output** | A or B |
+| A Series | **Output** | A, B, C or D |
 | A Series | **Reverse** | Tick if the train drives the wrong way |
 | Xinlijie | **Output** | A, B, C or D |
 | Xinlijie | **Reverse** | Tick if the train drives the wrong way |

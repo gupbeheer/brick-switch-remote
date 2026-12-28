@@ -119,7 +119,7 @@ describe('parseConfig', () => {
   });
 
   it.each([
-    [{ settings: { ...switchSettings, output: 'C' } }, 'switches[0].settings.output: must be A or B'],
+    [{ settings: { ...switchSettings, output: 'E' } }, 'switches[0].settings.output: must be A or B or C or D'],
     [{ settings: { ...switchSettings, power: 0 } }, 'switches[0].settings.power: must be 1 to 100'],
     [{ settings: { ...switchSettings, ms: 2001 } }, 'switches[0].settings.ms'],
     [{ settings: { ...switchSettings, ms: 50.5 } }, 'switches[0].settings.ms: must be a multiple of 1'],

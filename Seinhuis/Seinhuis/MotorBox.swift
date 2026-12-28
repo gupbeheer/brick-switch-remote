@@ -52,7 +52,7 @@ final class MotorBox: NSObject, ObservableObject {
         boxKind.broadcasts && (status == .pairing || status == .connected)
     }
 
-    /// The outputs the chosen box has: A and B for the A Series, A to D for the others.
+    /// The outputs the chosen box has.
     var availableSwitches: [TrackSwitch] {
         Array(switches.prefix(boxKind.outputs))
     }
