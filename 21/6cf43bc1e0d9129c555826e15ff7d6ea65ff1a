@@ -1,0 +1,45 @@
+Seinhuis-TMS/docs/user-guide.md
+  s_f579da6e366b81::t_c25327a2e27565 512-513,532-545
+Seinhuis-TMS/server/src/controller.test.ts
+  s_f579da6e366b81::t_deecefa1efceea 2112-2142
+Seinhuis-TMS/server/src/controller.ts
+  s_f579da6e366b81::t_cf6057808be498 8,55-57,679-702
+Seinhuis-TMS/server/src/drivers/types.ts
+  s_f579da6e366b81::t_21a5720680e779 64-66
+Seinhuis-TMS/server/src/engine/estimate.ts
+  s_f579da6e366b81::t_0eb62c2985289c 3,86
+Seinhuis-TMS/server/src/protocol.test.ts
+  s_f579da6e366b81::t_c25f2d8c947202 55,116-117
+Seinhuis-TMS/server/src/protocol.ts
+  s_f579da6e366b81::t_01666dc98c6108 4,54,128-129
+Seinhuis-TMS/server/src/server.test.ts
+  s_f579da6e366b81::t_bad49252689d54 148-152
+Seinhuis-TMS/server/src/server.ts
+  s_f579da6e366b81::t_8ff37c43318155 126-127
+Seinhuis-TMS/web/src/components/EmergencyStop.tsx
+  s_f579da6e366b81::t_201a4fd9bd43e0 5-6
+Seinhuis-TMS/web/src/i18n/en.json
+  s_f579da6e366b81::t_0ea505801de315 21-29
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_f579da6e366b81::t_16db013592d143 21-29
+Seinhuis-TMS/web/src/pages/Drive.test.tsx
+  s_f579da6e366b81::t_8bce5e6ec64761 235-324
+Seinhuis-TMS/web/src/pages/Drive.tsx
+  s_f579da6e366b81::t_d9c24cbb172b30 3-4,6-7,85-104,110-111,115-159,161,242-243,248,302,394-397,439
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "216cf43bc1e0d9129c555826e15ff7d6ea65ff1a",
+  "prompts": {},
+  "sessions": {
+    "s_f579da6e366b81": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e7c6b0e-bc2a-483d-a316-cc026c79a7c9",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
