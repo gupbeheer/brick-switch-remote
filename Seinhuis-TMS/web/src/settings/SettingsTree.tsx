@@ -1,7 +1,8 @@
 // The tree on the left of Settings: nested lists of buttons, not an ARIA tree widget.
 import { useState } from 'react';
 import { t } from '../i18n/i18n.ts';
-import { pathTo } from './tree.ts';
+import { RowIcon } from './RowIcon.tsx';
+import { isNew, pathTo } from './tree.ts';
 import type { Row, Selection } from './tree.ts';
 
 interface Props {
@@ -26,11 +27,19 @@ function Rows({ rows, selected, onSelect, folded, onFold }: Props & { folded: Se
                   aria-label={t('foldItems', { name: row.label })}
                   onClick={() => onFold(row.id)}
                 >
-                  <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M6 1l15 11L6 23z" />
+                  </svg>
                 </button>
               )}
-              <button type="button" aria-current={row.id === selected ? 'page' : undefined} onClick={() => onSelect(row.id)}>
-                {row.label}
+              <button
+                type="button"
+                className={isNew(row.id) ? 'item new' : 'item'}
+                aria-current={row.id === selected ? 'page' : undefined}
+                onClick={() => onSelect(row.id)}
+              >
+                <RowIcon id={row.id} />
+                <span>{row.label}</span>
               </button>
             </div>
             {row.children && open && (

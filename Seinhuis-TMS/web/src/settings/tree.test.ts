@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { State } from '../../../server/src/controller.ts';
 import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
 import { DEFAULT_CLASS_SPEEDS } from '../../../server/src/layout/geometry.ts';
-import { findRow, groupOf, settingsRows, shown, type Row } from './tree.ts';
+import { findRow, groupOf, isNew, settingsRows, shown, type Row } from './tree.ts';
 
 const hub = { id: 'd1', name: 'Loco hub', driver: 'poweredUp', settings: { hubId: 'h1' } };
 const box = { id: 'd2', name: 'Yard box', driver: 'aseries', settings: {} };
@@ -101,6 +101,13 @@ describe('settings tree', () => {
     expect(ids(under(rows, 'sensors'))).toEqual(['sensor:n1', 'newSensor']);
     expect(labels(under(rows, 'sensors'))).toEqual(['Sensor', 'New sensor']);
     expect(findRow(rows, 'drawing')?.children).toBeUndefined();
+  });
+
+  it('tells the rows that add an item from the items', () => {
+    const all = (rows: Row[]): string[] => rows.flatMap(({ id, children }) => [id, ...all(children ?? [])]);
+    expect(all(settingsRows(filled())).filter(isNew)).toEqual([
+      ...DRIVER_INFOS.map(({ id }) => `newDevice:${id}`), 'newSwitch', 'newLight', 'newSignal', 'newSensor', 'newTrain',
+    ]);
   });
 
   it('labels named items by their name', () => {

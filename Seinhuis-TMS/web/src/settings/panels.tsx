@@ -9,7 +9,8 @@ import {
   SignalForm, SpeedErrorForm, formKey,
 } from './forms.tsx';
 import type { ItemRole } from './forms.tsx';
-import { driverName } from './tree.ts';
+import { RowIcon } from './RowIcon.tsx';
+import { driverName, isNew } from './tree.ts';
 import type { Row, Selection } from './tree.ts';
 
 export interface PanelProps {
@@ -31,8 +32,9 @@ function Links({ rows, onSelect }: { rows: Row[]; onSelect: (id: Selection) => v
     <ul className="links">
       {rows.map((row) => (
         <li key={row.id}>
-          <button type="button" onClick={() => onSelect(row.id)}>
-            {row.label}
+          <button type="button" className={isNew(row.id) ? 'item new' : 'item'} onClick={() => onSelect(row.id)}>
+            <RowIcon id={row.id} />
+            <span>{row.label}</span>
           </button>
         </li>
       ))}

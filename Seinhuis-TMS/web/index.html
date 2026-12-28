@@ -44,7 +44,7 @@
       .testmode { width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; background: #ffe08a; border: 2px solid #8a5a00; border-radius: 6px; padding: 4px 8px; font-weight: 700; }
       .testmode > div { display: flex; gap: 4px; }
       main:has(.settings), body:has(.settings) .bar { max-width: 64rem; }
-      .settings { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 16px; align-items: start; }
+      .settings { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 16px; align-items: start; }
       .settings.single { grid-template-columns: minmax(0, 1fr); }
       @media (max-width: 699px) { .settings { grid-template-columns: minmax(0, 1fr); } }
       .settings-item > button { margin-bottom: 8px; }
@@ -52,14 +52,27 @@
       .tree { display: block; }
       .tree[hidden] { display: none; }
       .tree ul, .links { list-style: none; margin: 0; padding: 0; }
-      .tree ul ul { padding-left: 16px; }
-      .tree-row { display: flex; gap: 2px; }
-      .tree-row button { flex: 1; min-width: 0; text-align: left; border-color: transparent; background: transparent; overflow-wrap: anywhere; }
-      .tree-row > button:only-child { margin-left: 46px; }
-      .tree-row button.fold { flex: 0 0 44px; padding: 0; text-align: center; }
-      .tree-row button[aria-current='page'] { background: #0b4f9c; border-color: #0b4f9c; color: #fff; font-weight: 600; }
-      .links { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
-      .links button { width: 100%; text-align: left; }
+      .tree ul ul { margin-left: 14px; border-left: 1px solid #c4c4c4; padding-left: 4px; }
+      .tree > ul > li + li { margin-top: 8px; }
+      .tree > ul > li > .tree-row > .item { font-weight: 600; }
+      .tree-row { display: flex; }
+      .tree-row button { border-color: transparent; background: transparent; }
+      .tree-row .item { flex: 1; min-width: 0; padding-left: 6px; padding-right: 6px; }
+      .tree-row > .item:only-child { margin-left: 28px; }
+      .tree-row .fold { flex: 0 0 28px; min-width: 28px; padding: 0; }
+      .fold svg { display: block; width: 18px; height: 18px; margin: 0 auto; fill: #444; }
+      .fold[aria-expanded='true'] svg { transform: rotate(90deg); }
+      .item { display: flex; align-items: center; gap: 8px; text-align: left; }
+      .item > span { min-width: 0; overflow-wrap: anywhere; }
+      .row-icon { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .item.new { color: #0b4f9c; font-size: 0.8125rem; min-height: 28px; padding-top: 2px; padding-bottom: 2px; }
+      .item.new .row-icon { width: 16px; height: 16px; margin: 0 2px; }
+      @media (pointer: coarse) { .item.new { min-height: 36px; } }
+      .links .item.new { border-style: dashed; border-color: #0b4f9c; }
+      .tree-row button:hover { background: #e2e2e2; }
+      .tree-row .item[aria-current='page'] { background: #0b4f9c; border-color: #0b4f9c; color: #fff; font-weight: 600; }
+      .links { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+      .links button { width: 100%; }
       .alert { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #fde8ea; border: 1px solid #b00020; border-radius: 6px; padding: 4px 8px; margin: 0 0 8px; overflow-wrap: anywhere; }
     </style>
   </head>
