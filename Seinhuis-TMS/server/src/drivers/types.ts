@@ -15,7 +15,7 @@ export type Field = { tuning?: boolean } & (
 export type Settings = Record<string, number | boolean | string>;
 
 export interface DriverInfo {
-  id: string; // 'poweredUp' | 'aseries' | 'mqtt'
+  id: string; // 'poweredUp' | 'aseries' | 'xinlijie' | 'mqtt'
   roles: Role[];
   driverFields: Field[]; // once per driver, e.g. the MQTT board password
   deviceFields: Field[];

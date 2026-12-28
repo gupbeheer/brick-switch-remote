@@ -259,3 +259,14 @@ Decisions:
 - Magnets: 4x2 mm fits a 1x1 round underside (4.8 mm); 5x2 mm does not.
 Rejected: PlatformIO layout (test folder clashes with src_dir); queuing hits; KY-003 modules (5 V pull-up).
 Open: firmware not yet compiled with the ESP32 core or run on a board.
+
+## 2026-12-28 15:10 [saved]
+Goal: Xinlijie box (新立捷 app) in Seinhuis TMS.
+Decisions:
+- A Series and Xinlijie share drivers/broadcastDriver.ts; each driver only gives its outputs and packets.
+- One adapter sends one advertisement, so both go through SharedRadio: a change gets 100 ms before another kind's change, paired kinds take turns.
+- Run time defaults to 100 ms: 50 ms was too short for the motor tried on the real box.
+Rejected: one shared PacketQueue (a train stop would wait for the other kind's pulse, and two stops would overwrite each other).
+Result: works on the real Xinlijie box (user, 2026-12-28).
+Result: also works with an A Series box paired at the same time, with one stutter, only with a train on each kind, not with switches (user, 2026-12-28).
+Open: cause of the stutter, if it comes back.

@@ -42,9 +42,9 @@ function staticGraph(entry: string): { files: Set<string>; packages: Set<string>
 
 /** Bluetooth, Powered Up, MQTT and the MQTT broker. */
 const HARDWARE_PACKAGES = ['@stoprocent/bleno', '@stoprocent/noble', 'node-poweredup', 'dbus-next', 'mqtt', 'aedes'];
-const HARDWARE_FOLDERS = ['hardware/', 'drivers/aseries/', 'drivers/poweredUp/', 'drivers/mqtt/'];
+const HARDWARE_FOLDERS = ['hardware/', 'drivers/aseries/', 'drivers/xinlijie/', 'drivers/broadcastDriver.ts', 'drivers/poweredUp/', 'drivers/mqtt/'];
 /** The pure driver infos, which test mode refuses configs with; they have no runtime imports. */
-const INFOS = ['drivers/aseries/info.ts', 'drivers/poweredUp/info.ts', 'drivers/mqtt/info.ts'];
+const INFOS = ['drivers/aseries/info.ts', 'drivers/xinlijie/info.ts', 'drivers/poweredUp/info.ts', 'drivers/mqtt/info.ts'];
 
 describe("main.ts's static imports", () => {
   const { files, packages } = staticGraph('main.ts');

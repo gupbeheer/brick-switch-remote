@@ -33,6 +33,7 @@ export class BluezAdvertiser implements Advertiser {
   #bus: BusLike | undefined;
   #manager: AdvertisingManager | undefined;
   #registered = false;
+  #slowestMs = -1;
   // Calls run one after another on this chain.
   #tail: Promise<unknown> = Promise.resolve();
   // Counts the calls; an advertise that is no longer the newest one is superseded.
@@ -75,7 +76,12 @@ export class BluezAdvertiser implements Advertiser {
         throw error;
       }
       this.#registered = true;
-      console.log(`BlueZ: advertisement registered in ${Math.round(performance.now() - started)} ms`);
+      // Two kinds of boxes take turns many times a second, so only a new slowest time is logged.
+      const took = Math.round(performance.now() - started);
+      if (took > this.#slowestMs) {
+        this.#slowestMs = took;
+        console.log(`BlueZ: advertisement registered in ${took} ms`);
+      }
       if (superseded()) {
         await this.#unregister();
         throw new Error('superseded');

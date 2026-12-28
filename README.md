@@ -46,12 +46,12 @@ per output.
 
 In development: a server for a Raspberry Pi (or a Mac) with a web page that
 drives trains and throws the switches from any browser on the home network.
-Trains and switches each use a driver: Powered Up hubs, A Series boxes, or
-boards such as an ESP32 that talk MQTT to a broker built into the server.
-Not yet tried on real hardware. Setup: [`Seinhuis-TMS/`](Seinhuis-TMS/README.md).
+Trains and switches each use a driver: Powered Up hubs, A Series boxes,
+Xinlijie boxes, or boards such as an ESP32 that talk MQTT to a broker built into the server.
+The A Series and Xinlijie boxes work on real hardware; the rest is not confirmed there yet. Setup: [`Seinhuis-TMS/`](Seinhuis-TMS/README.md).
 Step by step: [user guide](Seinhuis-TMS/docs/user-guide.md).
 
-- Lights and signals on A Series outputs: by hand, from the drawing, or following a switch or train.
+- Lights and signals on A Series or Xinlijie outputs: by hand, from the drawing, or following a switch or train.
 - Plans: trains drive to blocks, wait and reverse on their own, with routes, block reservation and switch setting, positioned by times you measure once per train.
 - Sensors: hall sensors or light gates on ESP32 boards correct the timings of running trains, stop a train that went missing and suggest new times. Firmware and wiring: [`sensor-board/`](sensor-board/README.md).
 - Test mode: try a track, its switches, signals and plans on simulated hardware before you build it (`npm run simulate`).
