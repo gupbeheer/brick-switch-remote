@@ -25,11 +25,14 @@ Both need Node 24 or newer. Check with `node --version`.
 |---|---|---|---|---|
 | Powered Up hub (88009) | yes | no | no | no |
 | "A Series" box (outputs A and B) | yes | yes | yes | no |
+| Xinlijie box, of the "新立捷" app (outputs A to D) | yes | yes | yes | no |
 | MQTT board, such as an ESP32 (optional) | no | yes | no | yes |
 
 About the A Series boxes: at the moment, every paired box obeys the same
 command. Output A on one box does the same as output A on all other boxes. So
 you have two A Series outputs in total, A and B, however many boxes you own.
+Xinlijie boxes work the same way, with four outputs in total, A to D. You can use both
+kinds together: they do not react to each other.
 
 About the MQTT board: for sensors, this project includes firmware for an ESP32 in
 [`sensor-board/`](../../sensor-board/README.md). For switches on an MQTT board there is
@@ -244,6 +247,15 @@ Pair again after every restart of the server. The box only listens, so the
 server cannot tell if it is off. If nothing moves, switch the box on and press
 **Pair again**. Stop A Series trains before pairing.
 
+### Xinlijie box
+
+This is the box that comes with the "新立捷" app. Choose driver **Xinlijie box**
+and follow the steps for the A Series box, but close the 新立捷 app instead. Stop
+Xinlijie trains before pairing.
+
+If you pair both an A Series and a Xinlijie box, the server sends to them in
+turns. This has not been tried on real boxes yet, so test it with care.
+
 ### MQTT boards
 
 1. Under **Driver settings** > **MQTT board**, type a **Board password** of 8 to
@@ -282,9 +294,12 @@ fill in the fields and press **Add**.
 | A Series | **Power** | Motor power, default 60% |
 | A Series | **Run time** | Length of the pulse, default 50 ms |
 | A Series | **Straight is forward** | Untick if the switch goes the wrong way |
+| Xinlijie | **Output** | A, B, C or D |
+| Xinlijie | **Power**, **Straight is forward** | As for the A Series |
+| Xinlijie | **Run time** | Length of the pulse, default 100 ms |
 | MQTT | **Switch number** | 0 to 31, as your board numbers it |
 
-If an A Series switch does not snap over, raise the power in steps of 10%
+If an A Series or Xinlijie switch does not snap over, raise the power in steps of 10%
 first. Then raise the run time in steps of 20 ms.
 
 ### Trains
@@ -296,12 +311,14 @@ In **New train**, type a name, choose the **Device** and fill in the fields.
 | Powered Up | **Port** | A or B, where the motor is plugged in |
 | A Series | **Output** | A or B |
 | A Series | **Reverse** | Tick if the train drives the wrong way |
+| Xinlijie | **Output** | A, B, C or D |
+| Xinlijie | **Reverse** | Tick if the train drives the wrong way |
 
 Each train also has **Class speeds (%)**: **Fast** 80, **Normal** 60, **Slow**
 40 and **Crawl** 25. Plans use these speeds. Each block of your track has one of
 these four classes.
 
-An output can do only one job. An A Series output cannot serve two trains, a
+An output can do only one job. An A Series or Xinlijie output cannot serve two trains, a
 train and a switch, or a light and anything else. The server refuses to save it.
 Two switches on the same output are allowed, but they will move together.
 
@@ -384,8 +401,8 @@ Link every motor switch on a route. A train cannot pass an unlinked one.
 
 ### Lights
 
-Lights use an A Series output (or Simulated in test mode). Under **Lights** >
-**New light**, choose a name and a **Device**. For an A Series box, also choose
+Lights use an A Series or Xinlijie output (or Simulated in test mode). Under **Lights** >
+**New light**, choose a name and a **Device**. For these boxes, also choose
 **Output** and **Power** (default 100%).
 
 **Follow** decides who switches the light:
@@ -737,7 +754,7 @@ right and top to bottom, as in the editor. `1, 1` is the top left square.
 | *name* is not ready | Connect the hub, pair the box, or check that the board is online. |
 | hub disconnected: *name* | All trains were stopped. Check the hub's battery. Scan and connect again. |
 | box not paired | Press **Pair** on the box. |
-| stop the A Series trains first | Stop them, then pair. |
+| stop the A Series (or Xinlijie) trains first | Stop them, then pair. |
 | *switch* did not answer | The MQTT board did not confirm in time. Check the board, or raise **Answer time**. |
 | A Series output A is used by a train and a switch (or similar) | Give one of them another output, or use another kind of device. |
 | device still has trains, switches, lights or sensors | Delete or move those first. |

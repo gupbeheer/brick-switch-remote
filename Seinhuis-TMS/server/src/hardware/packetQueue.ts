@@ -1,4 +1,4 @@
-import type { Advertiser } from './advertiser.ts';
+import type { Radio } from './advertiser.ts';
 
 /** A packet, or how to build it at the moment it goes on the air. */
 type Packet = readonly string[] | (() => readonly string[]);
@@ -18,14 +18,14 @@ interface Token {
 
 // The only caller of the advertiser: jobs take turns, so no two calls overlap.
 export class PacketQueue {
-  #advertiser: Advertiser;
+  #advertiser: Radio;
   #tail: Promise<unknown> = Promise.resolve();
   #token: Token = { cancelled: false };
   /** The packet on the air may no longer be what it would be built as now. */
   #stale = false;
   #onStale?: () => void;
 
-  constructor(advertiser: Advertiser) {
+  constructor(advertiser: Radio) {
     this.#advertiser = advertiser;
   }
 
@@ -56,6 +56,11 @@ export class PacketQueue {
         throw error;
       }
     });
+  }
+
+  // Whether the idle packet has to stay on the air when other boxes use the same radio.
+  keep(on: boolean): void {
+    this.#advertiser.keep?.(on);
   }
 
   // Has the packet that is being held built and sent again, if it is a built one. How long it

@@ -31,7 +31,7 @@ const notes: string[] = [];
 
 /** The real drivers. Loaded only outside test mode, so that test mode loads no hardware code at all. */
 async function realDrivers(): Promise<Driver[]> {
-  const [{ ASeriesDriver }, { createMqtt, MqttDriver }, { PoweredUpDriver }, { createAdvertiser }, { PoweredUpHubs }, { PacketQueue }] =
+  const [{ ASeriesDriver }, { createMqtt, MqttDriver }, { PoweredUpDriver }, { createAdvertiser }, { PoweredUpHubs }, { PacketQueue }, { SharedRadio }, { XinlijieDriver }] =
     await Promise.all([
       import('./drivers/aseries/driver.ts'),
       import('./drivers/mqtt/driver.ts'),
@@ -39,6 +39,8 @@ async function realDrivers(): Promise<Driver[]> {
       import('./hardware/createAdvertiser.ts'),
       import('./hardware/hubs.ts'),
       import('./hardware/packetQueue.ts'),
+      import('./hardware/sharedRadio.ts'),
+      import('./drivers/xinlijie/driver.ts'),
     ]);
   let mqttFailed = false;
   const mqtt = await createMqtt(process.env, () => mqttBoards(config)).catch((error: unknown) => {
@@ -51,7 +53,14 @@ async function realDrivers(): Promise<Driver[]> {
   // An outside broker's URL may hold its password, so it is not printed.
   if (process.env.MQTT_URL) notes.push('MQTT: outside broker');
   else if (!mqttFailed) notes.push(`MQTT port: ${process.env.MQTT_PORT || 1883}`);
-  return [new PoweredUpDriver(new PoweredUpHubs()), new ASeriesDriver(new PacketQueue(createAdvertiser())), mqtt];
+  // Both kinds of broadcast boxes send through the same adapter.
+  const radio = new SharedRadio(createAdvertiser());
+  return [
+    new PoweredUpDriver(new PoweredUpHubs()),
+    new ASeriesDriver(new PacketQueue(radio.port())),
+    new XinlijieDriver(new PacketQueue(radio.port())),
+    mqtt,
+  ];
 }
 
 /** Test mode's only driver; the simulation fires its sensors. */

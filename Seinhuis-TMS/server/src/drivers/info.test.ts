@@ -6,11 +6,12 @@ import { DRIVER_INFOS } from './index.ts';
 import { MQTT_INFO } from './mqtt/info.ts';
 import { POWERED_UP_INFO } from './poweredUp/info.ts';
 import { SIMULATED_INFO } from './simulated/info.ts';
+import { XINLIJIE_INFO } from './xinlijie/info.ts';
 
 describe('driver infos', () => {
-  it('lists poweredUp, aseries and mqtt', () => {
-    expect(DRIVER_INFOS).toEqual([POWERED_UP_INFO, ASERIES_INFO, MQTT_INFO]);
-    expect(DRIVER_INFOS.map((info) => info.id)).toEqual(['poweredUp', 'aseries', 'mqtt']);
+  it('lists poweredUp, aseries, xinlijie and mqtt', () => {
+    expect(DRIVER_INFOS).toEqual([POWERED_UP_INFO, ASERIES_INFO, XINLIJIE_INFO, MQTT_INFO]);
+    expect(DRIVER_INFOS.map((info) => info.id)).toEqual(['poweredUp', 'aseries', 'xinlijie', 'mqtt']);
   });
 
   it.each(DRIVER_INFOS)('$id has train and switch fields only for its roles', (info) => {
@@ -52,6 +53,16 @@ describe('driver infos', () => {
         driverActions: [],
       },
       {
+        roles: ['train', 'switch', 'light'],
+        driver: [],
+        device: [],
+        train: ['output', 'reverse'],
+        switch: ['output', 'power', 'ms', 'straightIsForward'],
+        sensor: [],
+        deviceActions: ['pair'],
+        driverActions: [],
+      },
+      {
         roles: ['switch', 'sensor'],
         driver: ['boardPassword'],
         device: ['board', 'answerMs'],
@@ -67,6 +78,7 @@ describe('driver infos', () => {
     expect(defaults(POWERED_UP_INFO.trainFields)).toEqual({ port: 'A' });
     expect(defaults(ASERIES_INFO.trainFields)).toEqual({ output: 'A', reverse: false });
     expect(defaults(ASERIES_INFO.switchFields)).toEqual({ output: 'A', power: 60, ms: 50, straightIsForward: true });
+    expect(defaults(XINLIJIE_INFO.switchFields)).toEqual({ output: 'A', power: 60, ms: 100, straightIsForward: true });
     expect(defaults(MQTT_INFO.driverFields)).toEqual({ boardPassword: '' });
     expect(defaults(MQTT_INFO.deviceFields)).toEqual({ board: '', answerMs: 2000 });
     expect(defaults(MQTT_INFO.switchFields)).toEqual({ index: 0 });
@@ -74,7 +86,7 @@ describe('driver infos', () => {
   });
 
   // The web page imports these, so they must not pull server code in.
-  it.each(['types.ts', 'fields.ts', 'poweredUp/info.ts', 'aseries/info.ts', 'mqtt/info.ts', 'simulated/info.ts'])(
+  it.each(['types.ts', 'fields.ts', 'poweredUp/info.ts', 'aseries/info.ts', 'xinlijie/info.ts', 'mqtt/info.ts', 'simulated/info.ts'])(
     '%s imports only types',
     async (file) => {
       const text = await readFile(new URL(file, import.meta.url), 'utf8');

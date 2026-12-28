@@ -1,7 +1,12 @@
-// Sends a list of service UUIDs as a Bluetooth advertisement.
-export interface Advertiser {
+// Sends lists of service UUIDs as Bluetooth advertisements.
+export interface Radio {
   // Resolves once the packet is on the air; replaces what was there.
   advertise(uuids: readonly string[]): Promise<void>;
+  // Only on a shared radio: whether the last packet has to keep coming back.
+  keep?(on: boolean): void;
+}
+
+export interface Advertiser extends Radio {
   stop(): Promise<void>;
 }
 
