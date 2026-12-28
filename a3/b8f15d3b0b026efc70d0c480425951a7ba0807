@@ -1,0 +1,21 @@
+Seinhuis-TMS/server/src/hardware/hubs.test.ts
+  s_eea16b40fe6325::t_d12eabdd3d4f3b 2,8-14,281-356
+Seinhuis-TMS/server/src/hardware/hubs.ts
+  s_eea16b40fe6325::t_c85cc0a29f079f 21-23,46-47,64-72,144-145,214-223,284,303
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a3b8f15d3b0b026efc70d0c480425951a7ba0807",
+  "prompts": {},
+  "sessions": {
+    "s_eea16b40fe6325": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "313840d5-9681-48e9-959c-47569cfab843",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
