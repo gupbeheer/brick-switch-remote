@@ -13,6 +13,9 @@ export interface Row {
   children?: Row[];
 }
 
+/** Whether the row adds an item, instead of being one. */
+export const isNew = (id: Selection) => id.startsWith('new');
+
 export const driverName = (id: string) => t(`drivers.${id}.name`);
 
 /** A row per item, with `fallback` for one without a name, and last the row to add one. */
