@@ -594,26 +594,28 @@ describe('Settings', () => {
     vi.restoreAllMocks();
   });
 
-  const tabs = () => within(screen.getByRole('navigation', { name: 'Settings' }));
-  const tab = (name: string) => fireEvent.click(tabs().getByRole('button', { name }));
+  const open = (...names: string[]) =>
+    names.forEach((name) =>
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name })),
+    );
 
-  it('shows the editor on the Track tab', () => {
+  it('shows the editor on the Drawing row', () => {
     render(<Settings state={state()} send={vi.fn()} serverError={null} />);
     expect(screen.queryByRole('group', { name: 'Track drawing' })).toBeNull();
-    tab('Track');
+    open('Drawing');
     expect(screen.getByRole('group', { name: 'Track drawing' })).toBeTruthy();
   });
 
-  it('asks before another tab drops unsaved changes', () => {
+  it('asks before another row drops unsaved changes', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<Settings state={state()} send={vi.fn()} serverError={null} />);
-    tab('Track');
+    open('Drawing');
     tap(0, 0);
-    tab('General');
+    open('Hardware');
     expect(tracks(0, 0)).toBe(1);
-    tab('General');
+    open('Hardware');
     expect(screen.queryByRole('group', { name: 'Track drawing' })).toBeNull();
-    tab('Track');
+    open('Drawing');
     expect(tracks(0, 0)).toBe(0);
     expect(confirm).toHaveBeenCalledTimes(2);
   });

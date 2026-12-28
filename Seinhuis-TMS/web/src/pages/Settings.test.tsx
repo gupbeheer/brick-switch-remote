@@ -6,6 +6,7 @@ import { DRIVER_INFOS } from '../../../server/src/drivers/index.ts';
 import type { LightConfig, PlanConfig, SignalConfig, TrainConfig } from '../../../server/src/drivers/types.ts';
 import { estimateTimings } from '../../../server/src/engine/estimate.ts';
 import { Settings } from './Settings.tsx';
+import { forgetDraft } from './TrackEditor.tsx';
 
 // The page works out what an estimate gives, to know when its result is in; the tests choose that.
 vi.mock('../../../server/src/engine/estimate.ts', async (importActual) => {
@@ -71,6 +72,10 @@ const change = (scope: ReturnType<typeof form>, label: string, value: string) =>
   fireEvent.change(scope.getByLabelText(label), { target: { value } });
 const field = (name: string, label: string) => form(name).getByLabelText(label) as HTMLInputElement;
 const submit = (name: string) => fireEvent.submit(screen.getByRole('form', { name }));
+// The tree on the left, in either language: clicks its rows in turn.
+const sections = () => screen.getByRole('navigation', { name: /^(Settings sections|Onderdelen van de instellingen)$/ });
+const open = (...names: string[]) =>
+  names.forEach((name) => fireEvent.click(within(sections()).getByRole('button', { name })));
 
 describe('Settings hardware', () => {
   beforeEach(() => void vi.spyOn(navigator, 'language', 'get').mockReturnValue('en'));
@@ -98,6 +103,7 @@ describe('Settings hardware', () => {
 
   it('saves and deletes a device', () => {
     const send = settings();
+    open('Station board');
     change(form('Station board'), 'Answer time (ms)', '3000');
     submit('Station board');
     fireEvent.click(form('Station board').getByRole('button', { name: 'Delete' }));
@@ -113,10 +119,15 @@ describe('Settings hardware', () => {
   ])('shows the status and actions of each device (%s)', (language, a, aStatus, aAction, b, bStatus, bAction, c, cStatus) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     const send = settings();
+    open(a);
     expect(form(a).getByText(aStatus)).toBeTruthy();
+    open(b);
     expect(form(b).getByText(bStatus)).toBeTruthy();
+    open(c);
     expect(form(c).getByText(cStatus)).toBeTruthy();
+    open(a);
     fireEvent.click(form(a).getByRole('button', { name: aAction }));
+    open(b);
     fireEvent.click(form(b).getByRole('button', { name: bAction }));
     expect(send.mock.calls).toEqual([
       [{ type: 'deviceAction', deviceId: 'd1', action: 'connect' }],
@@ -126,6 +137,7 @@ describe('Settings hardware', () => {
 
   it('offers no Connect for a connected hub', () => {
     settings({ devices: { ...state().devices, d1: { ready: true, status: 'connected' } } });
+    open('Loco hub');
     expect(form('Loco hub').queryByRole('button', { name: 'Connect' })).toBeNull();
   });
 
@@ -136,12 +148,14 @@ describe('Settings hardware', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     settings({ busy: ['d1', 'd2'] });
     for (const [device, name] of [['Loco hub', connecting], ['Yard box', pairing]] as const) {
+      open(device);
       expect((form(device).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
     }
   });
 
   it('scans for hubs, also before there is a device', () => {
     const send = settings({ config: { ...state().config, devices: [], switches: [] } });
+    open('Powered Up');
     fireEvent.click(screen.getByRole('button', { name: 'Scan for hubs' }));
     expect(send.mock.calls).toEqual([[{ type: 'driverAction', driver: 'poweredUp', action: 'scan' }]]);
     expect(screen.getByText('Found: Red hub')).toBeTruthy();
@@ -153,13 +167,17 @@ describe('Settings hardware', () => {
 
   it('offers a switch or train only devices whose driver has that role', () => {
     settings();
+    open('New switch');
     expect(devicesOf('New switch')).toEqual(['Yard box', 'Station board']);
+    open('Yard entry');
     expect(devicesOf('Yard entry')).toEqual(['Yard box', 'Station board']);
+    open('New train');
     expect(devicesOf('New train')).toEqual(['Loco hub', 'Yard box']);
   });
 
   it('adds a sensor on a device whose driver has the role', () => {
     const send = settings();
+    open('New sensor');
     expect(devicesOf('New sensor')).toEqual(['Station board']);
     expect(field('New sensor', 'Ignore repeats within (ms)').value).toBe('2000');
     expect(field('New sensor', 'Sensor number').value).toBe('0');
@@ -177,6 +195,7 @@ describe('Settings hardware', () => {
   it('deletes a sensor', () => {
     const gate = { id: 'n1', name: 'Gate', deviceId: 'd3', settings: { debounceMs: 2000, index: 3 } };
     const send = settings({ config: { ...state().config, sensors: [gate] } });
+    open('Gate');
     submit('Gate');
     fireEvent.click(form('Gate').getByRole('button', { name: 'Delete' }));
     expect(send.mock.calls).toEqual([
@@ -187,6 +206,7 @@ describe('Settings hardware', () => {
 
   it('adds a train with the defaults of its driver', () => {
     const send = settings();
+    open('New train');
     change(form('New train'), 'Name', 'Cargo');
     change(form('New train'), 'Device', 'd2');
     fireEvent.click(form('New train').getByRole('checkbox', { name: 'Reverse' }));
@@ -209,12 +229,14 @@ describe('Settings hardware', () => {
       timingsStale: true,
     };
     const send = settings({ config: { ...state().config, trains: [train] } });
+    open('Cargo');
     submit('Cargo');
     expect(send.mock.calls).toEqual([[{ type: 'saveTrain', train }]]);
   });
 
   it('resets the settings of a switch that moves to another driver', () => {
     const send = settings();
+    open('Yard entry');
     expect(field('Yard entry', 'Power (%)').value).toBe('80');
     change(form('Yard entry'), 'Device', 'd3');
     expect(form('Yard entry').queryByLabelText('Power (%)')).toBeNull();
@@ -230,6 +252,7 @@ describe('Settings hardware', () => {
   it('keeps the settings of a switch that moves to a device of the same driver', () => {
     const second = { ...box, id: 'd4', name: 'Second box' };
     const send = settings({ config: { ...state().config, devices: [box, second] } });
+    open('Yard entry');
     change(form('Yard entry'), 'Device', 'd4');
     submit('Yard entry');
     fireEvent.click(form('Yard entry').getByRole('button', { name: 'Delete' }));
@@ -253,6 +276,7 @@ describe('Settings hardware', () => {
     const send = vi.fn();
     const first = state(set);
     const { rerender } = render(page(send, first));
+    open('MQTT board');
     typePassword('correct horse');
     expect(send.mock.calls).toEqual([
       [{ type: 'saveDriverSettings', driver: 'mqtt', settings: { boardPassword: 'correct horse' } }],
@@ -268,6 +292,7 @@ describe('Settings hardware', () => {
     const send = vi.fn();
     const first = state(set);
     const { rerender } = render(page(send, first));
+    open('MQTT board');
     typePassword('short');
     rerender(page(send, first, 'password too short'));
     expect(password()).toBe('short');
@@ -279,11 +304,14 @@ describe('Settings hardware', () => {
   it('keeps the field empty when another command is refused after an accepted save', () => {
     const send = vi.fn();
     const { rerender } = render(page(send, state(set)));
+    open('MQTT board');
     typePassword('correct horse');
     const accepted = state(set);
     rerender(page(send, accepted));
+    open('Loco hub');
     fireEvent.click(form('Loco hub').getByRole('button', { name: 'Connect' }));
     rerender(page(send, accepted, 'no such hub'));
+    open('MQTT board');
     expect(password()).toBe('');
   });
 
@@ -291,11 +319,14 @@ describe('Settings hardware', () => {
     const send = vi.fn();
     const first = state(set);
     const { rerender } = render(page(send, first));
+    open('MQTT board');
     typePassword('correct horse');
+    open('Loco hub');
     fireEvent.click(form('Loco hub').getByRole('button', { name: 'Connect' }));
     // The other command can be refused before the save is answered.
     rerender(page(send, first, 'no such hub'));
     rerender(page(send, state(set), 'no such hub'));
+    open('MQTT board');
     expect(password()).toBe('');
   });
 
@@ -303,6 +334,7 @@ describe('Settings hardware', () => {
     const send = vi.fn();
     const first = state(set);
     const { rerender } = render(page(send, first));
+    open('MQTT board');
     typePassword('correct horse');
     rerender(page(send, first, null, false));
     rerender(page(send, state(set)));
@@ -316,6 +348,7 @@ describe('Settings hardware', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     const send = settings(set);
+    open(name);
     fireEvent.click(form(name).getByRole('button', { name: button }));
     expect(send).not.toHaveBeenCalled();
     fireEvent.click(form(name).getByRole('button', { name: button }));
@@ -329,7 +362,9 @@ describe('Settings hardware', () => {
     settings({ devices: { ...state().devices, d1: { ready: true, status: 'connected' } } });
     const empty = (name: string) =>
       [...screen.getByRole('form', { name }).querySelectorAll('.row')].filter((row) => !row.firstChild);
+    open('Station board');
     expect(empty('Station board')).toEqual([]);
+    open('Loco hub');
     expect(empty('Loco hub')).toEqual([]);
   });
 
@@ -347,6 +382,7 @@ describe('Settings hardware', () => {
 
   it('does not require a secret, which keeps its value when empty', () => {
     settings(set);
+    open('MQTT board');
     expect(field('MQTT board', 'Board password').required).toBe(false);
   });
 });
@@ -380,6 +416,7 @@ describe('Settings refusals', () => {
     'shows the refusal of a save under the form %s',
     (name) => {
       const answer = page(shown());
+      open(name);
       submit(name);
       expect(alerts()).toHaveLength(0);
       // Something else can change before the reply.
@@ -403,8 +440,11 @@ describe('Settings refusals', () => {
 
   it('does not show the refusal of a later command under a form', () => {
     const answer = page(shown());
+    open('Lamp');
     submit('Lamp');
+    open('Loco hub');
     fireEvent.click(form('Loco hub').getByRole('button', { name: 'Connect' }));
+    open('Lamp');
     answer('refused!');
     expect(alerts()).toHaveLength(0);
   });
@@ -444,16 +484,22 @@ describe('Settings lights and signals', () => {
 
   it('lists the lights and offers a new one only devices with the light role', () => {
     settings(configured());
-    for (const name of ['Red', 'Green', 'Shed']) expect(form(name)).toBeTruthy();
+    for (const name of ['Red', 'Green', 'Shed']) {
+      open(name);
+      expect(form(name)).toBeTruthy();
+    }
+    open('New light');
     expect(options(form('New light'), 'Device')).toEqual(['Yard box']);
     expect(options(form('New light'), 'Output')).toEqual(['A', 'B']);
     expect(field('New light', 'Power (%)').value).toBe('100');
+    open('Shed');
     expect(field('Shed', 'Follow').value).toBe('switch');
     expect(field('Shed', 'State').value).toBe('turn');
   });
 
   it('adds a light that follows a switch', () => {
     const send = settings({ config: { ...state().config, switches: [{ ...points, id: 'w1' }] } });
+    open('New light');
     change(form('New light'), 'Name', 'Depot');
     change(form('New light'), 'Follow', 'switch');
     expect(options(form('New light'), 'Switch')).toEqual(['Yard entry']);
@@ -472,6 +518,7 @@ describe('Settings lights and signals', () => {
 
   it('saves a light that follows a train, and deletes a light', () => {
     const send = settings(configured());
+    open('Red');
     change(form('Red'), 'Follow', 'train');
     expect(options(form('Red'), 'Train')).toEqual(['Cargo']);
     expect(options(form('Red'), 'State')).toEqual(['Moving', 'Stopped']);
@@ -486,9 +533,12 @@ describe('Settings lights and signals', () => {
 
   it('offers no Follow for a light in a signal, and names the signal', () => {
     const send = settings(configured());
+    open('Yellow');
     expect(form('Yellow').queryByLabelText('Follow')).toBeNull();
     expect(form('Yellow').getByText('in signal Entry')).toBeTruthy();
+    open('Red');
     expect(form('Red').getByLabelText('Follow')).toBeTruthy();
+    open('Yellow');
     submit('Yellow');
     expect(send.mock.calls).toEqual([[{ type: 'saveLight', light: yellow }]]);
   });
@@ -496,16 +546,20 @@ describe('Settings lights and signals', () => {
   it('offers a signal only free lights', () => {
     settings(configured());
     // Shed follows a switch and Yellow is in another signal.
+    open('New signal');
     for (const aspect of ['Stop', 'Go', 'Caution']) {
       expect(options(form('New signal'), aspect)).toEqual(['None', 'Red', 'Green']);
     }
+    open('Entry');
     expect(options(form('Entry'), 'Stop')).toEqual(['None', 'Red', 'Green', 'Yellow']);
+    open('New signal');
     change(form('New signal'), 'Stop', 'l1');
     expect(options(form('New signal'), 'Go')).toEqual(['None', 'Green']);
   });
 
   it('adds an auto signal with the chosen lights and rules', () => {
     const send = settings(configured());
+    open('New signal');
     change(form('New signal'), 'Name', 'Exit');
     change(form('New signal'), 'Stop', 'l1');
     change(form('New signal'), 'Go', 'l2');
@@ -545,6 +599,7 @@ describe('Settings lights and signals', () => {
 
   it('saves and deletes a signal, and drops a light set to none', () => {
     const send = settings(configured());
+    open('Entry');
     change(form('Entry'), 'Go', 'l2');
     change(form('Entry'), 'Stop', '');
     submit('Entry');
@@ -558,9 +613,13 @@ describe('Settings lights and signals', () => {
   it('has Dutch labels', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
     settings(configured());
+    open('Lampen');
     expect(screen.getByRole('heading', { name: 'Lampen' })).toBeTruthy();
+    open('Seinen');
     expect(screen.getByRole('heading', { name: 'Seinen' })).toBeTruthy();
+    open('Nieuwe lamp');
     expect(options(form('Nieuwe lamp'), 'Volgt')).toEqual(['Handmatig', 'Wissel', 'Trein']);
+    open('Nieuw sein');
     expect(form('Nieuw sein').getByRole('radio', { name: 'Automatisch' })).toBeTruthy();
   });
 });
@@ -586,6 +645,7 @@ describe('Settings class speeds, plans, margin and block rules', () => {
 
   it('saves the class speeds with the train', () => {
     const send = settings(configured());
+    open('Cargo');
     expect(field('Cargo', 'Fast').value).toBe('80');
     change(form('Cargo'), 'Fast', '90');
     change(form('Cargo'), 'Normal', '70');
@@ -601,6 +661,7 @@ describe('Settings class speeds, plans, margin and block rules', () => {
 
   it('builds a plan of three steps and saves it', () => {
     const send = settings(configured());
+    open('Cargo');
     fireEvent.click(screen.getByRole('button', { name: 'New plan for Cargo' }));
     for (let i = 0; i < 3; i++) click(form('Plan for Cargo'), 'Add step');
     fireEvent.change(step(1).getByLabelText('Block'), { target: { value: 'b2' } });
@@ -627,6 +688,7 @@ describe('Settings class speeds, plans, margin and block rules', () => {
 
   it('moves and removes steps', () => {
     const send = settings(configured([plan]));
+    open('Cargo');
     expect(screen.queryByRole('button', { name: 'New plan for Cargo' })).toBeNull();
     expect((step(1).getByRole('button', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(true);
     expect((step(3).getByRole('button', { name: 'Move down' }) as HTMLButtonElement).disabled).toBe(true);
@@ -646,6 +708,7 @@ describe('Settings class speeds, plans, margin and block rules', () => {
     const send = vi.fn();
     const shown = state(configured([plan]));
     const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    open('Cargo');
     click(form('Plan for Cargo'), 'Delete');
     expect(send.mock.calls).toEqual([[{ type: 'deletePlan', trainId: 't1' }]]);
     rerender(<Settings state={shown} send={send} serverError="stop the plan first" />);
@@ -654,6 +717,7 @@ describe('Settings class speeds, plans, margin and block rules', () => {
 
   it('sends the safety margin in milliseconds', () => {
     const send = settings();
+    open('Safety margin');
     expect(field('Safety margin', 'Safety margin (s)').value).toBe('2');
     change(form('Safety margin'), 'Safety margin (s)', '2.5');
     submit('Safety margin');
@@ -664,6 +728,7 @@ describe('Settings class speeds, plans, margin and block rules', () => {
     const entry: SignalConfig = { id: 'g1', name: 'Entry', lights: {}, mode: 'auto', rules: [{ aspect: 'stop', when: [] }] };
     const changes = configured();
     const send = settings({ ...changes, config: { ...changes.config!, switches: [], trains: [], signals: [entry] } });
+    open('Entry');
     const rule = () => within(form('Entry').getByRole('group', { name: 'Rule 1' }));
     fireEvent.click(rule().getByRole('button', { name: 'Add condition' }));
     fireEvent.change(rule().getByLabelText('Block'), { target: { value: 'b2' } });
@@ -682,6 +747,7 @@ describe('Settings class speeds, plans, margin and block rules', () => {
     };
     const changes = configured();
     const send = settings({ ...changes, config: { ...changes.config!, signals: [entry] } });
+    open('Entry');
     change(form('Entry'), 'Condition', 'block');
     submit('Entry');
     expect(send.mock.calls[0][0].signal.rules[0].when).toEqual([{ kind: 'block', blockId: 'b1', state: 'reserved' }]);
@@ -743,6 +809,7 @@ describe('Settings in test mode', () => {
     const send = vi.fn();
     const before = state(withSpeedError(10));
     const { rerender } = render(<Settings state={before} send={send} serverError={null} />);
+    open('Cargo');
     expect(speedText()).toBe('Runs 10% slower than its times');
     expect([speedInput().value, speedInput().min, speedInput().max, speedInput().step]).toEqual(['10', '-50', '50', '5']);
     expect(form(SPEED_ERROR).getByText('Positive means slower.')).toBeTruthy();
@@ -763,6 +830,7 @@ describe('Settings in test mode', () => {
   ])('says in %s how a train with speed error %i runs', (language, speedError, text, value) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     settings(withSpeedError(speedError));
+    open('Cargo');
     const name = language === 'nl' ? 'Snelheidsafwijking in testmodus (%)' : SPEED_INPUT;
     expect(form(`Cargo: ${name}`).getByRole('heading').textContent).toBe(text);
     expect(field(`Cargo: ${name}`, name).value).toBe(value);
@@ -772,6 +840,7 @@ describe('Settings in test mode', () => {
     const send = vi.fn();
     const view = (speedError: number) => <Settings state={state(withSpeedError(speedError))} send={send} serverError={null} />;
     const { rerender } = render(view(0));
+    open('Cargo');
     rerender(view(10));
     expect(speedInput().value).toBe('10');
     change(form(SPEED_ERROR), SPEED_INPUT, '30');
@@ -793,6 +862,7 @@ describe('Settings in test mode', () => {
 
   it('estimates the times of a train, at 2 cells per second unless changed', () => {
     const send = settings(testMode);
+    open('Cargo');
     expect(field('Estimate for Cargo', CELLS).value).toBe('2');
     submit('Estimate for Cargo');
     change(form('Estimate for Cargo'), CELLS, '3.5');
@@ -806,12 +876,15 @@ describe('Settings in test mode', () => {
   it('remembers the cells per second of each train', () => {
     const two = { ...testMode, config: { ...testMode.config, trains: [cargo, { ...cargo, id: 't2', name: 'Mail' }] } };
     settings(two);
+    open('Cargo');
     change(form('Estimate for Cargo'), CELLS, '4');
     // Not a number the server takes: the last good one stays.
     change(form('Estimate for Cargo'), CELLS, '');
     cleanup();
     settings(two);
+    open('Cargo');
     expect(field('Estimate for Cargo', CELLS).value).toBe('4');
+    open('Mail');
     expect(field('Estimate for Mail', CELLS).value).toBe('2');
   });
 
@@ -821,6 +894,7 @@ describe('Settings in test mode', () => {
     };
     vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
     const send = settings(testMode);
+    open('Cargo');
     change(form('Estimate for Cargo'), CELLS, '5');
     submit('Estimate for Cargo');
     expect(send.mock.calls).toEqual([[{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 5 }]]);
@@ -830,6 +904,7 @@ describe('Settings in test mode', () => {
     const send = vi.fn();
     const shown = state(testMode);
     const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    open('Cargo');
     submit('Estimate for Cargo');
     rerender(<Settings state={shown} send={send} serverError="no such train" />);
     expect(form('Estimate for Cargo').getByRole('alert').textContent).toBe('Error: no such train');
@@ -842,6 +917,7 @@ describe('Settings in test mode', () => {
   it('keeps unsaved edits of the train when an estimate changes its times', () => {
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    open('Cargo');
     change(form('Cargo'), 'Name', 'Freight');
     rerender(<Settings state={state(withTimings({ ...cargo, timings: [estimated], timingsStale: true }))} send={send} serverError={null} />);
     expect(field('Cargo', 'Name').value).toBe('Freight');
@@ -850,6 +926,7 @@ describe('Settings in test mode', () => {
   it('sends the times it has now when the train is saved after an estimate', () => {
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    open('Cargo');
     rerender(<Settings state={state(withTimings({ ...cargo, timings: [estimated] }))} send={send} serverError={null} />);
     submit('Cargo');
     expect(send.mock.calls.at(-1)![0].train.timings).toEqual([estimated]);
@@ -857,6 +934,7 @@ describe('Settings in test mode', () => {
 
   it('asks to save unsaved class speeds before estimating', () => {
     settings(testMode);
+    open('Cargo');
     const button = () => form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }) as HTMLButtonElement;
     expect(button().disabled).toBe(false);
     expect(form('Estimate for Cargo').queryByText('Save the class speeds first.')).toBeNull();
@@ -870,6 +948,7 @@ describe('Settings in test mode', () => {
   it('estimates again once the new class speeds are saved', () => {
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    open('Cargo');
     change(form('Cargo'), 'Fast', '33');
     const classSpeeds = { ...DEFAULT_CLASS_SPEEDS, fast: 33 };
     rerender(<Settings state={state(withTimings({ ...cargo, classSpeeds }))} send={send} serverError={null} />);
@@ -884,6 +963,7 @@ describe('Settings in test mode', () => {
     estimate.mockReturnValue(times(12));
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    open('Cargo');
     submit('Estimate for Cargo');
     expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
     const after = state(withTimings({ ...cargo, timings: [measuredTime, ...times(12)] }));
@@ -895,6 +975,7 @@ describe('Settings in test mode', () => {
     estimate.mockReturnValue(times(count));
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    open('Cargo');
     submit('Estimate for Cargo');
     rerender(<Settings state={state(withTimings({ ...cargo, timings: times(count) }))} send={send} serverError={null} />);
     expect(form('Estimate for Cargo').getByRole('status').textContent).toBe(text);
@@ -904,6 +985,7 @@ describe('Settings in test mode', () => {
     const send = vi.fn();
     const shown = state(testMode);
     const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    open('Cargo');
     submit('Estimate for Cargo');
     rerender(<Settings state={shown} send={send} serverError="no such train" />);
     rerender(<Settings state={state(testMode)} send={send} serverError="no such train" />);
@@ -914,21 +996,26 @@ describe('Settings in test mode', () => {
     estimate.mockReturnValue(times(5));
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(withTimings({ ...cargo, timings: times(3) }))} send={send} serverError={null} />);
+    open('Cargo');
     submit('Estimate for Cargo');
     // Another change comes in first, such as another train's estimate.
     const other = { ...cargo, id: 't2', name: 'Mail', timings: times(7) };
     const first = { ...testMode, config: { ...testMode.config, trains: [{ ...cargo, timings: times(3) }, other] } };
     rerender(<Settings state={state(first)} send={send} serverError={null} />);
     expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
+    open('Mail');
     expect(form('Estimate for Mail').queryByRole('status')).toBeNull();
     const after = { ...first, config: { ...first.config, trains: [{ ...cargo, timings: times(5) }, other] } };
     rerender(<Settings state={state(after)} send={send} serverError={null} />);
+    open('Cargo');
     expect(form('Estimate for Cargo').getByRole('status').textContent).toBe('5 times estimated');
+    open('Mail');
     expect(form('Estimate for Mail').queryByRole('status')).toBeNull();
   });
 
   it('works out the estimate from the drawing, the saved class speeds and the cells per second', () => {
     settings(testMode);
+    open('Cargo');
     change(form('Estimate for Cargo'), CELLS, '3');
     submit('Estimate for Cargo');
     expect(estimate).toHaveBeenLastCalledWith(testMode.layout, DEFAULT_CLASS_SPEEDS, 3);
@@ -938,6 +1025,7 @@ describe('Settings in test mode', () => {
     estimate.mockReturnValue(times(2));
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    open('Cargo');
     submit('Estimate for Cargo');
     const after = state(withTimings({ ...cargo, timings: times(2) }));
     rerender(<Settings state={after} send={send} serverError={null} />);
@@ -952,6 +1040,7 @@ describe('Settings in test mode', () => {
 
   it('offers the estimate for a train whose device fits no train driver here', () => {
     const send = settings({ ...testMode, drivers: DRIVER_INFOS.filter((driver) => !driver.roles.includes('train')) });
+    open('Cargo');
     expect(screen.queryByRole('form', { name: 'Cargo' })).toBeNull();
     submit('Estimate for Cargo');
     expect(send.mock.calls).toEqual([[{ type: 'estimateTimings', trainId: 't1', cellsPerSecond: 2 }]]);
@@ -959,6 +1048,7 @@ describe('Settings in test mode', () => {
 
   it('says why there is nothing to estimate in a drawing without blocks', () => {
     const send = settings({ ...testMode, layout: state().layout });
+    open('Cargo');
     const button = form('Estimate for Cargo').getByRole('button', { name: ESTIMATE }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(form('Estimate for Cargo').getByText('Draw blocks first: times are estimated per block.')).toBeTruthy();
@@ -968,12 +1058,14 @@ describe('Settings in test mode', () => {
 
   it('shows no result before an estimate', () => {
     settings(withTimings({ ...cargo, timings: times(3) }));
+    open('Cargo');
     expect(form('Estimate for Cargo').queryByRole('status')).toBeNull();
   });
 
   it('is in Dutch too', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
     settings(testMode);
+    open('Cargo');
     const estimate = form('Schatting voor Cargo');
     expect(estimate.getByLabelText('Vakken per seconde bij 100%')).toBeTruthy();
     expect(estimate.getByRole('button', { name: 'Tijden schatten uit de tekening' })).toBeTruthy();
@@ -981,6 +1073,7 @@ describe('Settings in test mode', () => {
     expect(estimate.getByText('Sla eerst de snelheden per klasse op.')).toBeTruthy();
     cleanup();
     settings({ ...testMode, layout: state().layout });
+    open('Cargo');
     expect(form('Schatting voor Cargo').getByText('Teken eerst blokken: tijden worden per blok geschat.')).toBeTruthy();
   });
 
@@ -988,6 +1081,7 @@ describe('Settings in test mode', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
     const send = vi.fn();
     const { rerender } = render(<Settings state={state(testMode)} send={send} serverError={null} />);
+    open('Cargo');
     estimate.mockReturnValue(times(12));
     submit('Schatting voor Cargo');
     rerender(<Settings state={state(withTimings({ ...cargo, timings: times(12) }))} send={send} serverError={null} />);
@@ -998,5 +1092,186 @@ describe('Settings in test mode', () => {
       rerender(<Settings state={state(withTimings({ ...cargo, timings: times(count) }))} send={send} serverError={null} />);
       expect(form('Schatting voor Cargo').getByRole('status').textContent).toBe(text);
     }
+  });
+});
+
+describe('Settings tree', () => {
+  beforeEach(() => {
+    forgetDraft();
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('en');
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  const cargo: TrainConfig = {
+    id: 't1', name: 'Cargo', deviceId: 'd1', settings: { port: 'A' },
+    classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
+  };
+  const other = { ...points, id: 's2', name: 'Yard exit' };
+  const withItems = (changes: Partial<State['config']> = {}) =>
+    state({ config: { ...state().config, trains: [cargo], switches: [points, other], ...changes } });
+  /** The right side: what the selected row shows. */
+  const item = () => within(document.querySelector('.settings-item') as HTMLElement);
+  const row = (name: string) => within(sections()).getByRole('button', { name });
+
+  it('shows the Hardware overview at first, with a button per driver', () => {
+    settings();
+    expect(item().getByRole('heading', { name: 'Hardware' })).toBeTruthy();
+    for (const name of ['Powered Up', 'A Series box', 'MQTT board']) expect(item().getByRole('button', { name })).toBeTruthy();
+    expect(row('Hardware').getAttribute('aria-current')).toBe('page');
+    fireEvent.click(item().getByRole('button', { name: 'MQTT board' }));
+    expect(row('MQTT board').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('shows only the form of the chosen switch', () => {
+    render(<Settings state={withItems()} send={vi.fn()} serverError={null} />);
+    open('Yard entry');
+    expect(form('Yard entry')).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Yard exit' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Cargo' })).toBeNull();
+    expect(row('Yard entry').getAttribute('aria-current')).toBe('page');
+    expect(row('Yard exit').getAttribute('aria-current')).toBeNull();
+  });
+
+  it('keeps an edited name when moving to another row and back', () => {
+    render(<Settings state={withItems()} send={vi.fn()} serverError={null} />);
+    open('Yard entry');
+    change(form('Yard entry'), 'Name', 'Yard gate');
+    open('Cargo', 'Yard entry');
+    expect(field('Yard entry', 'Name').value).toBe('Yard gate');
+  });
+
+  it('selects a new train once the server has it, and its group once it is deleted', () => {
+    const send = vi.fn();
+    const view = (shown: State) => <Settings state={shown} send={send} serverError={null} />;
+    const { rerender } = render(view(state()));
+    open('New train');
+    change(form('New train'), 'Name', 'Mail');
+    submit('New train');
+    const sent: TrainConfig = send.mock.lastCall![0].train;
+    expect(form('New train')).toBeTruthy();
+    rerender(view(state({ config: { ...state().config, trains: [sent] } })));
+    expect(form('Mail')).toBeTruthy();
+    expect(row('Mail').getAttribute('aria-current')).toBe('page');
+    fireEvent.click(form('Mail').getByRole('button', { name: 'Delete' }));
+    expect(send.mock.lastCall).toEqual([{ type: 'deleteTrain', id: sent.id }]);
+    rerender(view(state()));
+    expect(item().getByRole('heading', { name: 'Trains' })).toBeTruthy();
+    expect(row('Trains').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps a refused new signal and its refusal in view', () => {
+    const send = vi.fn();
+    const shown = state();
+    const { rerender } = render(<Settings state={shown} send={send} serverError={null} />);
+    open('New signal');
+    change(form('New signal'), 'Name', 'Exit');
+    submit('New signal');
+    rerender(<Settings state={shown} send={send} serverError="refused!" />);
+    expect(form('New signal').getByRole('alert').textContent).toContain('refused!');
+    expect(row('New signal').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('shows the Switches overview for a switch that is gone', () => {
+    const send = vi.fn();
+    const { rerender } = render(<Settings state={withItems()} send={send} serverError={null} />);
+    open('Yard exit');
+    rerender(<Settings state={withItems({ switches: [points] })} send={send} serverError={null} />);
+    expect(item().getByRole('heading', { name: 'Switches' })).toBeTruthy();
+    expect(item().getByRole('button', { name: 'Yard entry' })).toBeTruthy();
+    expect(item().getByRole('button', { name: 'New switch' })).toBeTruthy();
+  });
+
+  it('offers a scan and the found hubs on the Powered Up row, and the driver settings on the MQTT row', () => {
+    const send = settings();
+    open('Powered Up');
+    fireEvent.click(item().getByRole('button', { name: 'Scan for hubs' }));
+    expect(send.mock.calls).toEqual([[{ type: 'driverAction', driver: 'poweredUp', action: 'scan' }]]);
+    expect(item().getByText('Found: Red hub')).toBeTruthy();
+    expect(item().getByRole('button', { name: 'Loco hub' })).toBeTruthy();
+    expect(item().queryByRole('form')).toBeNull();
+    open('MQTT board');
+    expect(item().getByRole('form', { name: 'MQTT board' })).toBeTruthy();
+    expect(item().queryByRole('button', { name: 'Scan for hubs' })).toBeNull();
+  });
+
+  it('adds a device with MQTT chosen from New device under MQTT', () => {
+    const send = settings();
+    const mqtt = row('MQTT board').closest('li')!;
+    fireEvent.click(within(mqtt as HTMLElement).getByRole('button', { name: 'New device' }));
+    expect((field('Add device', 'Driver') as unknown as HTMLSelectElement).value).toBe('mqtt');
+    change(form('Add device'), 'Board name', 'b2');
+    submit('Add device');
+    expect(send.mock.lastCall![0].device).toMatchObject({ driver: 'mqtt', settings: { board: 'b2' } });
+  });
+
+  it('shows a train with its plan, and in test mode its estimate and speed error', () => {
+    render(<Settings state={withItems()} send={vi.fn()} serverError={null} />);
+    open('Cargo');
+    expect(form('Cargo')).toBeTruthy();
+    expect(item().getByRole('button', { name: 'New plan for Cargo' })).toBeTruthy();
+    expect(screen.queryByRole('form', { name: 'Estimate for Cargo' })).toBeNull();
+    cleanup();
+    const shown = withItems();
+    render(<Settings state={{ ...shown, simulation: { speedUp: 1 } }} send={vi.fn()} serverError={null} />);
+    open('Cargo');
+    expect(form('Estimate for Cargo')).toBeTruthy();
+    expect(form('Cargo: Speed error in test mode (%)')).toBeTruthy();
+    expect(item().getByRole('button', { name: 'New plan for Cargo' })).toBeTruthy();
+  });
+
+  it('shows the editor on the Drawing row, and asks before leaving it with changes', () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    settings();
+    expect(screen.queryByRole('group', { name: 'Track drawing' })).toBeNull();
+    open('Drawing');
+    const grid = () => screen.queryByRole('group', { name: 'Track drawing' });
+    fireEvent.click(grid()!.querySelector('[data-cell="0,0"]')!);
+    open('Trains');
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(grid()).toBeTruthy();
+    expect(row('Drawing').getAttribute('aria-current')).toBe('page');
+    open('Trains');
+    expect(grid()).toBeNull();
+    expect(row('Trains').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('shows the PIN form, which saves a PIN and removes one', () => {
+    const send = settings({ config: { ...state().config, hasPin: true } });
+    open('PIN');
+    expect(item().getByRole('heading', { name: 'PIN' })).toBeTruthy();
+    expect(item().getByText('A PIN is set.')).toBeTruthy();
+    fireEvent.change(item().getByLabelText('PIN'), { target: { value: '1234' } });
+    fireEvent.click(item().getByRole('button', { name: 'Save' }));
+    fireEvent.click(item().getByRole('button', { name: 'Remove PIN' }));
+    expect(send.mock.calls).toEqual([[{ type: 'setPin', pin: '1234' }], [{ type: 'setPin', pin: null }]]);
+  });
+
+  it('folds a group away and open again', () => {
+    settings();
+    const fold = within(row('Trains').closest('li') as HTMLElement).getByRole('button', { expanded: true });
+    expect(within(sections()).getByRole('button', { name: 'New train' })).toBeTruthy();
+    fireEvent.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(within(sections()).queryByRole('button', { name: 'New train' })).toBeNull();
+    fireEvent.click(fold);
+    expect(within(sections()).getByRole('button', { name: 'New train' })).toBeTruthy();
+  });
+
+  it('has a Dutch tree and overviews', () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    settings();
+    const tree = within(screen.getByRole('navigation', { name: 'Onderdelen van de instellingen' }));
+    for (const name of ['Hardware', 'Baan', 'Tekening', 'Wissels', 'Lampen', 'Seinen', 'Sensoren', 'Treinen', 'Systeem', 'Veiligheidsmarge', 'Pincode']) {
+      expect(tree.getByRole('button', { name })).toBeTruthy();
+    }
+    expect(tree.getAllByRole('button', { name: 'Nieuw apparaat' }).length).toBeGreaterThan(0);
+    open('Baan');
+    expect(item().getByRole('heading', { name: 'Baan' })).toBeTruthy();
+    for (const name of ['Tekening', 'Wissels', 'Lampen', 'Seinen', 'Sensoren']) expect(item().getByRole('button', { name })).toBeTruthy();
+    open('Systeem');
+    expect(item().getByRole('button', { name: 'Veiligheidsmarge' })).toBeTruthy();
   });
 });
