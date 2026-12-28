@@ -1,0 +1,69 @@
+README.md
+  s_da95ff26700c46::t_7460ead17a91fc 49-51,54
+Seinhuis-TMS/CLAUDE.md
+  s_da95ff26700c46::t_de4bef862b6782 3,22-24
+Seinhuis-TMS/README.md
+  s_da95ff26700c46::t_80991a79501d0a 7-8,33
+Seinhuis-TMS/docs/user-guide.md
+  s_da95ff26700c46::t_7122645caa962d 28,34-35,250-258,297-299,302,314-315,321,404-405,757
+Seinhuis-TMS/server/src/drivers/aseries/driver.ts
+  s_da95ff26700c46::t_1cce944a5165c1 3,6,8
+Seinhuis-TMS/server/src/drivers/broadcastDriver.ts
+  s_da95ff26700c46::t_1176d822f54d44 1-271
+Seinhuis-TMS/server/src/drivers/index.ts
+  s_da95ff26700c46::t_23a83567a9659a 5,9
+Seinhuis-TMS/server/src/drivers/info.test.ts
+  s_da95ff26700c46::t_5cf52e59624cf5 9,12-14,55-64,81,89
+Seinhuis-TMS/server/src/drivers/types.ts
+  s_da95ff26700c46::t_d63515bc478ce5 18
+Seinhuis-TMS/server/src/drivers/xinlijie/driver.test.ts
+  s_da95ff26700c46::t_a0da3a7e9be948 1-134
+Seinhuis-TMS/server/src/drivers/xinlijie/driver.ts
+  s_da95ff26700c46::t_11f1521fc3720a 1-10
+Seinhuis-TMS/server/src/drivers/xinlijie/info.ts
+  s_da95ff26700c46::t_a02b4c2cb0200c 1-27
+Seinhuis-TMS/server/src/hardware/aSeries.ts
+  s_da95ff26700c46::t_b96bd823873074 4-5,10
+Seinhuis-TMS/server/src/hardware/advertiser.ts
+  s_da95ff26700c46::t_98bd223c384ee6 1-2,5-9
+Seinhuis-TMS/server/src/hardware/bluezAdvertiser.ts
+  s_da95ff26700c46::t_9f650d9a8b3f71 36,79-84
+Seinhuis-TMS/server/src/hardware/packetQueue.ts
+  s_da95ff26700c46::t_f66a95626d3234 1,21,28,61-65
+Seinhuis-TMS/server/src/hardware/sharedRadio.test.ts
+  s_da95ff26700c46::t_3d7f186c4e01b2 1-117
+Seinhuis-TMS/server/src/hardware/sharedRadio.ts
+  s_da95ff26700c46::t_a9b0ee077709ac 1-122
+Seinhuis-TMS/server/src/hardware/uuidPacket.ts
+  s_da95ff26700c46::t_f4c2bb4d46f802 1-18
+Seinhuis-TMS/server/src/hardware/xinlijie.test.ts
+  s_da95ff26700c46::t_de1dd993ee5a49 1-39
+Seinhuis-TMS/server/src/hardware/xinlijie.ts
+  s_da95ff26700c46::t_38b85ec9974944 1-38
+Seinhuis-TMS/server/src/main.test.ts
+  s_da95ff26700c46::t_6627d5515920bb 45,47
+Seinhuis-TMS/server/src/main.ts
+  s_da95ff26700c46::t_0d67a34b1024f4 34,42-43,56-63
+Seinhuis-TMS/web/src/i18n/en.json
+  s_da95ff26700c46::t_e686a08c09e13a 256-268
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_da95ff26700c46::t_809da21683076e 256-268
+Seinhuis/session-log.md
+  s_da95ff26700c46::t_9b24630d39eb3e 262-271
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b67dfda12688d2ce0510d70c60cfcc4989137346",
+  "prompts": {},
+  "sessions": {
+    "s_da95ff26700c46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8aad6d2c-e214-436d-b50d-4e2391866afe",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
