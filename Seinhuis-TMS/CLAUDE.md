@@ -1,6 +1,6 @@
 # Seinhuis TMS
 
-A Node server with a web page that drives trains and throws track switches through pluggable drivers (Powered Up, A Series and Xinlijie boxes, MQTT boards). It runs on a Raspberry Pi, or on the Mac while developing. Design: [`docs/specs/2026-12-25-seinhuis-tms-design.md`](../docs/specs/2026-12-25-seinhuis-tms-design.md).
+A Node server with a web page that drives trains and throws track switches through pluggable drivers (Powered Up and JG_JMC hubs, A Series and Xinlijie boxes, MQTT boards). It runs on a Raspberry Pi, or on the Mac while developing. Design: [`docs/specs/2026-12-25-seinhuis-tms-design.md`](../docs/specs/2026-12-25-seinhuis-tms-design.md).
 
 `server/` owns all Bluetooth and serves the page; `web/` is Vite + React. Node 24 runs the `.ts` files directly (check with `node --version`).
 
@@ -22,6 +22,13 @@ Settings page ([spec](../docs/specs/2026-12-28-seinhuis-tms-settings-tree-design
 Drivers ([spec](../docs/specs/2026-12-26-seinhuis-tms-drivers-design.md)): each lives in `server/src/drivers/<id>/` with a pure `info.ts` (roles, field lists, actions) and a `driver.ts` implementing `Driver` from `drivers/types.ts`. To add one: write both files, add its info to `drivers/index.ts`, build it in `main.ts`, add its labels (`drivers.<id>.…`) to both language files, and run `driverContract` in its test. A train driver's `setSpeed` reads everything it needs (device, settings) before its first `await`: the controller stops a train and calls `configure` right after. The Settings forms come from the field lists; no web code is needed. MQTT boards log in with their board name and the board password from Settings; topics are in the spec.
 
 Broadcast boxes (A Series, Xinlijie): `drivers/broadcastDriver.ts` holds what they share; `drivers/<id>/driver.ts` only gives the outputs and packets (`hardware/aSeries.ts`, `hardware/xinlijie.ts`; protocols in `../Seinhuis/CLAUDE.md`). An adapter sends one advertisement at a time, so in `main.ts` both send through a `SharedRadio` port: a change goes out at once unless another kind's change has had less than 100 ms, and the packets of paired kinds take turns. With one kind in use nothing changes. Both kinds work on real boxes, also paired at the same time (28 December 2026). With a train on each kind there was one stutter, with switches none. The cause is not confirmed; the gaps while the other kind has its turn (`SLOT_MS`) are the likely one.
+
+JG_JMC hubs (XP Block app, such as the XC-5; driver `jmc`): `hardware/jmc.ts` holds the messages, `hardware/jmcHubs.ts` the connections. Tried on a real XC-5 (`JG_JMC-B034`, 28 December 2026): the driver works with the command for six outputs (`command6`). With the one for four it drove A to D at one speed. `node server/scripts/jmc-check.ts [A-F] [6|4]`, run by the user, tries one output.
+- The device's `outputs` setting (6 or 4) picks the command: the hub does not tell. Never send the short command to a hub with six, not even a stop: motor F started on connecting (28 December 2026), probably as its checksum `CD` lands where the long command has the direction of E and F.
+- It uses a noble instance of its own (`withBindings()`): node-poweredup removes the listeners of every device its instance sees. On Linux with raw HCI a second instance is untested.
+- The hub has no watchdog: its motors keep running when the link drops. So a lost hub is connected again for two minutes, each link starts with three stops, and the state is repeated every 200 ms (else the hub goes to sleep).
+- A and B share one speed, as do C and D; E and F have their own: `check` refuses a train next to anything else on a pair, and switch pulses on a pair take turns.
+- Sources disagree on which way B and D run "forward"; the reverse settings cover it.
 
 Lights and signals ([spec](../docs/specs/2026-12-26-seinhuis-tms-lights-design.md)): `light` is a driver role (`lightFields`, `setLight`); a light driver needs nothing else. Follow and signal rules are pure, in `server/src/lights.ts`; the controller syncs wanted and actual light states. On A Series and Xinlijie boxes a light holds its output: no switch, train or second light may share it (`channelOf`).
 

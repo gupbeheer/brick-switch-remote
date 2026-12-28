@@ -4,7 +4,7 @@ Seinhuis TMS (Traffic Management System) drives LEGO® trains and throws track
 switches from a web page. A server runs on a Raspberry Pi or a Mac. Any phone,
 tablet or computer on the home network can open the page.
 
-**In development:** the A Series and Xinlijie boxes work on real hardware; the
+**In development:** the A Series and Xinlijie boxes and the XC-5 hub work on real hardware; the
 rest has not been confirmed there yet. Keep your hand near the
 trains the first time.
 
@@ -29,6 +29,7 @@ The page is in English, or in Dutch when the browser is set to Dutch.
 | Box or board | Trains | Switches | Lights | Sensors |
 |---|---|---|---|---|
 | Powered Up hub (88009) | yes | no | no | no |
+| JG_JMC hub, of the XP Block app, such as the XC-5 (outputs A to F, or A to D) | yes | yes | yes | no |
 | "A Series" box (outputs A to D) | yes | yes | yes | no |
 | Xinlijie box, of the "新立捷" app (outputs A to D) | yes | yes | yes | no |
 | MQTT board, such as an ESP32 | no | yes | no | yes |

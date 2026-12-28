@@ -287,3 +287,14 @@ Decisions:
 - After a New form's save the New form stays shown; the item is selected once the server's state has it, so a refusal stays visible.
 - Hardware overview keeps a generic "Add device" form; driver rows get one with that driver chosen.
 Rejected: selecting the new id at once (a refused save hid its refusal behind the group overview).
+
+## 2026-12-28 16:00 [saved]
+Goal: XC-5 hub (XP Block app, shows up as JG_JMC-B034) in Seinhuis TMS, branch tms-jmc-hub.
+Decisions:
+- Protocol from brickremote (MIT) and StudRailMaster; no capture of our own needed.
+- Own noble instance: node-poweredup strips the listeners of every device it sees.
+- No watchdog in the hub: reconnect for two minutes after a loss, each link starts with three stops, in the command for its number of outputs (the short stop started motor F of the XC-5).
+- Outputs A/B and C/D share a speed: a train gets a pair of its own. E and F have their own speed.
+- The XC-5 has six outputs and needs the longer command: with the short one it had one speed and no E/F. Chosen per device (outputs 6 or 4), as the hub does not tell.
+Result: the driver with six outputs works on the real XC-5, and no motor starts on connecting any more (user, 2026-12-28).
+Open: try with a Powered Up hub at the same time; which way B and D run; not in the Seinhuis app.

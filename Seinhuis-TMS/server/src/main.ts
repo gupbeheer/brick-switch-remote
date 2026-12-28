@@ -31,7 +31,7 @@ const notes: string[] = [];
 
 /** The real drivers. Loaded only outside test mode, so that test mode loads no hardware code at all. */
 async function realDrivers(): Promise<Driver[]> {
-  const [{ ASeriesDriver }, { createMqtt, MqttDriver }, { PoweredUpDriver }, { createAdvertiser }, { PoweredUpHubs }, { PacketQueue }, { SharedRadio }, { XinlijieDriver }] =
+  const [{ ASeriesDriver }, { createMqtt, MqttDriver }, { PoweredUpDriver }, { createAdvertiser }, { PoweredUpHubs }, { PacketQueue }, { SharedRadio }, { XinlijieDriver }, { JmcDriver }, { NobleJmcHubs }] =
     await Promise.all([
       import('./drivers/aseries/driver.ts'),
       import('./drivers/mqtt/driver.ts'),
@@ -41,6 +41,8 @@ async function realDrivers(): Promise<Driver[]> {
       import('./hardware/packetQueue.ts'),
       import('./hardware/sharedRadio.ts'),
       import('./drivers/xinlijie/driver.ts'),
+      import('./drivers/jmc/driver.ts'),
+      import('./hardware/jmcHubs.ts'),
     ]);
   let mqttFailed = false;
   const mqtt = await createMqtt(process.env, () => mqttBoards(config)).catch((error: unknown) => {
@@ -57,6 +59,7 @@ async function realDrivers(): Promise<Driver[]> {
   const radio = new SharedRadio(createAdvertiser());
   return [
     new PoweredUpDriver(new PoweredUpHubs()),
+    new JmcDriver(new NobleJmcHubs()),
     new ASeriesDriver(new PacketQueue(radio.port())),
     new XinlijieDriver(new PacketQueue(radio.port())),
     mqtt,
