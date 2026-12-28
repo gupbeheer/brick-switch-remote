@@ -24,7 +24,7 @@ const times: Schedule = {
     { blockId: 'a', enterAt: 0, leaveAt: 300, speed: 60 },
     { blockId: 'b', enterAt: 300, leaveAt: null, speed: 60 },
   ],
-  brakeAt: 700, stopAt: 900,
+  brakeAt: 700, stopAt: 900, haltAt: 1000,
 };
 
 describe('travelPath', () => {

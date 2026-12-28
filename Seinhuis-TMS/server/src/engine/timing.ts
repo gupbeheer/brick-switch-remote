@@ -6,6 +6,10 @@ import { placeKey, portKey, type Place, type Route } from './graph.ts';
 
 export const RAMP_MS = 1000;
 export const RAMP_STEP_MS = 200;
+/** How long the train brakes: it goes to 0 halfway the ramp, before speeds too low for a motor to turn. */
+const BRAKING_MS = RAMP_MS / 2;
+/** The time at full speed for the same way: 200 ms at 80%, 200 at 60% and 100 at 40%. */
+const BRAKING_WAY_MS = 320;
 
 /** How a train reached its place in a plan: the way in, and the time from there to the stop. */
 export interface Arrival {
@@ -25,7 +29,10 @@ export interface LegEntry {
 export interface Schedule {
   entries: LegEntry[];
   brakeAt: number;
+  /** When it would pass the stop point without braking, as it was measured. */
   stopAt: number;
+  /** When it stands there: later, because it brakes. */
+  haltAt: number;
 }
 
 /** `arrival` is null for a train that was placed by hand. */
@@ -68,6 +75,7 @@ export function schedule(
     if (leaveAt === null) stopAt = enterAt + ms;
     else enterAt = leaveAt;
   }
-  // Braking takes the ramp time, so start half of it early.
-  return { entries, brakeAt: Math.max(enterAt, stopAt - RAMP_MS / 2), stopAt };
+  // It brakes over the last of the measured way; less when there is less of it in the last block.
+  const brakeAt = Math.max(enterAt, stopAt - BRAKING_WAY_MS);
+  return { entries, brakeAt, stopAt, haltAt: brakeAt + (stopAt - brakeAt) * (BRAKING_MS / BRAKING_WAY_MS) };
 }

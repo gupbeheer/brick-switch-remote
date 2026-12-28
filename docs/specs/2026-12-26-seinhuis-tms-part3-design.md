@@ -27,6 +27,8 @@ timings without changing plans or layouts.
   page shows what each waits for; the user resolves it (stop a plan, move a train).
 - Exact stopping: braking starts half the ramp time before the measured stop point, so
   the train stops roughly there.
+  (Changed 28 December 2026: that stopped 180 ms of driving short, and in a loop the error
+  added up. Braking now starts 320 ms before the measured time and ends 180 ms after it.)
 - Checking placements: the engine believes where the user placed a train.
 - Positions surviving a restart: after a restart every train must be placed again.
 - Routes turning around by themselves, choosing among plans, clock-time timetables.
