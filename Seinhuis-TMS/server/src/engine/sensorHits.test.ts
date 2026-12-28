@@ -250,6 +250,26 @@ describe('engine state for sensors', () => {
   });
 });
 
+describe('braking', () => {
+  it('drives as far as the calibration did, round after round', async () => {
+    const ctx = setup({ drawn: [] });
+    const done = ctx.engine.drive('t1', 'south');
+    await ctx.advance(5000);
+    expect(await done).toBe('arrived');
+    // What the speeds sent add up to from the way into South, in ms at its full speed (crawl).
+    const { crawl, fast } = DEFAULT_CLASS_SPEEDS;
+    let driven = 0;
+    ctx.drives.forEach(([at, percent], i) => {
+      const until = ctx.drives[i + 1]?.[0] ?? at;
+      if (at >= 3000) driven += (until - at) * percent;
+    });
+    // The calibration also slowed down from East's speed after the mark, over the same ramp.
+    const slowing = [0.8, 0.6, 0.4, 0.2].reduce((sum, share) => sum + share * 200 * (fast - crawl), 0);
+    expect((driven - slowing) / crawl).toBeCloseTo(1500, -1);
+    expect(ctx.drives.at(-1)![1]).toBe(0);
+  });
+});
+
 describe('travel', () => {
   it('shows where a train on a leg is, only while it moves', async () => {
     const ctx = setup();
@@ -264,7 +284,7 @@ describe('travel', () => {
     // 300 ms late: the train is where the sensor is.
     await ctx.hit('s1', 2300);
     expect(travel()!.elapsed).toBe(2000);
-    await ctx.advance(2500);
+    await ctx.advance(2680);
     expect(ctx.engine.state().trains.t1.place).toMatchObject({ x: 2, y: 4 });
     expect(travel()).toBeUndefined();
   });
@@ -288,9 +308,9 @@ describe('leg hooks', () => {
     expect(ctx.ended).toEqual([]);
     // On time: without the hit it would be lost.
     await ctx.hit('s1', 2000);
-    await ctx.advance(2500);
+    await ctx.advance(2680);
     expect(await done).toBe('arrived');
-    expect(ctx.ended).toEqual([{ at: 4500, trainId: 't1' }]);
+    expect(ctx.ended).toEqual([{ at: 4680, trainId: 't1' }]);
   });
 
   it('legEnded is called once when the train is stopped', async () => {
@@ -371,10 +391,10 @@ describe('sensor hits', () => {
     ctx.engine.startPlan('t1');
     await ctx.hit('s1', 2300);
     await ctx.advance(3000);
-    // Without the hit it brakes at 4000 and stops at 4500.
-    expect(firstBrake(ctx.drives)).toBe(4300);
-    expect(ctx.drives.at(-1)).toEqual([4800, 0]);
-    expect(ctx.ended).toEqual([{ at: 4800, trainId: 't1' }]);
+    // Without the hit it brakes at 4180 and stops at 4680.
+    expect(firstBrake(ctx.drives)).toBe(4480);
+    expect(ctx.drives.at(-1)).toEqual([4980, 0]);
+    expect(ctx.ended).toEqual([{ at: 4980, trainId: 't1' }]);
     expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
     expect(ctx.emergencies).toEqual([]);
     expect(ctx.reports).toEqual([]);
@@ -385,9 +405,9 @@ describe('sensor hits', () => {
     ctx.engine.startPlan('t1');
     await ctx.hit('s1', 1700);
     await ctx.advance(3000);
-    expect(firstBrake(ctx.drives)).toBe(3700);
-    expect(ctx.drives.at(-1)).toEqual([4200, 0]);
-    expect(ctx.ended).toEqual([{ at: 4200, trainId: 't1' }]);
+    expect(firstBrake(ctx.drives)).toBe(3880);
+    expect(ctx.drives.at(-1)).toEqual([4380, 0]);
+    expect(ctx.ended).toEqual([{ at: 4380, trainId: 't1' }]);
     expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
     expect(ctx.emergencies).toEqual([]);
   });
@@ -406,7 +426,7 @@ describe('sensor hits', () => {
     await ctx.hit('s1', 500);
     await ctx.advance(5000);
     expect(ctx.emergencies).toEqual([]);
-    expect(ctx.ended).toEqual([{ at: 3000, trainId: 't1' }]);
+    expect(ctx.ended).toEqual([{ at: 3180, trainId: 't1' }]);
   });
 
   it('a hit while the train still switches is unexpected', async () => {
@@ -452,7 +472,7 @@ describe('sensor hits', () => {
     const ctx = setup({ plan: true });
     ctx.engine.startPlan('t1');
     await ctx.hit('s1', 2000);
-    await ctx.advance(2500);
+    await ctx.advance(2680);
     expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
     // Its 0 not confirmed yet, or failed: the engine's own 0 was its last command.
     ctx.speeds.t1 = 20;
@@ -523,7 +543,7 @@ describe('sensor hits', () => {
     expect(ctx.engine.state().trains.t1.at).toBe('south');
     expect(ctx.emergencies).toEqual([EMERGENCY]);
     await ctx.advance(1000);
-    expect(ctx.ended).toEqual([{ at: 4500, trainId: 't1' }]);
+    expect(ctx.ended).toEqual([{ at: 4680, trainId: 't1' }]);
     expect(ctx.reports).toEqual([]);
   });
 
@@ -542,7 +562,7 @@ describe('sensor hits', () => {
     expect(ctx.emergencies).toEqual([]);
   });
 
-  it('a shift into the past ends the leg inside sensorHit', async () => {
+  it('a hit on the stop cell while braking moves the stop, and the leg ends once', async () => {
     const ctx = setup({
       plan: true,
       drawn: [{ x: 2, y: 4, sensorId: 's3' }],
@@ -553,7 +573,9 @@ describe('sensor hits', () => {
     expect(ctx.started[0].passes).toEqual([{ sensorId: 's3', blockId: 'south', step: 2, at: 4500 }]);
     await ctx.advance(4400);
     expect(() => ctx.engine.sensorHit('s3', 4400)).not.toThrow();
-    expect(ctx.ended).toEqual([{ at: 4400, trainId: 't1' }]);
+    // 100 ms early, so it stands 100 ms before 4680.
+    await ctx.advance(180);
+    expect(ctx.ended).toEqual([{ at: 4580, trainId: 't1' }]);
     expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
     await ctx.advance(1000);
     expect(ctx.ended).toHaveLength(1);
@@ -627,7 +649,7 @@ describe('lost trains', () => {
     ctx.engine.resumePlan('t1');
     await ctx.advance(0);
     expect(ctx.started.filter((s) => s.trainId === 't1')).toHaveLength(2);
-    await ctx.advance(2500);
+    await ctx.advance(2680);
     expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, run: 'idle', lost: null });
     expect(ctx.reports.filter((r) => r === LOST)).toHaveLength(1);
   });
@@ -660,7 +682,7 @@ describe('lost trains', () => {
     expect(ctx.ended).toHaveLength(1);
   });
 
-  it('a leg that ends inside a shift leaves no window timer behind', async () => {
+  it('a leg shifted to its stop leaves no window timer behind', async () => {
     const ctx = setup({
       plan: true,
       drawn: [{ x: 4, y: 2, sensorId: 's1' }, { x: 2, y: 4, sensorId: 's3' }],
@@ -669,6 +691,7 @@ describe('lost trains', () => {
     ctx.engine.startPlan('t1');
     // s3 passes at 4500; a hit at 3000 is in its window and skips s1.
     await ctx.hit('s3', 3000);
+    await ctx.advance(180);
     expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH_STOP);
     await ctx.advance(10_000);
     expect(ctx.engine.state().trains.t1.lost).toBeNull();
@@ -684,25 +707,25 @@ describe('a sensor shortly before the stop', () => {
   it('without a hit the train is lost and keeps its blocks', async () => {
     const ctx = near();
     ctx.engine.startPlan('t1');
-    await ctx.advance(4500);
-    expect(ctx.drives.at(-1)).toEqual([4500, 0]);
+    await ctx.advance(4680);
+    expect(ctx.drives.at(-1)).toEqual([4680, 0]);
     expect(ctx.ended).toEqual([]);
     expect(ctx.engine.state().trains.t1.place).toEqual(NORTH);
-    await ctx.advance(9000 - 4500);
+    await ctx.advance(9000 - 4680);
     expect(ctx.engine.state().trains.t1).toMatchObject({ place: null, lost: { sensorId: 's1' }, run: 'paused' });
     // East was left at 3000; its margin would have ended at 5000, before the loss.
     expect(heldBy(ctx.engine)).toEqual(['east', 'south']);
     expect(ctx.reports).toEqual([LOST]);
     expect(ctx.ended).toEqual([{ at: 5001, trainId: 't1' }]);
-    expect(ctx.drives.filter(([at]) => at > 4500)).toEqual([[5001, 0]]);
+    expect(ctx.drives.filter(([at]) => at > 4680)).toEqual([[5001, 0]]);
   });
 
   it('a sensor on the stop cell is not checked for a miss', async () => {
     const ctx = setup({ plan: true, drawn: [{ x: 2, y: 4, sensorId: 's1' }] });
     ctx.engine.startPlan('t1');
-    await ctx.advance(4500);
+    await ctx.advance(4680);
     expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null, run: 'idle' });
-    expect(ctx.ended).toEqual([{ at: 4500, trainId: 't1' }]);
+    expect(ctx.ended).toEqual([{ at: 4680, trainId: 't1' }]);
     await ctx.hit('s1', 5500);
     await ctx.advance(5000);
     expect(ctx.engine.state().trains.t1.lost).toBeNull();
@@ -723,7 +746,7 @@ describe('a sensor shortly before the stop', () => {
     await ctx.advance(5000);
     expect(ctx.reports).toEqual([]);
     expect(ctx.emergencies).toEqual([]);
-    expect(ctx.drives.filter(([at]) => at > 4500)).toEqual([]);
+    expect(ctx.drives.filter(([at]) => at > 4680)).toEqual([]);
   });
 
   it('Resume after Place in the target block goes on with the next step', async () => {
@@ -820,6 +843,7 @@ describe('timing check', () => {
       ctx.engine.startPlan('t1');
       await ctx.hit('s1', 2000);
       await ctx.hit('s3', second);
+      await ctx.advance(180);
       expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, suggestion: null });
       expect(ctx.emergencies).toEqual([]);
     }
@@ -871,13 +895,13 @@ describe('a missed sensor before the stop and a sensor in the target block', () 
     });
     ctx.engine.place('t2', WEST.blockId, WEST.x, WEST.y, WEST.toward);
     ctx.engine.startPlan('t1');
-    // s1 (broken) passes at 3500 and sees nothing; the train reaches its stop at 4500.
-    await ctx.advance(4500);
+    // s1 (broken) passes at 3500 and sees nothing; the train reaches its stop at 4680.
+    await ctx.advance(4680);
     expect(ctx.engine.state().trains.t1.place).toEqual(NORTH);
-    await ctx.hit('s2', 4600);
+    await ctx.hit('s2', 4750);
     expect(ctx.emergencies).toEqual([]);
     expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null, run: 'idle' });
-    expect(ctx.ended).toEqual([{ at: 4600, trainId: 't1' }]);
+    expect(ctx.ended).toEqual([{ at: 4750, trainId: 't1' }]);
     // The window of s1 would have closed at 5000: nothing more happens.
     await ctx.advance(2000);
     expect(ctx.engine.state().trains.t1.lost).toBeNull();
@@ -915,8 +939,8 @@ describe('a layout save while a leg moves', () => {
     await ctx.hit('s1', 2300);
     expect(ctx.emergencies).toEqual([]);
     await ctx.advance(3000);
-    // Anchored: the stop moved from 4500 to 4800.
-    expect(ctx.ended).toEqual([{ at: 4800, trainId: 't1' }]);
+    // Anchored: the stop moved from 4680 to 4980.
+    expect(ctx.ended).toEqual([{ at: 4980, trainId: 't1' }]);
     expect(ctx.engine.state().trains.t1).toMatchObject({ place: SOUTH_STOP, lost: null });
     expect(ctx.reports).toEqual([]);
   });

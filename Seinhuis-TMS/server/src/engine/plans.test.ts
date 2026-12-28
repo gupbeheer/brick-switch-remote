@@ -237,18 +237,18 @@ describe('running a plan', () => {
     expect(ctx.run()).toEqual({ run: 'plan', step: 2 });
     await ctx.advance(5000);
     expect(ctx.run()).toEqual({ run: 'plan', step: 0 });
-    await ctx.advance(28_000 - 15_000);
-    // Leg 0..4500, wait to 9500, leg to 14000; again from 14000.
-    expect(ctx.departures()).toEqual([0, 9500, 14_000, 23_500, 28_000]);
+    await ctx.advance(28_720 - 15_000);
+    // Leg 0..4680, wait to 9680, leg to 14360; again from 14360.
+    expect(ctx.departures()).toEqual([0, 9680, 14_360, 24_040, 28_720]);
     // The third round leaves at once after the second arrival.
-    expect(ctx.stops()).toEqual([4500, 14_000, 18_500, 28_000]);
+    expect(ctx.stops()).toEqual([4680, 14_360, 19_040, 28_720]);
     expect(ctx.reports).toEqual([]);
   });
 
   it('a plan without repeat ends after the last step', async () => {
     const ctx = roundTrip(false);
     ctx.engine.startPlan('t1');
-    await ctx.advance(14_000);
+    await ctx.advance(14_360);
     expect(ctx.run()).toEqual({ run: 'idle', step: null });
     expect(ctx.engine.isRunning('t1')).toBe(false);
     expect(ctx.engine.state().trains.t1.place).toEqual(NORTH);
@@ -273,14 +273,14 @@ describe('running a plan', () => {
     );
     ctx.engine.place('t1', 'a', 2, 0, 2);
     ctx.engine.startPlan('t1');
-    // A to B: 1000 + 1500. Back: B left after B's stop time 1500, then 1800 to stop in A.
-    await ctx.advance(2500);
+    // A to B: 1000 + 1500, and 180 for braking. Back: B left after B's stop time 1500, then 1800 to stop in A, and 180.
+    await ctx.advance(2680);
     expect(ctx.engine.state().trains.t1.place).toEqual(place('b', 5, 0, 6));
-    await ctx.advance(3299);
-    expect(ctx.stops()).toEqual([2500]);
+    await ctx.advance(3479);
+    expect(ctx.stops()).toEqual([2680]);
     await ctx.advance(1);
-    expect(ctx.departures()).toEqual([0, 2500]);
-    expect(ctx.stops()).toEqual([2500, 5800]);
+    expect(ctx.departures()).toEqual([0, 2680]);
+    expect(ctx.stops()).toEqual([2680, 6160]);
     expect(ctx.reports).toEqual([]);
     expect(ctx.engine.state().trains.t1.place).toEqual(place('a', 2, 0, 6));
     expect(ctx.run()).toEqual({ run: 'idle', step: null });
@@ -305,16 +305,16 @@ describe('direction', () => {
     const ctx = shuttle([driveTo('b'), reverse, driveTo('a'), reverse, driveTo('b')]);
     expect(ctx.engine.state().trains.t1.backwards).toBe(false);
     ctx.engine.startPlan('t1');
-    await ctx.advance(2500);
+    await ctx.advance(2680);
     expect(ctx.engine.state().trains.t1.backwards).toBe(true);
-    await ctx.advance(2500);
+    await ctx.advance(2680);
     expect(ctx.engine.state().trains.t1.backwards).toBe(false);
-    await ctx.advance(2500);
-    expect(ctx.departures()).toEqual([0, 2500, 5000]);
-    expect(ctx.stops()).toEqual([2500, 5000, 7500]);
-    const first = ctx.speeds(0, 2499);
-    const second = ctx.speeds(2500, 4999).slice(1); // the 0 at 2500 ends the first leg
-    const third = ctx.speeds(5000, 7499).slice(1);
+    await ctx.advance(2680);
+    expect(ctx.departures()).toEqual([0, 2680, 5360]);
+    expect(ctx.stops()).toEqual([2680, 5360, 8040]);
+    const first = ctx.speeds(0, 2679);
+    const second = ctx.speeds(2680, 5359).slice(1); // the 0 at 2680 ends the first leg
+    const third = ctx.speeds(5360, 8039).slice(1);
     expect(first.length).toBeGreaterThan(3);
     expect(first.every((p) => p > 0)).toBe(true);
     expect(second.length).toBeGreaterThan(3);
@@ -431,7 +431,7 @@ describe('pausing', () => {
     await ctx.advance(1000);
     ctx.engine.pausePlan('t1');
     expect(ctx.run()).toEqual({ run: 'plan', step: 0 });
-    await ctx.advance(3500);
+    await ctx.advance(3680);
     expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH);
     expect(ctx.run()).toEqual({ run: 'paused', step: 0 });
     expect(ctx.engine.isRunning('t1')).toBe(true);
@@ -441,8 +441,8 @@ describe('pausing', () => {
     await ctx.advance(10);
     expect(ctx.run()).toEqual({ run: 'plan', step: 1 });
     await ctx.advance(4990);
-    // The wait starts at the resume (24500) and ends 5 s later.
-    expect(ctx.departures()).toEqual([0, 29_500]);
+    // The wait starts at the resume (24680) and ends 5 s later.
+    expect(ctx.departures()).toEqual([0, 29_680]);
   });
 
   it('pause during a wait holds after the wait', async () => {
@@ -450,7 +450,7 @@ describe('pausing', () => {
     ctx.engine.startPlan('t1');
     await ctx.advance(6000);
     ctx.engine.pausePlan('t1');
-    await ctx.advance(3499);
+    await ctx.advance(3679);
     expect(ctx.run()).toEqual({ run: 'plan', step: 1 });
     await ctx.advance(1);
     expect(ctx.run()).toEqual({ run: 'paused', step: 1 });
@@ -460,7 +460,7 @@ describe('pausing', () => {
     expect(ctx.run()).toEqual({ run: 'plan', step: 1 });
     await ctx.advance(1);
     expect(ctx.run()).toEqual({ run: 'plan', step: 2 });
-    expect(ctx.departures()).toEqual([0, 12_000]);
+    expect(ctx.departures()).toEqual([0, 12_180]);
   });
 
   it('pausing the last step of a plan without repeat just ends it', async () => {
@@ -468,7 +468,7 @@ describe('pausing', () => {
     ctx.engine.startPlan('t1');
     await ctx.advance(10_000);
     ctx.engine.pausePlan('t1');
-    await ctx.advance(4000);
+    await ctx.advance(4360);
     expect(ctx.run()).toEqual({ run: 'idle', step: null });
   });
 
@@ -479,7 +479,7 @@ describe('pausing', () => {
     ctx.engine.startPlan('t1');
     expect(() => ctx.engine.resumePlan('t1')).toThrow('Train 1 is not paused');
     ctx.engine.pausePlan('t1');
-    await ctx.advance(4500);
+    await ctx.advance(4680);
     expect(ctx.run().run).toBe('paused');
     expect(() => ctx.engine.pausePlan('t1')).toThrow('Train 1 is paused');
     expect(() => ctx.engine.pausePlan('nope')).toThrow('no such train');
@@ -615,13 +615,13 @@ describe('step errors', () => {
       [{ trainId: 't1', steps: [driveTo('south'), driveTo('north')], repeat: true }]);
     ctx.engine.place('t1', 'north', 2, 0, 2);
     ctx.engine.startPlan('t1');
-    await ctx.advance(4500);
+    await ctx.advance(4680);
     expect(ctx.reports).toEqual(['Train 1: calibrate West']);
     expect(ctx.run()).toEqual({ run: 'idle', step: null });
     expect(ctx.engine.state().trains.t1.place).toEqual(SOUTH);
     // East was left at 3000; its margin runs to 5000.
     expect(ctx.engine.state().reserved).toEqual({ south: 't1', east: 't1' });
-    await ctx.advance(500);
+    await ctx.advance(320);
     expect(ctx.engine.state().reserved).toEqual({ south: 't1' });
     const count = ctx.drives.length;
     await ctx.advance(10_000);
@@ -650,7 +650,7 @@ describe('step errors', () => {
     ctx.config = { ...ctx.config, engine: { marginMs: 0 } };
     ctx.engine.place('t1', 'home', 4, 4, 6);
     ctx.engine.startPlan('t1');
-    await ctx.advance(4400);
+    await ctx.advance(4580);
     ctx.failThrow = true;
     await ctx.advance(100);
     expect(ctx.reports).toEqual(['Train 1: box gone']);
@@ -696,7 +696,7 @@ describe('starting', () => {
     ctx.engine.startPlan('t1');
     ctx.config = { ...ctx.config, plans: [{ trainId: 't1', steps: [wait(1)], repeat: false }] };
     await ctx.advance(14_000);
-    expect(ctx.departures()).toEqual([0, 9500]);
+    expect(ctx.departures()).toEqual([0, 9680]);
   });
 });
 

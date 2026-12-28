@@ -509,6 +509,8 @@ Then:
 4. Press **At stop point** at the moment the train passes a stop point in its
    direction. It keeps driving. This does not work in the block you started in,
    until you have left it and come back.
+   On a keyboard, press **1** for **Passing** and **2** for **At stop point**. The
+   mouse can be anywhere. The keys are off while two trains calibrate at once.
 5. Drive more than one full round, so the starting block gets measured too.
 6. Press **Stop**. The times are saved and the train is taken off the drawing.
 
@@ -526,6 +528,20 @@ belongs to another train.
 
 If you change the class speeds, the train shows **Recalibrate**. The old times
 still work, but are less exact.
+
+### Adjusting times by hand
+
+If a train stops just before or after the right place, open **Adjust times** on
+its card on the Drive page. It lists the train's times, by block:
+
+- **Up to the stop point**: longer makes the train stop further on, shorter makes
+  it stop earlier. This is usually the only one you need.
+- **From the stop point out** and **whole block**: these also move where the train
+  stops, and when the server thinks it enters the next block.
+
+Each press on **+** or **−** changes a time by 0.05 seconds. You can do this while
+a plan runs; it counts from the next departure. A train that stops a little earlier
+on every round needs a slightly longer time. Measuring again replaces your changes.
 
 Timings drift as batteries run down. Calibrate again if trains stop in the wrong
 place.

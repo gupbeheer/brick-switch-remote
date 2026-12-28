@@ -5,7 +5,7 @@ import { blankSecrets, sensorFieldsOf } from './drivers/fields.ts';
 import { SensorSimulation } from './drivers/simulated/simulation.ts';
 import type {
   Aspect, Condition, DeviceConfig, DeviceStatus, Driver, DriverConfig, DriverInfo, Field, Follow, LightConfig,
-  PlanConfig, SensorConfig, Settings, SignalConfig, SwitchConfig, Timing, TrainConfig,
+  PlanConfig, SensorConfig, Settings, SignalConfig, SwitchConfig, Timing, TimingKey, TrainConfig,
 } from './drivers/types.ts';
 import { Engine, type EngineHost, type EngineState } from './engine/engine.ts';
 import { estimateTimings, timingKey, withEstimate } from './engine/estimate.ts';
@@ -52,6 +52,9 @@ const MAX_ERRORS = 20;
 /** The range `estimateTimings` takes for a train's cells per second at 100%. */
 const MIN_CELLS_PER_SECOND = 0.1;
 const MAX_CELLS_PER_SECOND = 20;
+/** The shortest time left after `adjustTiming`, and the most it changes at once. */
+const MIN_TIMING_MS = 50;
+const MAX_ADJUST_MS = 10_000;
 
 function upsert<T extends { id: string }>(items: T[], item: T): T[] {
   return items.some(({ id }) => id === item.id)
@@ -671,6 +674,30 @@ export class Controller {
     });
     // It was measured against the old times: accepted now, it would scale the estimates.
     this.#engine.dropSuggestion(trainId as string);
+  }
+
+  /**
+   * Makes one of the train's times longer or shorter by hand, from its next departure. By a
+   * difference, so that presses sent at once add up. It then counts as measured. Unchecked input.
+   */
+  async adjustTiming(trainId: unknown, timing: TimingKey, byMs: number): Promise<void> {
+    if (!Number.isInteger(byMs) || Math.abs(byMs) > MAX_ADJUST_MS) {
+      throw new Error(`byMs must be -${MAX_ADJUST_MS} to ${MAX_ADJUST_MS}`);
+    }
+    const key = timingKey(timing);
+    await this.#edit((config) => {
+      const train = config.trains.find((t) => t.id === trainId);
+      if (!train) throw new Error('no such train');
+      if (!train.timings.some((t) => timingKey(t) === key)) throw new Error('no such time');
+      const timings = train.timings.map((t) => {
+        if (timingKey(t) !== key) return t;
+        const { estimated: _, ...rest } = t;
+        return { ...rest, ms: Math.max(MIN_TIMING_MS, t.ms + byMs) };
+      });
+      return { ...config, trains: config.trains.map((t) => (t.id === trainId ? { ...t, timings } : t)) };
+    });
+    // It was measured against the old block time: accepted now, it would correct it twice.
+    if (timing.kind === 'block') this.#engine.dropSuggestion(trainId as string);
   }
 
   /**

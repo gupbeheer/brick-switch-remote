@@ -11,6 +11,7 @@ const leg: Schedule = {
   ],
   brakeAt: 3500,
   stopAt: 4000,
+  haltAt: 4000,
 };
 
 function setup() {
@@ -237,6 +238,7 @@ describe('TimingSource', () => {
         ],
         brakeAt: 1000,
         stopAt: 4000,
+        haltAt: 4000,
       },
       events,
     );
