@@ -1263,6 +1263,40 @@ describe('Settings tree', () => {
     expect(within(sections()).queryByRole('button', { name: 'Yard exit' })).toBeNull();
   });
 
+  it('names every panel with a heading, the label of its row', () => {
+    const lamp = { id: 'l1', name: 'Platform lamp', deviceId: 'd2', settings: { output: 'A', power: 100 }, follow: { kind: 'manual' as const } };
+    render(<Settings state={withItems({ lights: [lamp] })} send={vi.fn()} serverError={null} />);
+    const heading = () => item().getAllByRole('heading', { level: 2 }).map((found) => found.textContent);
+    for (const name of [
+      'Loco hub', 'Yard entry', 'Platform lamp', 'Cargo', 'Drawing', 'New switch', 'New light', 'New signal',
+      'New sensor', 'New train', 'Safety margin', 'PIN', 'MQTT board', 'Trains',
+    ]) {
+      open(name);
+      expect(heading()).toEqual([name]);
+    }
+    const mqtt = row('MQTT board').closest('li') as HTMLElement;
+    fireEvent.click(within(mqtt).getByRole('button', { name: 'New device' }));
+    expect(heading()).toEqual(['New device']);
+  });
+
+  it('brings the top of the item into view when a row is chosen further down the page', () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    let top = 60;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: this.classList.contains('settings-item') ? top : 0, bottom: 0 } as DOMRect;
+    });
+    render(<Settings state={withItems()} send={vi.fn()} serverError={null} />);
+    open('Yard entry');
+    expect(scroll).not.toHaveBeenCalled();
+    top = -300;
+    expect(scroll).not.toHaveBeenCalled();
+    open('Cargo');
+    expect(scroll.mock.calls).toEqual([[{ top: 0 }]]);
+    // The same row again, after scrolling down.
+    open('Cargo');
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+
   it('folds a group away and open again', () => {
     settings();
     const fold = within(row('Trains').closest('li') as HTMLElement).getByRole('button', { expanded: true });
@@ -1360,6 +1394,25 @@ describe('Settings on a narrow screen', () => {
     open('Drawing');
     press('← Back');
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('scrolls to the top of a chosen item, and after Back to its row, moving the focus along', () => {
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const into = vi.fn();
+    Object.assign(Element.prototype, { scrollIntoView: into });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: -300, bottom: 0 } as DOMRect);
+    settings();
+    expect(scroll).not.toHaveBeenCalled();
+    open('Yard entry');
+    expect(scroll.mock.calls).toEqual([[{ top: 0 }]]);
+    expect(document.activeElement).toBe(button('← Back'));
+    expect(into).not.toHaveBeenCalled();
+    press('← Back');
+    const chosen = within(tree()!).getByRole('button', { name: 'Yard entry' });
+    expect(into.mock.contexts).toEqual([chosen]);
+    expect(into.mock.calls).toEqual([[{ block: 'center' }]]);
+    expect(document.activeElement).toBe(chosen);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
   it('keeps showing the chosen switch when a wide screen becomes narrow', () => {

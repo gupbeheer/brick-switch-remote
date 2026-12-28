@@ -78,7 +78,6 @@ function Driver({ id, row, state, send, serverError, connected, commands, onSele
   const found = state.found[driver.id] ?? [];
   return (
     <>
-      <h2>{driverName(driver.id)}</h2>
       {driver.driverActions.length > 0 && (
         <div className="row">
           {driver.driverActions.map((action) => (
@@ -106,7 +105,17 @@ function Driver({ id, row, state, send, serverError, connected, commands, onSele
   );
 }
 
+/** The heading says which row is shown; the forms of an existing item have none. */
 export function Panel(props: PanelProps) {
+  return (
+    <>
+      <h2>{props.row.label}</h2>
+      <Body {...props} />
+    </>
+  );
+}
+
+function Body(props: PanelProps) {
   const { row, state, send, serverError, connected, onSelect, onCreated } = props;
   const [kind, id = ''] = row.id.split(':');
   // The keys hold the whole item, so a change made in another browser shows up in the form.
@@ -144,24 +153,13 @@ export function Panel(props: PanelProps) {
     case 'drawing':
       return <TrackEditor state={state} send={send} serverError={serverError} connected={connected} />;
     case 'margin':
-      return (
-        <>
-          <h2>{t('safetyMargin')}</h2>
-          <MarginForm key={state.config.engine.marginMs} marginMs={state.config.engine.marginMs} send={send} />
-        </>
-      );
+      return <MarginForm key={state.config.engine.marginMs} marginMs={state.config.engine.marginMs} send={send} />;
     case 'pin':
-      return (
-        <>
-          <h2>{t('pin')}</h2>
-          <PinForm hasPin={state.config.hasPin} send={send} />
-        </>
-      );
+      return <PinForm hasPin={state.config.hasPin} send={send} />;
     default:
       // An overview: Hardware, Layout, Trains, System, or a group of items.
       return (
         <>
-          <h2>{row.label}</h2>
           <Links rows={row.children ?? []} onSelect={onSelect} />
           {/* A device can be added here too, before choosing its driver. */}
           {kind === 'hardware' && (

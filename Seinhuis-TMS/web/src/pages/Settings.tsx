@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { State } from '../../../server/src/controller.ts';
 import { t } from '../i18n/i18n.ts';
 import { Replies } from '../settings/forms.tsx';
@@ -31,6 +31,22 @@ export function useNarrow(): boolean {
   return useSyncExternalStore(watchNarrow, () => window.matchMedia?.(NARROW).matches ?? false);
 }
 
+/** Brings the start of what a choice or Back shows into view, and on a narrow screen the focus with it. */
+function follow(page: HTMLElement, to: 'item' | 'tree', narrow: boolean) {
+  if (to === 'tree') {
+    const row = page.querySelector<HTMLElement>('.tree [aria-current="page"]');
+    row?.focus({ preventScroll: true });
+    // Not 'nearest', which can leave the row under the sticky header.
+    row?.scrollIntoView?.({ block: 'center' });
+    return;
+  }
+  const item = page.querySelector<HTMLElement>('.settings-item')!;
+  // Its Back button; what was chosen is hidden now.
+  if (narrow) item.querySelector('button')?.focus({ preventScroll: true });
+  const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+  if (item.getBoundingClientRect().top < header) window.scrollTo({ top: 0 });
+}
+
 export function Settings({ state, send, serverError, connected = true }: Props) {
   const [selected, setSelected] = useState<Selection>('hardware');
   /** The item a New form sent, to select once the server has it. */
@@ -41,6 +57,13 @@ export function Settings({ state, send, serverError, connected = true }: Props) 
   /** On a wide screen: the tree folded away beside the drawing. */
   const [listHidden, setListHidden] = useState(false);
   const narrow = useNarrow();
+  /** What the last choice or Back shows; a new object each time, so choosing the same row counts too. */
+  const [moved, setMoved] = useState<{ to: 'item' | 'tree' } | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (moved) follow(page.current!, moved.to, narrow);
+    // Only after a choice, not when the width changes.
+  }, [moved]);
   const counted: Send = (message) => {
     setCommands((count) => count + 1);
     send(message);
@@ -50,6 +73,7 @@ export function Settings({ state, send, serverError, connected = true }: Props) 
   if (pending !== null && findRow(rows, pending)) {
     setSelected(pending);
     setPending(null);
+    setMoved({ to: 'item' });
   }
   // A deleted item, or one the server has not sent yet, shows its group.
   const visible = shown(rows, selected);
@@ -61,18 +85,20 @@ export function Settings({ state, send, serverError, connected = true }: Props) 
     setPending(null);
     setSelected(id);
     setShowItem(true);
+    setMoved({ to: 'item' });
   };
   const back = () => {
     if (visible === 'drawing' && !mayLeaveEditor()) return;
     setPending(null);
     setListHidden(false);
     setShowItem(false);
+    setMoved({ to: 'tree' });
   };
 
   // Every form stays mounted, so typed edits survive moving to another row; only the editor is not.
   // What is not shown is hidden rather than left out, so a change of width mounts nothing anew.
   return (
-    <div className={treeShown && itemShown ? 'settings' : 'settings single'}>
+    <div ref={page} className={treeShown && itemShown ? 'settings' : 'settings single'}>
       <SettingsTree rows={rows} selected={visible} onSelect={select} hidden={!treeShown} />
       <div className="settings-item" hidden={!itemShown}>
         {narrow ? (
