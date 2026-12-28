@@ -259,3 +259,13 @@ Decisions:
 - Magnets: 4x2 mm fits a 1x1 round underside (4.8 mm); 5x2 mm does not.
 Rejected: PlatformIO layout (test folder clashes with src_dir); queuing hits; KY-003 modules (5 V pull-up).
 Open: firmware not yet compiled with the ESP32 core or run on a board.
+
+## 2026-12-28 15:00 [saved]
+Goal: Replace the long Settings list with a tree left, chosen item right.
+Decisions:
+- Folder controller/ renamed to Seinhuis-TMS/ with its own README; clearer name for the TMS part.
+- Tree goes down to single items; a train's plan shows with the train, no separate Plans heading.
+- All forms stay mounted but hidden; only the editor mounts on demand, so edits survive navigation.
+- Narrow screens (<700 px) drill down with Back; Drawing can fold the tree away.
+Rejected: ARIA tree widget (buttons in lists work without extra code); a separate editor page.
+Open: selection in URL, status marks in tree, search are non-goals for now.

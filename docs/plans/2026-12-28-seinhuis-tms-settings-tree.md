@@ -19,7 +19,7 @@
 
 ## Review Focus
 - A selected item deleted in another browser: the page shows its group and does not crash or show an empty column.
-- Saving a New form that the server refuses: the selection waits on the New item's id; the group shows, the refusal is visible, and typed values are not lost.
+- Saving a New form that the server refuses: the New form stays shown with its refusal; nothing is selected; a later accepted save of the same form selects the new item.
 - Leaving Drawing with unsaved changes by a tree row, a Back button or the Drive button: asks once, and stays when cancelled.
 - A hidden form must not be reachable by Tab or by screen readers (`hidden`, not only CSS).
 - Narrow screen after a rotation from wide to narrow: shows the item that was selected, with Back.
@@ -45,17 +45,17 @@
 
 **Does NOT cover:** what a selection renders (Task 4).
 
-- [ ] **Step 1: Write failing tests** (with the `state()` helper copied from `pages/Settings.test.tsx`):
+- [x] **Step 1: Write failing tests** (with the `state()` helper copied from `pages/Settings.test.tsx`):
   - top rows are `hardware`, `layout`, `trains`, `system` with labels "Hardware", "Layout", "Trains", "System";
   - `hardware` has one `driver:<id>` row per `state.drivers` entry, each with its devices as `device:<id>` (label = device name, or the driver name when empty) and last `newDevice:<id>` "New device";
   - `layout` children are `drawing`, `switches`, `lights`, `signals`, `sensors`; `switches` holds `switch:s1` "Yard entry" then `newSwitch`; an unnamed switch is labelled "Switch", unnamed light "Light", sensor "Sensor", signal "Signal", train "Unnamed";
   - `trains` holds `train:<id>` rows then `newTrain`; `system` holds `margin`, `pin`;
   - `shown(rows, 'switch:gone')` is `switches`; `shown(rows, 'device:gone')` is `hardware`; `shown(rows, 'newDevice:nope')` is `hardware`; `shown(rows, 'train:t1')` is `train:t1` when present;
   - labels are Dutch after `setLanguage('nl')` ("Baan", "Systeem", "Nieuw apparaat"), as `i18n.test.ts` does.
-- [ ] **Step 2:** `npx vitest run web/src/settings/tree.test.ts` (from `Seinhuis-TMS/`) → FAIL, module not found.
-- [ ] **Step 3:** implement; add the new en/nl keys of Global Constraints that this task uses (`hardware`, `layout`, `drawing`, `system`, `newDevice`).
-- [ ] **Step 4:** same command → PASS; `npx vitest run web/src/i18n` → PASS (both files have the same keys).
-- [ ] **Step 5:** `git add web/src/settings/tree.ts web/src/settings/tree.test.ts web/src/i18n/en.json web/src/i18n/nl.json && git commit -m "Settings tree: rows and selection"`
+- [x] **Step 2:** `npx vitest run web/src/settings/tree.test.ts` (from `Seinhuis-TMS/`) → FAIL, module not found.
+- [x] **Step 3:** implement; add the new en/nl keys of Global Constraints that this task uses (`hardware`, `layout`, `drawing`, `system`, `newDevice`).
+- [x] **Step 4:** same command → PASS; `npx vitest run web/src/i18n` → PASS (both files have the same keys).
+- [x] **Step 5:** `git add web/src/settings/tree.ts web/src/settings/tree.test.ts web/src/i18n/en.json web/src/i18n/nl.json && git commit -m "Settings tree: rows and selection"`
 
 ### Task 2: Move the forms out of Settings.tsx
 
@@ -69,10 +69,10 @@
 
 This is a pure move (refactoring): no behavior change, no test changes.
 
-- [ ] **Step 1:** `npx vitest run web/src/pages` → PASS (baseline).
-- [ ] **Step 2:** move the code; `Settings.tsx` imports it.
-- [ ] **Step 3:** `npx vitest run web/src/pages` → PASS, same test count; `npx tsc -p web` → no errors.
-- [ ] **Step 4:** `git add web/src/settings/forms.tsx web/src/pages/Settings.tsx && git commit -m "Settings: move the forms to settings/forms.tsx"`
+- [x] **Step 1:** `npx vitest run web/src/pages` → PASS (baseline).
+- [x] **Step 2:** move the code; `Settings.tsx` imports it.
+- [x] **Step 3:** `npx vitest run web/src/pages` → PASS, same test count; `npx tsc -p web` → no errors.
+- [x] **Step 4:** `git add web/src/settings/forms.tsx web/src/pages/Settings.tsx && git commit -m "Settings: move the forms to settings/forms.tsx"`
 
 ### Task 3: New forms say what they created
 
@@ -84,11 +84,11 @@ This is a pure move (refactoring): no behavior change, no test changes.
 
 **Security flag:** none
 
-- [ ] **Step 1: Write failing tests:** submitting the new-train `ItemForm` calls `onCreated` with the `id` of the sent `saveTrain`; the same for the new switch, a new signal with one light, and `NewDeviceForm`; `NewDeviceForm` with `driver="mqtt"` shows the MQTT fields at once and sends `driver: 'mqtt'`; a new signal without a light (refused by the server) still calls `onCreated`, as it is sent.
-- [ ] **Step 2:** `npx vitest run web/src/settings/forms.test.tsx` → FAIL.
-- [ ] **Step 3:** add the props.
-- [ ] **Step 4:** same command → PASS; `npx vitest run web/src/pages` → PASS.
-- [ ] **Step 5:** `git add web/src/settings/forms.tsx web/src/settings/forms.test.tsx && git commit -m "Settings forms: report the id a new item gets"`
+- [x] **Step 1: Write failing tests:** submitting the new-train `ItemForm` calls `onCreated` with the `id` of the sent `saveTrain`; the same for the new switch, a new signal with one light, and `NewDeviceForm`; `NewDeviceForm` with `driver="mqtt"` shows the MQTT fields at once and sends `driver: 'mqtt'`; a new signal without a light (refused by the server) still calls `onCreated`, as it is sent.
+- [x] **Step 2:** `npx vitest run web/src/settings/forms.test.tsx` → FAIL.
+- [x] **Step 3:** add the props.
+- [x] **Step 4:** same command → PASS; `npx vitest run web/src/pages` → PASS.
+- [x] **Step 5:** `git add web/src/settings/forms.tsx web/src/settings/forms.test.tsx && git commit -m "Settings forms: report the id a new item gets"`
 
 ### Task 4: Tree and panels on a wide screen
 
@@ -110,7 +110,8 @@ This is a pure move (refactoring): no behavior change, no test changes.
   - at first the Hardware overview is shown, with a button per driver;
   - choosing a switch row shows only that switch's form (the train and other switch forms are not in the accessibility tree);
   - an edited name survives moving to another row and back;
-  - after `onCreated` of a new train, its overview shows "Trains"; once rerendered with the train in the state, its form shows; then Delete shows the Trains overview;
+  - after saving the New train form, the New train form stays shown; once rerendered with that train in the state, the train's form shows and its row is `aria-current`; then Delete shows the Trains overview;
+  - a refused new signal (server error, no new state with it) keeps the New signal form and its refusal shown;
   - a selected switch that is gone from a new state shows the Switches overview;
   - the Powered Up row offers "Scan for hubs" (the existing action label), the found hubs, and no driver settings form; the MQTT row shows the MQTT driver settings form;
   - "New device" under MQTT shows the add-device form with MQTT chosen;
@@ -118,7 +119,7 @@ This is a pure move (refactoring): no behavior change, no test changes.
   - the Drawing row shows the editor; leaving it with an unsaved change asks, and a cancel keeps the editor shown and the row selected;
   - the tree and overviews are Dutch after `setLanguage('nl')`.
 - [ ] **Step 3:** `npx vitest run web/src/pages web/src/App.test.tsx` → FAIL.
-- [ ] **Step 4: Implement.** `Settings.tsx`: `selected` in `useState('hardware')`; `rows = settingsRows(state)`; `const visible = shown(rows, selected)`; render `SettingsTree` and one `<div hidden={id !== visible}>` per row (the `Replies` provider around them as now), except `drawing`, which renders `TrackEditor` only when visible. `onSelect` goes through `mayLeaveEditor()` when leaving `drawing`. A delete in a form needs no callback: the item leaves the state and `shown` falls back to its group. Styles: a two-column grid on `.settings` (14rem tree, rest item), Settings `main` up to 64rem; the tree's selected row in the `aria-pressed` blue. Add the keys `settingsSections`; remove `tabGeneral`, `tabTrack`.
+- [ ] **Step 4: Implement.** `Settings.tsx`: `selected` in `useState('hardware')`; `rows = settingsRows(state)`; `const visible = shown(rows, selected)`; render `SettingsTree` and one `<div hidden={id !== visible}>` per row (the `Replies` provider around them as now), except `drawing`, which renders `TrackEditor` only when visible. `onSelect` goes through `mayLeaveEditor()` when leaving `drawing`. `onCreated` stores a `pending` id (`train:<id>`, `switch:<id>`, `device:<id>`, …); when `findRow(rows, pending)` exists, select it and clear `pending`; choosing another row clears `pending`. Give each `NewDeviceForm` a `key` of its driver id (it reads `driver` only on mount). A delete in a form needs no callback: the item leaves the state and `shown` falls back to its group. Styles: a two-column grid on `.settings` (14rem tree, rest item), Settings `main` up to 64rem; the tree's selected row in the `aria-pressed` blue. Add the keys `settingsSections`; remove `tabGeneral`, `tabTrack`.
 - [ ] **Step 5:** same command → PASS; `npx vitest run web` → PASS; `npx tsc -p web`.
 - [ ] **Step 6:** `git add web/src/settings web/src/pages web/src/App.test.tsx web/index.html web/src/i18n && git commit -m "Settings: a tree on the left, the chosen item on the right"`
 

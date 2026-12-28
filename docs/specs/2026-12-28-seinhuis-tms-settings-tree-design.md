@@ -84,11 +84,13 @@ The forms themselves do not change: same fields, labels, buttons and refusals.
   `trains`, `train:<id>`, `newTrain`, `system`, `margin`, `pin`.
 - It starts at `hardware`.
 - It is kept while the page is open, not in the URL, and not after a reload.
-- An id whose item is not in the state (deleted here or in another browser, or
-  saved but not yet sent back by the server) shows the overview of its group.
-  The selection itself stays, so a new item opens as soon as the server sends it.
-- Saving a New form selects the item it creates (its id is made in the page,
-  as now). Deleting an item selects its group.
+- An id whose item is not in the state (deleted here or in another browser)
+  shows the overview of its group.
+- Saving a New form keeps that New form shown, with any refusal under it, and
+  remembers the id it sent (its id is made in the page, as now). As soon as the
+  server sends a state with that item, the item is selected. A refused save
+  never selects anything, so the refusal stays in view. Deleting an item shows
+  its group.
 
 ## Keeping edits
 
