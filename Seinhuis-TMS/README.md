@@ -4,8 +4,8 @@ Seinhuis TMS (Traffic Management System) drives LEGO® trains and throws track
 switches from a web page. A server runs on a Raspberry Pi or a Mac. Any phone,
 tablet or computer on the home network can open the page.
 
-**In development:** the Xinlijie box works on real hardware; the rest has not
-been confirmed there yet. Keep your hand near the
+**In development:** the A Series and Xinlijie boxes work on real hardware; the
+rest has not been confirmed there yet. Keep your hand near the
 trains the first time.
 
 ## What it does

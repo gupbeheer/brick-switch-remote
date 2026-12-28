@@ -48,7 +48,7 @@ In development: a server for a Raspberry Pi (or a Mac) with a web page that
 drives trains and throws the switches from any browser on the home network.
 Trains and switches each use a driver: Powered Up hubs, A Series boxes,
 Xinlijie boxes, or boards such as an ESP32 that talk MQTT to a broker built into the server.
-The Xinlijie box works on real hardware; the rest is not confirmed there yet. Setup: [`Seinhuis-TMS/`](Seinhuis-TMS/README.md).
+The A Series and Xinlijie boxes work on real hardware; the rest is not confirmed there yet. Setup: [`Seinhuis-TMS/`](Seinhuis-TMS/README.md).
 Step by step: [user guide](Seinhuis-TMS/docs/user-guide.md).
 
 - Lights and signals on A Series or Xinlijie outputs: by hand, from the drawing, or following a switch or train.

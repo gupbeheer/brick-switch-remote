@@ -268,4 +268,5 @@ Decisions:
 - Run time defaults to 100 ms: 50 ms was too short for the motor tried on the real box.
 Rejected: one shared PacketQueue (a train stop would wait for the other kind's pulse, and two stops would overwrite each other).
 Result: works on the real Xinlijie box (user, 2026-12-28).
-Open: try with an A Series box paired at the same time.
+Result: also works with an A Series box paired at the same time, with one stutter, only with a train on each kind, not with switches (user, 2026-12-28).
+Open: cause of the stutter, if it comes back.

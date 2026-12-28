@@ -254,7 +254,7 @@ and follow the steps for the A Series box, but close the 新立捷 app instead. 
 Xinlijie trains before pairing.
 
 If you pair both an A Series and a Xinlijie box, the server sends to them in
-turns. This has not been tried on real boxes yet, so test it with care.
+turns. This works, but with trains on both kinds a motor may stutter now and then.
 
 ### MQTT boards
 
