@@ -573,6 +573,10 @@ current step, such as "Step 1: drive to Station".
 
 While a plan runs, the speed slider is locked.
 
+The drawing shows the train moving along the track. This is an estimate from the
+block times; a sensor corrects it, so the train can jump a little there. When you
+drive with the slider, the train in the drawing stays where you placed it.
+
 Before a train leaves, the server takes all blocks of its route and sets the
 switches. While it holds them, you cannot throw those switches.
 

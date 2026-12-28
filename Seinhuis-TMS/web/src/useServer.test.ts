@@ -71,10 +71,13 @@ describe('useServer', () => {
   it('keeps the last state and reports closed, then reconnects after 2 s', () => {
     const { result } = open();
     expect(result.current.status).toBe('open');
+    const { receivedAt } = result.current;
+    expect(receivedAt).toBe(performance.now());
     act(() => socket().close());
     expect(result.current.status).toBe('closed');
     expect(result.current.state).toEqual(state);
     wait(1999);
+    expect(result.current.receivedAt).toBe(receivedAt);
     expect(MockSocket.all).toHaveLength(1);
     wait(1);
     expect(MockSocket.all).toHaveLength(2);

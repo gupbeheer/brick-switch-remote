@@ -250,6 +250,35 @@ describe('engine state for sensors', () => {
   });
 });
 
+describe('travel', () => {
+  it('shows where a train on a leg is, only while it moves', async () => {
+    const ctx = setup();
+    const travel = () => ctx.engine.state().trains.t1.travel;
+    expect(travel()).toBeUndefined();
+    void ctx.engine.drive('t1', 'south');
+    await ctx.advance(600);
+    expect(travel()!.elapsed).toBe(600);
+    expect(travel()!.path.map(({ x, y, until }) => [x, y, Math.round(until)])).toEqual([
+      [2, 0, 333], [3, 0, 1000], [4, 1, 1667], [4, 2, 2333], [4, 3, 3000], [3, 4, 4000], [2, 4, 4500],
+    ]);
+    // 300 ms late: the train is where the sensor is.
+    await ctx.hit('s1', 2300);
+    expect(travel()!.elapsed).toBe(2000);
+    await ctx.advance(2500);
+    expect(ctx.engine.state().trains.t1.place).toMatchObject({ x: 2, y: 4 });
+    expect(travel()).toBeUndefined();
+  });
+
+  it('follows a drawing saved while the train moves', async () => {
+    const ctx = setup();
+    void ctx.engine.drive('t1', 'south');
+    await ctx.advance(600);
+    const next = oval();
+    ctx.setLayout({ ...next, cells: next.cells.filter((c) => c.x !== 2 || c.y !== 4) });
+    expect(ctx.engine.state().trains.t1.travel!.path.at(-1)).toMatchObject({ x: 3, y: 4 });
+  });
+});
+
 describe('leg hooks', () => {
   it('legStarted is told the passes at departure and legEnded at arrival', async () => {
     const ctx = setup();
