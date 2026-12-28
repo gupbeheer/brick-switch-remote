@@ -10,6 +10,7 @@ import { systemClock, TimingSource, type Clock, type PositionEvents, type Positi
 import { SENSOR_FIELDS } from '../drivers/fields.ts';
 import { passTimes, pickTrain, windowMs, type SensorPass } from './sensors.ts';
 import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
+import { travelPath, type Travel, type TravelCell } from './travel.ts';
 
 /** What the engine needs from the controller. It never touches drivers itself. */
 export interface EngineHost {
@@ -65,6 +66,8 @@ export interface TrainEngineState {
    * train runs than its current times, in whole percents.
    */
   speedError?: number;
+  /** Where it is on its route, by the times; only while it moves on a leg. */
+  travel?: Travel;
 }
 
 export interface EngineState {
@@ -124,6 +127,8 @@ interface Leg {
   resume: (() => void) | null;
   /** When the train passes each sensor; set at departure. */
   passes: SensorPass[];
+  /** The cells of the route with their times, for the drawing; set at departure. */
+  path: TravelCell[];
   /** On the engine's clock; null until it departs. */
   departedAt: number | null;
   /** The passes not anchored yet, in order. */
@@ -228,6 +233,7 @@ export class Engine {
           suggestion: record.suggestion && {
             ratio: record.suggestion.ratio, from: record.suggestion.from, to: record.suggestion.to,
           },
+          ...this.travelOf(record.leg),
         }
         : {
           place: null, at: null, run: 'idle', step: null, waiting: null, manualSwitch: null, backwards: false,
@@ -235,6 +241,11 @@ export class Engine {
         };
     }
     return { trains, reserved: Object.fromEntries(this.reserved) };
+  }
+
+  private travelOf(leg: Leg | null): { travel?: Travel } {
+    if (!leg || leg.departedAt === null) return {};
+    return { travel: { path: leg.path, elapsed: this.clock.now() - leg.departedAt - leg.shift } };
   }
 
   place(trainId: string, blockId: string, x: number, y: number, toward: Point): void {
@@ -392,7 +403,7 @@ export class Engine {
         takenOver: new Map(),
         wake: null,
         resume: null,
-        passes: [],
+        passes: [], path: [],
         departedAt: null,
         pending: [],
         shift: 0,
@@ -652,6 +663,9 @@ export class Engine {
     for (const [trainId, record] of this.trains) {
       const { leg } = record;
       if (!leg || leg.done || leg.phase !== 'moving' || leg.departedAt === null) continue;
+      this.guard(() => {
+        leg.path = travelPath(layout, leg.route, leg.from, leg.schedule);
+      });
       this.guard(() => this.refreshPasses(trainId, record, leg));
     }
     let unplaced = false;
@@ -1087,6 +1101,9 @@ export class Engine {
     };
     this.guard(() => {
       leg.passes = passTimes(this.host.layout(), leg.route, leg.from, leg.schedule);
+    });
+    this.guard(() => {
+      leg.path = travelPath(this.host.layout(), leg.route, leg.from, leg.schedule);
     });
     leg.pending = [...leg.passes];
     leg.departedAt = this.clock.now();

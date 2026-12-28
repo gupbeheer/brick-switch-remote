@@ -61,6 +61,9 @@ export interface Timing {
   estimated?: true;
 }
 
+/** Which time of a train: there is one per key. */
+export type TimingKey = Pick<Timing, 'blockId' | 'kind' | 'from' | 'to'>;
+
 export interface TrainConfig {
   id: string;
   name: string;

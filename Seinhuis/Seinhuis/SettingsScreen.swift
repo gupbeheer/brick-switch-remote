@@ -13,8 +13,6 @@ struct SettingsScreen: View {
                         Text("Xinlijie (no connection)").tag(BoxKind.xinlijie)
                         Text("Powerbox (connection)").tag(BoxKind.powerbox)
                     }
-                } footer: {
-                    Text("The A Series has outputs A and B.")
                 }
                 ForEach($box.switches) { $trackSwitch in
                     if trackSwitch.id < box.availableSwitches.count {

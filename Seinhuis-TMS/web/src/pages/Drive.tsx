@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { State } from '../../../server/src/controller.ts';
-import type { DeviceConfig } from '../../../server/src/drivers/types.ts';
+import type { DeviceConfig, Timing } from '../../../server/src/drivers/types.ts';
+import { isTyping } from '../components/EmergencyStop.tsx';
 import { DeviceActions, DeviceStatusLine } from '../components/Device.tsx';
+import { timingKey } from '../../../server/src/engine/estimate.ts';
+import { cellLabel } from '../../../server/src/layout/geometry.ts';
 import { ASPECTS } from '../../../server/src/lights.ts';
 import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
@@ -79,16 +82,83 @@ function stepText(state: State, trainId: string, step: number | null): string | 
   return t('drive.step', { number: step + 1, action });
 }
 
+/** By place on the keyboard: a press in time matters, and a mouse is slow. Not Stop: a slip would end the run. */
+const CALIBRATION_KEYS: Record<string, 'passing' | 'atStop'> = {
+  Digit1: 'passing', Numpad1: 'passing', Digit2: 'atStop', Numpad2: 'atStop',
+};
+
+/** Marks the calibration of this train by key; with null the keys are off. */
+function useCalibrationKeys(trainId: string | null, send: Send): void {
+  useEffect(() => {
+    if (trainId === null) return;
+    function onKey(event: KeyboardEvent): void {
+      const mark = CALIBRATION_KEYS[event.code];
+      if (!mark || event.repeat || event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
+      event.preventDefault();
+      send({ type: 'calibrate', trainId: trainId!, mark });
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [trainId, send]);
+}
+
 interface EngineProps {
   train: Train;
   state: State;
   send: Send;
   placing: boolean;
+  /** Whether the calibration keys work for this train. */
+  keys: boolean;
   onPlace: () => void;
 }
 
+/** How much a press changes a time: a few centimetres on the track at most. */
+const ADJUST_MS = 50;
+const TIMING_KINDS: readonly Timing['kind'][] = ['stop', 'start', 'block'];
+
+/** The square of a port key "x,y,point", as a person reads it. */
+function squareOf(port: string | null): string {
+  const [x, y] = (port ?? '').split(',').map(Number);
+  return cellLabel({ x, y });
+}
+
+/** The train's times, to make them longer or shorter by hand; also while a plan runs. */
+function Times({ train, state, send }: { train: Train; state: State; send: Send }) {
+  // A time of a block that is no longer drawn is not used.
+  const rows = state.layout.blocks.flatMap((block) =>
+    TIMING_KINDS.flatMap((kind) =>
+      train.timings.filter((timing) => timing.blockId === block.id && timing.kind === kind).map((timing) => ({ block, timing })),
+    ),
+  );
+  if (rows.length === 0) return null;
+  return (
+    <details>
+      <summary style={{ minHeight: 44, display: 'list-item', alignContent: 'center', cursor: 'pointer' }}>{t('drive.times')}</summary>
+      <p>{t('drive.timesHelp')}</p>
+      {rows.map(({ block, timing }) => {
+        const { blockId, kind, from, to, ms } = timing;
+        const label = t(`drive.time.${kind}`, { block: block.name || t('unnamed'), from: squareOf(from), to: squareOf(to) });
+        const adjust = (byMs: number) => () =>
+          send({ type: 'adjustTiming', trainId: train.id, timing: { blockId, kind, from, to }, byMs });
+        return (
+          <div key={timingKey(timing)} className="line" role="group" aria-label={label}>
+            <span style={{ flex: '1 1 8rem' }}>{label}</span>
+            <button type="button" aria-label={t('drive.shorter')} onClick={adjust(-ADJUST_MS)}>
+              −
+            </button>
+            <span style={{ minWidth: '4rem', textAlign: 'center' }}>{t('drive.seconds', { seconds: (ms / 1000).toFixed(2) })}</span>
+            <button type="button" aria-label={t('drive.longer')} onClick={adjust(ADJUST_MS)}>
+              +
+            </button>
+          </div>
+        );
+      })}
+    </details>
+  );
+}
+
 /** Placing the train, running its plan and calibrating it. */
-function EngineControls({ train, state, send, placing, onPlace }: EngineProps) {
+function EngineControls({ train, state, send, placing, keys, onPlace }: EngineProps) {
   const engine = engineOf(state, train.id);
   const { run, place, manualSwitch, lost, suggestion } = engine;
   const trainId = train.id;
@@ -169,11 +239,13 @@ function EngineControls({ train, state, send, placing, onPlace }: EngineProps) {
           </>
         )}
       </div>
+      {keys && <p>{t('drive.calibrationKeys')}</p>}
+      {run !== 'calibrating' && <Times train={train} state={state} send={send} />}
     </>
   );
 }
 
-function TrainCard({ train, state, send, stops, placing, onPlace }: EngineProps & { stops: number }) {
+function TrainCard({ train, state, send, stops, placing, keys, onPlace }: EngineProps & { stops: number }) {
   // A plan or calibration drives the train: the server refuses a speed set by hand.
   const idle = engineOf(state, train.id).run === 'idle';
   // The colour of the train in the drawing.
@@ -227,7 +299,7 @@ function TrainCard({ train, state, send, stops, placing, onPlace }: EngineProps 
         )}
         {actions && <DeviceActions device={device} state={state} send={send} />}
       </div>
-      <EngineControls train={train} state={state} send={send} placing={placing} onPlace={onPlace} />
+      <EngineControls train={train} state={state} send={send} placing={placing} keys={keys} onPlace={onPlace} />
     </div>
   );
 }
@@ -298,7 +370,15 @@ function SignalRow({ signal, state, send }: { signal: Signal; state: State; send
   );
 }
 
-export function Drive({ state, send, stops }: { state: State; send: Send; stops: number }) {
+interface DriveProps {
+  state: State;
+  send: Send;
+  stops: number;
+  /** When `state` came in, on `performance.now()`. */
+  receivedAt: number;
+}
+
+export function Drive({ state, send, stops, receivedAt }: DriveProps) {
   const { devices, switches, trains } = state.config;
   /** The train being placed, with where it stood when placing began. */
   const [placing, setPlacing] = useState<{ trainId: string; from: string | null } | null>(null);
@@ -311,6 +391,10 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
     const now = placeOf(placing.trainId);
     if ((now !== null && now !== placing.from) || !trains.some(({ id }) => id === placing.trainId)) setPlacing(null);
   }
+  // With two trains calibrating, a key would not say which one it is for.
+  const calibrating = trains.filter(({ id }) => engineOf(state, id).run === 'calibrating');
+  const keysFor = calibrating.length === 1 ? calibrating[0].id : null;
+  useCalibrationKeys(keysFor, send);
   // Drivers that have to look for a train's device before it can be connected.
   const searching = state.drivers.filter(
     (driver) =>
@@ -331,7 +415,7 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
 
   return (
     <>
-      <DriveTrack state={state} send={send} placing={placing?.trainId ?? null} />
+      <DriveTrack state={state} send={send} receivedAt={receivedAt} placing={placing?.trainId ?? null} />
 
       <h2>{t('trains')}</h2>
       {trains.length === 0 && <p>{t('noTrains')}</p>}
@@ -352,6 +436,7 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
           send={send}
           stops={stops}
           placing={placing?.trainId === train.id}
+          keys={keysFor === train.id}
           onPlace={() =>
             setPlacing(placing?.trainId === train.id ? null : { trainId: train.id, from: placeOf(train.id) })
           }

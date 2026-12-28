@@ -2109,6 +2109,37 @@ describe('engine', () => {
       expect(saved).toEqual([]);
     });
 
+    it('adjusts one time by hand, adding up presses sent at once, also while a plan runs', async () => {
+      buildTest();
+      await runPlan();
+      const before = t1().timings;
+      const { ms, ...key } = before.find((t) => t.kind === 'stop')!;
+      await Promise.all([controller.adjustTiming('t1', key, 50), controller.adjustTiming('t1', key, 50)]);
+      expect(t1().timings).toEqual(before.map((t) => (keyOf(t) === keyOf(key as Timing) ? { ...t, ms: ms + 100 } : t)));
+      expect(saved.at(-1)!.trains.find((t) => t.id === 't1')).toEqual(t1());
+      expect(controller.state().engine.trains.t1!.run).toBe('plan');
+    });
+
+    it('counts an adjusted estimate as measured, so a new estimate keeps it', async () => {
+      buildTest();
+      await controller.estimateTimings('t1', 2);
+      const old = t1().timings.find((t) => t.estimated)!;
+      await controller.adjustTiming('t1', old, 50);
+      await controller.estimateTimings('t1', 2);
+      const { estimated: _, ...rest } = old;
+      expect(t1().timings.find((t) => keyOf(t) === keyOf(old))).toEqual({ ...rest, ms: old.ms + 50 });
+    });
+
+    it('never makes a time shorter than 50 ms, and refuses what it does not know', async () => {
+      buildTest();
+      const old = t1().timings[0]!;
+      await controller.adjustTiming('t1', old, -10_000);
+      expect(t1().timings[0]!.ms).toBe(50);
+      await expect(controller.adjustTiming('t1', { ...old, blockId: 'nope' }, 50)).rejects.toThrow('no such time');
+      await expect(controller.adjustTiming('nope', old, 50)).rejects.toThrow('no such train');
+      await expect(controller.adjustTiming('t1', old, 10_001)).rejects.toThrow('byMs must be -10000 to 10000');
+    });
+
     it('keeps measured times, adds estimates for the other keys and saves', async () => {
       const layout = siding();
       buildTest(layout);

@@ -81,6 +81,8 @@ function speedThrottle(transmit: Send) {
  */
 export function useServer(url = defaultUrl()) {
   const [state, setState] = useState<State | null>(null);
+  /** When `state` came in, on `performance.now()`. */
+  const [receivedAt, setReceivedAt] = useState(0);
   const [status, setStatus] = useState<Status>('connecting');
   const [error, setError] = useState<string | null>(null);
   /** Whether the PIN screen is up because another browser changed the PIN. */
@@ -115,6 +117,7 @@ export function useServer(url = defaultUrl()) {
         automatic = false;
         setPinChanged(false);
         setState(message.state);
+        setReceivedAt(performance.now());
         setStatus('open');
       } else if (message.type === 'authRequired' && message.pinChanged) {
         // Trying the old PIN would only count as a wrong one, and nothing that waits may follow.
@@ -176,5 +179,5 @@ export function useServer(url = defaultUrl()) {
 
   const send = useCallback<Send>((message) => sender.current(message), []);
   const clearError = useCallback(() => setError(null), []);
-  return { state, status, send, error, clearError, pinChanged };
+  return { state, receivedAt, status, send, error, clearError, pinChanged };
 }

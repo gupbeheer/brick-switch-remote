@@ -87,7 +87,7 @@ export class TimingSource implements PositionSource {
     this.clock = clock;
   }
 
-  follow(trainId: string, { entries, brakeAt, stopAt }: Schedule, events: PositionEvents): void {
+  follow(trainId: string, { entries, brakeAt, haltAt }: Schedule, events: PositionEvents): void {
     this.cancel(trainId);
     const due: [at: number, emit: () => void][] = [];
     // The first block is where the train already is. Entering the next block comes before
@@ -99,7 +99,7 @@ export class TimingSource implements PositionSource {
     }
     due.push([brakeAt, () => events.brake(trainId)]);
     due.push([
-      stopAt,
+      haltAt,
       () => {
         // Forget this leg first: the handler may start the next one.
         this.pending.delete(trainId);

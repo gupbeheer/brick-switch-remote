@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import type { Send } from '../useServer.ts';
 import { t } from '../i18n/i18n.ts';
 
-/** Whether the space bar is needed to type here. A speed slider is an input, but not for typing. */
-function isTyping(target: EventTarget | null): boolean {
+/** Whether keys are needed to type here. A speed slider is an input, but not for typing. */
+export function isTyping(target: EventTarget | null): boolean {
   if (target instanceof HTMLTextAreaElement) return true;
   return target instanceof HTMLInputElement && target.type !== 'range';
 }

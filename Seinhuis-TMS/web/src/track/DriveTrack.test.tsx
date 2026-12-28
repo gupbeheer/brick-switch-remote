@@ -69,7 +69,7 @@ function train(status: State['devices'][string], changes: Partial<State> = {}) {
     found: { poweredUp: [{ id: 'h1', name: 'Red hub' }] },
     ...changes,
   });
-  render(<Drive state={next} send={send} stops={0} />);
+  render(<Drive state={next} send={send} stops={0} receivedAt={0} />);
   return send;
 }
 
@@ -77,7 +77,7 @@ const slider = () => screen.getByRole('slider', { name: 'Speed Loco' }) as HTMLI
 
 function drawing(cells?: Cell[], changes?: Partial<State>) {
   const send = vi.fn();
-  return { ...render(<DriveTrack state={state(cells, changes)} send={send} />), send };
+  return { ...render(<DriveTrack state={state(cells, changes)} send={send} receivedAt={0} />), send };
 }
 
 const cell = (x: number, y: number) => document.querySelector(`[data-cell="${x},${y}"]`)!;
@@ -152,7 +152,7 @@ describe('DriveTrack', () => {
   it('drops the message once the device is ready', () => {
     const { send, rerender } = drawing(undefined, unready);
     tap(1, 1);
-    rerender(<DriveTrack state={state()} send={send} />);
+    rerender(<DriveTrack state={state()} send={send} receivedAt={0} />);
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -191,7 +191,7 @@ describe('DriveTrack', () => {
   ])('pairs a box from the Drive page (ready %s, %s)', (ready, status, name, busy) => {
     const send = vi.fn();
     const devices = { b: { ready, status: ready ? 'paired' : 'notPaired' } };
-    render(<Drive state={state(undefined, { devices, busy })} send={send} stops={0} />);
+    render(<Drive state={state(undefined, { devices, busy })} send={send} stops={0} receivedAt={0} />);
     const card = within(screen.getByRole('group', { name: 'Yard box' }));
     expect(card.getByText(status)).toBeTruthy();
     fireEvent.click(card.getByRole('button', { name }));
@@ -251,7 +251,7 @@ describe('DriveTrack', () => {
     const send = vi.fn();
     render(
       <fieldset disabled>
-        <DriveTrack state={state()} send={send} />
+        <DriveTrack state={state()} send={send} receivedAt={0} />
       </fieldset>,
     );
     tap(1, 1);
@@ -304,10 +304,10 @@ describe('DriveTrack', () => {
   });
 
   it('leaves a switch card on the Drive page only for switches that are not in the drawing', () => {
-    const view = render(<Drive state={state()} send={vi.fn()} stops={0} />);
+    const view = render(<Drive state={state()} send={vi.fn()} stops={0} receivedAt={0} />);
     expect(screen.queryByRole('group', { name: 'Yard entry' })).toBeNull();
     expect(screen.getByRole('group', { name: 'Yard exit' })).toBeTruthy();
-    view.rerender(<Drive state={state([linked, { ...linked, x: 3, switchId: 's2' }])} send={vi.fn()} stops={0} />);
+    view.rerender(<Drive state={state([linked, { ...linked, x: 3, switchId: 's2' }])} send={vi.fn()} stops={0} receivedAt={0} />);
     expect(screen.queryByRole('group', { name: 'Yard exit' })).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Switches' })).toBeNull();
   });
@@ -398,7 +398,7 @@ describe('DriveTrack', () => {
     });
     render(
       <fieldset disabled>
-        <DriveTrack state={current} send={send} />
+        <DriveTrack state={current} send={send} receivedAt={0} />
       </fieldset>,
     );
     fireEvent.click(lamp());
@@ -414,9 +414,9 @@ describe('DriveTrack', () => {
           { x: 1, y: 1, sensorId: 'n1' }, { x: 2, y: 1, sensorId: 'n2' },
         ] }, sensorHits });
       const send = vi.fn();
-      const view = render(<DriveTrack state={hit({ n1: 100, n2: 100 })} send={send} />);
+      const view = render(<DriveTrack state={hit({ n1: 100, n2: 100 })} send={send} receivedAt={0} />);
       const lit = () => ['n1', 'n2'].filter((id) => document.querySelector(`[data-sensor="${id}"].flash`));
-      const show = (hits: State['sensorHits']) => view.rerender(<DriveTrack state={hit(hits)} send={send} />);
+      const show = (hits: State['sensorHits']) => view.rerender(<DriveTrack state={hit(hits)} send={send} receivedAt={0} />);
       const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
 
       expect(lit()).toEqual([]);
@@ -473,7 +473,7 @@ describe('DriveTrack', () => {
       const send = vi.fn();
       const onPlaced = vi.fn();
       const current = state(undefined, railway(engine));
-      const view = render(<DriveTrack state={current} send={send} placing={id} onPlaced={onPlaced} />);
+      const view = render(<DriveTrack state={current} send={send} placing={id} onPlaced={onPlaced} receivedAt={0} />);
       return { ...view, send, onPlaced };
     }
 
@@ -506,6 +506,48 @@ describe('DriveTrack', () => {
       expect(marker.getAttribute('transform')).toBe('translate(120 72) rotate(0)');
       expect(marker.querySelector('[data-arrow]')).toBeNull();
       expect(document.querySelectorAll('[data-train]')).toHaveLength(1);
+    });
+
+    describe('on a leg', () => {
+      const moving = {
+        ...stopped, run: 'plan' as const, at: 'k1', place: { blockId: 'k1', x: 1, y: 1, toward: 2 as const },
+        travel: { path: [{ x: 1, y: 1, until: 1000 }, { x: 2, y: 1, until: 2000 }], elapsed: 500 },
+      };
+      const view = (changes: Partial<State> = {}, receivedAt = 0) => (
+        <DriveTrack state={state(undefined, { ...railway({ trains: { t2: moving } }), ...changes })} send={vi.fn()} receivedAt={receivedAt} />
+      );
+      const at = () => screen.getByRole('img', { name: 'Shunter' }).getAttribute('transform');
+      const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+      beforeEach(() => void vi.useFakeTimers({ now: 0 }));
+      afterEach(() => void vi.useRealTimers());
+
+      it('moves the train along the track, facing where it goes, and stops at the end', () => {
+        const start = performance.now();
+        render(view({}, start));
+        expect(at()).toBe('translate(84 72) rotate(90)');
+        expect(document.querySelector('[data-train] [data-arrow]')).not.toBeNull();
+        pass(1008);
+        const x = Number(/translate\((\S+)/.exec(at()!)![1]);
+        expect(x).toBeGreaterThan(107);
+        expect(x).toBeLessThan(110);
+        pass(5000);
+        expect(at()).toBe('translate(120 72) rotate(90)');
+      });
+
+      it('counts the time since the state came in, also when drawn later', () => {
+        const start = performance.now();
+        pass(500);
+        render(view({}, start));
+        expect(at()).toBe('translate(96 72) rotate(90)');
+      });
+
+      it('goes as fast as test mode', () => {
+        const start = performance.now();
+        pass(100);
+        render(view({ simulation: { speedUp: 5 } }, start));
+        expect(at()).toBe('translate(96 72) rotate(90)');
+      });
     });
 
     it.each([
@@ -599,7 +641,7 @@ describe('DriveTrack', () => {
         lights: [{ id: 'l1', name: 'Porch', on: false, follow: { kind: 'manual' }, ready: true }],
       });
       current.layout.lamps = [{ x: 1, y: 1, lightId: 'l1' }];
-      render(<DriveTrack state={current} send={send} placing="t2" onPlaced={vi.fn()} />);
+      render(<DriveTrack state={current} send={send} placing="t2" onPlaced={vi.fn()} receivedAt={0} />);
       const lamp = document.querySelector('[data-lamp="l1"]')!;
       expect(lamp.getAttribute('pointer-events')).toBe('none');
       fireEvent.click(lamp);
@@ -609,10 +651,10 @@ describe('DriveTrack', () => {
     it('drops an open position question when placing starts', () => {
       const send = vi.fn();
       const current = state(undefined, { ...railway(), switchPositions: {} });
-      const { rerender } = render(<DriveTrack state={current} send={send} />);
+      const { rerender } = render(<DriveTrack state={current} send={send} receivedAt={0} />);
       tap(1, 1);
       expect(button('Turn')).toBeTruthy();
-      rerender(<DriveTrack state={current} send={send} placing="t2" onPlaced={vi.fn()} />);
+      rerender(<DriveTrack state={current} send={send} placing="t2" onPlaced={vi.fn()} receivedAt={0} />);
       expect(screen.queryByRole('button', { name: 'Turn' })).toBeNull();
     });
 
@@ -621,7 +663,7 @@ describe('DriveTrack', () => {
       const onPlaced = vi.fn();
       render(
         <fieldset disabled>
-          <DriveTrack state={state(undefined, railway())} send={send} placing="t2" onPlaced={onPlaced} />
+          <DriveTrack state={state(undefined, railway())} send={send} placing="t2" onPlaced={onPlaced} receivedAt={0} />
         </fieldset>,
       );
       tap(2, 1);

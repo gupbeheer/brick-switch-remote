@@ -9,7 +9,7 @@ import { ASeriesDriver } from './driver.ts';
 
 const box = (id: string) => ({ id, name: id, driver: 'aseries', settings: {} });
 
-const train = (id: string, output: 'A' | 'B', reverse = false, deviceId = 'b1'): TrainConfig => ({
+const train = (id: string, output: 'A' | 'B' | 'C' | 'D', reverse = false, deviceId = 'b1'): TrainConfig => ({
   id,
   name: id,
   deviceId,
@@ -17,14 +17,14 @@ const train = (id: string, output: 'A' | 'B', reverse = false, deviceId = 'b1'):
   classSpeeds: DEFAULT_CLASS_SPEEDS, timings: [], timingsStale: false,
 });
 
-const point = (id: string, output: 'A' | 'B', deviceId = 'b1', more: SwitchConfig['settings'] = {}): SwitchConfig => ({
+const point = (id: string, output: 'A' | 'B' | 'C' | 'D', deviceId = 'b1', more: SwitchConfig['settings'] = {}): SwitchConfig => ({
   id,
   name: id,
   deviceId,
   settings: { output, power: 60, ms: 50, straightIsForward: true, ...more },
 });
 
-const lamp = (id: string, output: 'A' | 'B', power = 100, deviceId = 'b1'): LightConfig => ({
+const lamp = (id: string, output: 'A' | 'B' | 'C' | 'D', power = 100, deviceId = 'b1'): LightConfig => ({
   id,
   name: id,
   deviceId,
@@ -72,6 +72,24 @@ describe('ASeriesDriver', () => {
   });
 
   const sent = () => advertiser.sent.map((s) => s.uuids);
+
+  it('throws a switch on D while a train on C keeps running', async () => {
+    const pairing = driver.deviceAction('b1', 'pair');
+    await vi.advanceTimersByTimeAsync(3700);
+    await pairing;
+    await driver.setSpeed(train('t', 'C'), 40);
+    advertiser.sent = [];
+    const done = driver.throwSwitch(point('s', 'D'), 'straight');
+    await vi.advanceTimersByTimeAsync(50);
+    await done;
+    expect(sent()).toEqual([packet(0, 0, 40, 60), packet(0, 0, 40, 0)]);
+  });
+
+  it('checks which jobs C and D have', () => {
+    expect(driver.check(config({ trains: [train('t', 'D')], switches: [point('s', 'D')] }))).toBe(
+      'A Series output D is used by a train and a switch',
+    );
+  });
 
   // Pairs and forgets what that sent, so a test starts from an empty log.
   async function pairBox(id = 'b1'): Promise<void> {

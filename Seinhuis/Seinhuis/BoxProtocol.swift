@@ -26,10 +26,10 @@ enum BoxProtocol {
     /// Bluetooth advertisements carrying nine 16-bit service UUIDs. Reverse-engineered from
     /// captures of the Power Box app; see docs/specs/2026-12-25-english-i18n-a-series-design.md.
     enum ASeries {
-        /// Outputs this box has: A and B.
-        static let outputs = 2
+        static let outputs = 4
 
-        /// The eight data UUIDs of the stop packet. UUID 6 carries the command.
+        /// The eight data UUIDs of the stop packet. The high byte of UUID 6 carries A and B, the
+        /// low byte of UUID 7 C and D (C and D were worked out from the packet, not captured; they work on the real box).
         private static let stopData: [UInt16] = [0x19C8, 0xB401, 0x4230, 0xFA27, 0x21C7, 0x94D2, 0x0ABE, 0x86ED]
         private static let pairingData: [UInt16] = [0x19C8, 0xB401, 0x4230, 0xFA27, 0x2123, 0x14D2, 0x8A3E, 0x62ED]
 
@@ -44,16 +44,28 @@ enum BoxProtocol {
             return max(1, min(7, Int((Double(size) * 7 / 100).rounded())))
         }
 
-        /// Speeds in percent for A and B; C and D are ignored.
+        /// Speeds in percent for A, B, C and D.
         static func packet(speeds: [Int]) -> [CBUUID] {
-            func nibble(_ i: Int) -> UInt8 {
+            var steps = (0..<outputs).map { i in
                 let percent = i < speeds.count ? speeds[i] : 0
-                let s = UInt8(step(percent: percent))
-                return s > 0 && percent > 0 ? s | 0x8 : s
+                return percent.signum() * step(percent: percent)
             }
-            let command = nibble(0) << 4 | nibble(1)
+            var packet = build(steps)
+            // iOS drops repeated UUIDs, which would break the packet. A few combinations of
+            // speeds with C or D give one; then the last running output goes one step slower.
+            while Set(packet).count < packet.count, let last = steps.lastIndex(where: { $0 != 0 }) {
+                steps[last] -= steps[last].signum()
+                packet = build(steps)
+            }
+            return packet
+        }
+
+        /// Per output a signed step; on the air it is the forward bit 8 plus the step.
+        private static func build(_ steps: [Int]) -> [CBUUID] {
+            let nibble = steps.map { UInt16($0 > 0 ? $0 | 0x8 : -$0) }
             var data = stopData
-            data[5] = UInt16(0x94 ^ command) << 8 | (data[5] & 0x00FF)
+            data[5] ^= (nibble[0] << 4 | nibble[1]) << 8
+            data[6] ^= nibble[2] << 4 | nibble[3]
             return finish(data)
         }
 

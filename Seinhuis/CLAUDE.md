@@ -23,7 +23,7 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that throws LEGO track switche
   `xcodebuild test -project Seinhuis.xcodeproj -scheme Seinhuis -destination 'platform=iOS Simulator,name=iPhone 17 Pro'`
 - Texts: `tools/check-strings.sh` lists texts in the code that are missing from `Localizable.xcstrings`. Run it after changing UI text and add the Dutch translation.
 - Mac Bluetooth scanner: `tools/scanner/build.sh`, then the user runs `tools/scanner/scanner [min RSSI]` in Terminal. It crashes when started from Claude's shell (no Bluetooth permission there).
-- bleno advertising test (can Node drive the A Series box from a Mac?): in `tools/bleno-test`, `npm install`, then `node advertise.mjs selftest` (no Bluetooth). The user runs `node advertise.mjs box [A|B] [percent] [ms]` or `node advertise.mjs stop [seconds]` in Terminal. A Mac doesn't see its own advertisements: check with the box or a scanner on another device. Works on the real A Series box (25 December 2026), both directions. bleno's mac binding drops a start right after a stop, so the script retries; each switch costs 20-30 ms on the air.
+- bleno advertising test (can Node drive the A Series box from a Mac?): in `tools/bleno-test`, `npm install`, then `node advertise.mjs selftest` (no Bluetooth). The user runs `node advertise.mjs box [A|B|C|D] [percent] [ms]` or `node advertise.mjs stop [seconds]` in Terminal. A Mac doesn't see its own advertisements: check with the box or a scanner on another device. Works on the real A Series box (25 December 2026), both directions. bleno's mac binding drops a start right after a stop, so the script retries; each switch costs 20-30 ms on the air.
 - Mac advertiser (Swift, sends exactly what the app sends, built with `Seinhuis/BoxProtocol.swift`): `tools/advertiser/build.sh`, then the user runs `tools/advertiser/advertiser box [aseries|xinlijie] [A-D] [percent] [ms]` in Terminal. Works on the real A Series box; a switch costs about 1 ms.
 
 ## Rules
@@ -46,7 +46,8 @@ Reverse-engineered from the Power Box app with `tools/scanner`; details in `../d
 - Stop: `19C8 B401 4230 FA27 21C7 94D2 0ABE 86ED E3F9`. Pairing: `19C8 B401 4230 FA27 2123 14D2 8A3E 62ED E739`.
 - Command: high byte of UUID 6 = `0x94 XOR (nibble(A) << 4 | nibble(B))`, nibble = forward bit 8 + step 0-7.
 - UUID 9: CRC-16 (poly 0x1021, reflected, init 0) over the 16 data bytes as sent (little-endian), XOR `0x919C`.
-- Outputs A and B only.
+- Outputs C and D: low byte of UUID 7 = `0xBE XOR (nibble(C) << 4 | nibble(D))`. Not captured, but both work on the real box (28 December 2026). Worked out by descrambling: the A Series uses the Xinlijie scramble two bytes further on, which makes the bytes after the A/B byte zero in the stop packet and `80 80` in the pairing packet.
+- Some combinations with C or D repeat a UUID (C alone at 100% forward), which iOS and macOS drop; `packet(speeds:)` then lowers the last running output by one step.
 
 ## Protocol: Xinlijie (box of the "新立捷" app, App Store id6618140585)
 Decoded from four `tools/scanner` captures of that app (25 December 2026).

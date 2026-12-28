@@ -1,6 +1,7 @@
 import type { Position, State } from './controller.ts';
 import type {
   Aspect, DeviceConfig, LightConfig, SensorConfig, Settings, SignalConfig, SwitchConfig, TrainConfig,
+  TimingKey,
 } from './drivers/types.ts';
 import type { Point } from './layout/geometry.ts';
 import { SPEED_UPS, type SpeedUp } from './engine/scaledClock.ts';
@@ -50,6 +51,7 @@ export type ClientMessage =
   | { type: 'deleteSensor'; id: string }
   | { type: 'acceptSuggestion'; trainId: string }
   | { type: 'dismissSuggestion'; trainId: string }
+  | { type: 'adjustTiming'; trainId: string; timing: TimingKey; byMs: number }
   | { type: 'setSpeedError'; trainId: string; percent: number };
 
 export type ServerMessage =
@@ -123,6 +125,8 @@ const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   deleteSensor: { id: string },
   acceptSuggestion: { trainId: string },
   dismissSuggestion: { trainId: string },
+  // The controller looks the time up and checks the range.
+  adjustTiming: { trainId: string, timing: object, byMs: integer },
   // The controller checks the range and the steps.
   setSpeedError: { trainId: string, percent: number },
 };

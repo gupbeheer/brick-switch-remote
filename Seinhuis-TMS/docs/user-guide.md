@@ -25,14 +25,14 @@ Both need Node 24 or newer. Check with `node --version`.
 |---|---|---|---|---|
 | Powered Up hub (88009) | yes | no | no | no |
 | XP Block hub, named `JG_JMC-…`, such as the XC-5 (outputs A to F, or A to D) | yes | yes | yes | no |
-| "A Series" box (outputs A and B) | yes | yes | yes | no |
+| "A Series" box (outputs A to D) | yes | yes | yes | no |
 | Xinlijie box, of the "新立捷" app (outputs A to D) | yes | yes | yes | no |
 | MQTT board, such as an ESP32 (optional) | no | yes | no | yes |
 
 About the A Series boxes: at the moment, every paired box obeys the same
 command. Output A on one box does the same as output A on all other boxes. So
-you have two A Series outputs in total, A and B, however many boxes you own.
-Xinlijie boxes work the same way, with four outputs in total, A to D. You can use both
+you have four A Series outputs in total, A to D, however many boxes you own.
+Xinlijie boxes work the same way, also with four outputs in total. You can use both
 kinds together: they do not react to each other.
 
 About the MQTT board: for sensors, this project includes firmware for an ESP32 in
@@ -325,7 +325,7 @@ fill in the fields and press **Add**.
 |---|---|---|
 | XP Block | **Output** | A to F (or A to D) |
 | XP Block | **Power**, **Run time**, **Straight is forward** | As for Xinlijie |
-| A Series | **Output** | A or B |
+| A Series | **Output** | A, B, C or D |
 | A Series | **Power** | Motor power, default 60% |
 | A Series | **Run time** | Length of the pulse, default 50 ms |
 | A Series | **Straight is forward** | Untick if the switch goes the wrong way |
@@ -346,7 +346,7 @@ Choose **Trains** > **New train**. Type a name, choose the **Device** and fill i
 | Powered Up | **Port** | A or B, where the motor is plugged in |
 | XP Block | **Output** | A to F (or A to D) |
 | XP Block | **Reverse** | Tick if the train drives the wrong way |
-| A Series | **Output** | A or B |
+| A Series | **Output** | A, B, C or D |
 | A Series | **Reverse** | Tick if the train drives the wrong way |
 | Xinlijie | **Output** | A, B, C or D |
 | Xinlijie | **Reverse** | Tick if the train drives the wrong way |
@@ -538,6 +538,8 @@ Then:
 4. Press **At stop point** at the moment the train passes a stop point in its
    direction. It keeps driving. This does not work in the block you started in,
    until you have left it and come back.
+   On a keyboard, press **1** for **Passing** and **2** for **At stop point**. The
+   mouse can be anywhere. The keys are off while two trains calibrate at once.
 5. Drive more than one full round, so the starting block gets measured too.
 6. Press **Stop**. The times are saved and the train is taken off the drawing.
 
@@ -555,6 +557,20 @@ belongs to another train.
 
 If you change the class speeds, the train shows **Recalibrate**. The old times
 still work, but are less exact.
+
+### Adjusting times by hand
+
+If a train stops just before or after the right place, open **Adjust times** on
+its card on the Drive page. It lists the train's times, by block:
+
+- **Up to the stop point**: longer makes the train stop further on, shorter makes
+  it stop earlier. This is usually the only one you need.
+- **From the stop point out** and **whole block**: these also move where the train
+  stops, and when the server thinks it enters the next block.
+
+Each press on **+** or **−** changes a time by 0.05 seconds. You can do this while
+a plan runs; it counts from the next departure. A train that stops a little earlier
+on every round needs a slightly longer time. Measuring again replaces your changes.
 
 Timings drift as batteries run down. Calibrate again if trains stop in the wrong
 place.
@@ -601,6 +617,10 @@ current step, such as "Step 1: drive to Station".
 | **Stop** | The train brakes and the plan ends. A train that was moving is taken off the drawing, so place it again. |
 
 While a plan runs, the speed slider is locked.
+
+The drawing shows the train moving along the track. This is an estimate from the
+block times; a sensor corrects it, so the train can jump a little there. When you
+drive with the slider, the train in the drawing stays where you placed it.
 
 Before a train leaves, the server takes all blocks of its route and sets the
 switches. While it holds them, you cannot throw those switches.

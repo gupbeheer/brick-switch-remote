@@ -53,8 +53,9 @@ describe('schedule', () => {
         { blockId: 'b', enterAt: 1500, leaveAt: 5500, speed: 80 },
         { blockId: 'c', enterAt: 5500, leaveAt: null, speed: 25 },
       ],
-      brakeAt: 6200,
+      brakeAt: 6380,
       stopAt: 6700,
+      haltAt: 6880,
     });
   });
 
@@ -67,6 +68,8 @@ describe('schedule', () => {
     const result = ok(run([start, through, { ...stop, ms: 200 }]));
     expect(result.stopAt).toBe(5700);
     expect(result.brakeAt).toBe(5500);
+    // Less way to brake over, so for a shorter time.
+    expect(result.haltAt).toBe(5812.5);
   });
 
   it('ignores times of other blocks, kinds and ways', () => {

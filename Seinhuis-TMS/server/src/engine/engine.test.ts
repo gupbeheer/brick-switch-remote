@@ -284,12 +284,12 @@ describe('drive', () => {
     const result = ctx.engine.drive('t1', 'south');
     await ctx.advance(10_000);
     expect(await result).toBe('arrived');
-    // North 0..1000 (slow 40), East 1000..3000 (fast 80), South from 3000 (crawl 25); brake 4000, stop 4500.
+    // North 0..1000 (slow 40), East 1000..3000 (fast 80), South from 3000 (crawl 25); brake 4180, stop 4680.
     expect(ctx.percents()).toEqual([
       [0, 8], [200, 16], [400, 24], [600, 32], [800, 40],
       [1000, 48], [1200, 56], [1400, 64], [1600, 72], [1800, 80],
       [3000, 69], [3200, 58], [3400, 47], [3600, 36], [3800, 25],
-      [4000, 20], [4200, 15], [4400, 10], [4500, 0],
+      [4180, 20], [4380, 15], [4580, 10], [4680, 0],
     ]);
     expect(ctx.engine.state().trains.t1.place).toEqual(place('south', 2, 4, 6));
     expect(ctx.engine.isRunning('t1')).toBe(false);
@@ -330,8 +330,8 @@ describe('drive', () => {
     expect(await first).toBe('arrived');
     ctx.drives.length = 0;
     const second = ctx.engine.drive('t1', 'west');
-    // Leaves South after 2500 - 1500 ms, stops in West 1500 ms later.
-    await ctx.advance(2499);
+    // Leaves South after 2500 - 1500 ms, stops in West 1500 ms later, and 180 for braking.
+    await ctx.advance(2679);
     expect(await Promise.race([second, Promise.resolve('pending')])).toBe('pending');
     await ctx.advance(1);
     expect(await second).toBe('arrived');
@@ -522,8 +522,8 @@ async function secondLegFromEast() {
   ctx.config = { ...ctx.config, engine: { marginMs: 5000 } };
   ctx.engine.place('t1', 'home', 4, 4, 6);
   const first = ctx.engine.drive('t1', 'east');
-  // Home is left at 1000 (released at 6000), Main at 3000; arrival at 4500.
-  await ctx.advance(4500);
+  // Home is left at 1000 (released at 6000), Main at 3000; arrival at 4680.
+  await ctx.advance(4680);
   expect(await first).toBe('arrived');
   return ctx;
 }
@@ -591,7 +591,7 @@ describe('stopping', () => {
     await ctx.engine.stopAll();
     // Siding was free before this leg; Home stays until its margin from the first leg ends.
     expect(ctx.engine.state().reserved).toEqual({ east: 't1', home: 't1', main: 't1' });
-    await ctx.advance(1399);
+    await ctx.advance(1219);
     expect(ctx.engine.state().reserved.home).toBe('t1');
     await ctx.advance(1);
     expect(ctx.engine.state().reserved.home).toBeUndefined();
@@ -604,7 +604,7 @@ describe('stopping', () => {
     ctx.switchGate.catch(() => {});
     await expect(ctx.engine.drive('t1', 'siding')).rejects.toThrow('box gone');
     expect(ctx.engine.state().reserved).toEqual({ east: 't1', home: 't1', main: 't1' });
-    await ctx.advance(1499);
+    await ctx.advance(1319);
     expect(ctx.engine.state().reserved.home).toBe('t1');
     await ctx.advance(1);
     expect(ctx.engine.state().reserved.home).toBeUndefined();
@@ -614,7 +614,7 @@ describe('stopping', () => {
     const ctx = ovalSetup();
     ctx.engine.place('t2', 'west', 0, 2, 0);
     void ctx.engine.drive('t1', 'south');
-    await ctx.advance(4500);
+    await ctx.advance(4680);
     // East is left at 3000 and released at 5000. The next leg needs West, held by Train 2.
     const timings = [...ctx.config.trains[0].timings,
       ...timingsFor(ctx.layout, place('south', 2, 4, 6), 'east')];
@@ -624,7 +624,7 @@ describe('stopping', () => {
     expect(ctx.engine.state().trains.t1.waiting).toBe('waiting for West (Train 2)');
     await ctx.engine.stopAll();
     expect(ctx.engine.state().reserved.east).toBe('t1');
-    await ctx.advance(489);
+    await ctx.advance(309);
     expect(ctx.engine.state().reserved.east).toBe('t1');
     await ctx.advance(1);
     expect(ctx.engine.state().reserved.east).toBeUndefined();

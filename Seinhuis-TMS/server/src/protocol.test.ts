@@ -52,6 +52,7 @@ const messages = [
   { type: 'deleteSensor', id: 'g1' },
   { type: 'acceptSuggestion', trainId: 't1' },
   { type: 'dismissSuggestion', trainId: 't1' },
+  { type: 'adjustTiming', trainId: 't1', timing: { blockId: 'k1', kind: 'stop', from: '3,2,2', to: null }, byMs: -50 },
   { type: 'setSpeedError', trainId: 't1', percent: -20 },
 ];
 
@@ -112,6 +113,8 @@ describe('parseClientMessage', () => {
     ['a sensor without id', '{"type":"saveSensor","sensor":{"name":"Gate"}}', 'saveSensor: missing or invalid sensor'],
     ['a sensor id that is no text', '{"type":"deleteSensor","id":1}', 'deleteSensor: missing or invalid id'],
     ['a suggestion without trainId', '{"type":"acceptSuggestion"}', 'acceptSuggestion: missing or invalid trainId'],
+    ['an adjustment without a time', '{"type":"adjustTiming","trainId":"t1","byMs":50}', 'adjustTiming: missing or invalid timing'],
+    ['an adjustment by half a millisecond', '{"type":"adjustTiming","trainId":"t1","timing":{},"byMs":0.5}', 'adjustTiming: missing or invalid byMs'],
     ['a dismissal without trainId', '{"type":"dismissSuggestion"}', 'dismissSuggestion: missing or invalid trainId'],
   ])('rejects %s', (_, raw, reason) => {
     expect(() => parseClientMessage(raw)).toThrow(reason);

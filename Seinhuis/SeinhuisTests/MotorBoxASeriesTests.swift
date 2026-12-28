@@ -191,15 +191,12 @@ struct MotorBoxASeriesTests {
         #expect(box.status == .disconnected)
     }
 
-    @Test func onlyAAndBInASeries() async throws {
+    @Test func fourOutputsInASeries() async throws {
         let (box, fake) = try await readyBox()
         box.switches[2].inUse = true
-        #expect(box.availableSwitches.map(\.id) == [0, 1])
-        let count = fake.advertised.count
-        box.set(2, to: .straight)
-        #expect(fake.advertised.count == count)
-        box.boxKind = .powerbox
         #expect(box.availableSwitches.map(\.id) == [0, 1, 2, 3])
+        box.set(2, to: .straight)
+        #expect(fake.advertised.last == BoxProtocol.ASeries.packet(speeds: [0, 0, 60, 0]))
     }
 
     @Test func pairAgainWhileReady() async throws {

@@ -54,6 +54,9 @@ System (Systeem)
 - A row without a name uses the same "unnamed" text the forms use now.
 - A group row (Hardware, Layout, Switches, Trains, …) folds open and closed.
   All groups start open. Clicking a group row also selects it.
+- Every row has an icon for its kind in front of its label. The rows that add an
+  item (New device, New switch, …) have a plus and blue text instead, and are
+  smaller because they are rarely used; also as links in an overview. A line shows which rows are under a group.
 - The selected row is marked (`aria-current="page"`). The tree is a `nav`
   with the label "Settings sections" (nl "Onderdelen van de instellingen"),
   made of nested lists of buttons. It is not an ARIA `tree` widget: buttons in
@@ -103,7 +106,7 @@ changes (`mayLeaveEditor`, as the Track tab does now).
 
 ## Layout and narrow screens
 
-- Settings gets a wider page than Drive: the tree column is about 14rem, the
+- Settings gets a wider page than Drive: the tree column is about 17rem, the
   item column takes the rest, up to about 64rem in all.
 - Below 700 px wide only one of the two is shown. With nothing chosen yet (the
   start, or after Back) the tree is shown. Choosing a row shows its item with a
@@ -120,6 +123,7 @@ changes (`mayLeaveEditor`, as the Track tab does now).
   `pages/Settings.tsx` unchanged, plus a callback so a New form can say which
   id it created.
 - `web/src/settings/SettingsTree.tsx`: the tree `nav`.
+- `web/src/settings/RowIcon.tsx`: the icon per kind of row.
 - `web/src/settings/panels.tsx`: the panels of the table above.
 - `web/src/pages/Settings.tsx`: the selection, the two columns, the narrow-screen
   switch and the editor guard.
