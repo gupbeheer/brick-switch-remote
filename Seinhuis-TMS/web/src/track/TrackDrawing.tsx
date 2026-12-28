@@ -1,9 +1,12 @@
 // The schematic drawing of a layout, one SVG group per cell. What a tap does is up to the caller.
+import { useEffect, useRef } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { Position } from '../../../server/src/controller.ts';
 import type { Aspect } from '../../../server/src/drivers/types.ts';
 import { cellLabel, openEnds, paths, points, usedBounds } from '../../../server/src/layout/geometry.ts';
 import type { Cell, Lamp, Layout, LayoutSensor, LayoutSignal, Path, Point, StopPoint } from '../../../server/src/layout/geometry.ts';
+import { travelAt } from '../../../server/src/engine/travel.ts';
+import type { Travel } from '../../../server/src/engine/travel.ts';
 import { BASE_CELL_PX } from './zoom.ts';
 
 /** Size of a cell in the units of the viewBox. */
@@ -61,6 +64,13 @@ export interface HandSwitch {
   label: string;
 }
 
+export interface MarkerTravel extends Travel {
+  /** When `elapsed` was right, on the page's `performance.now()`. */
+  receivedAt: number;
+  /** How fast its time runs: the speed-up of test mode. */
+  rate: number;
+}
+
 /** A train on the drawing, facing `toward`; without it, only the block it is in is known. */
 export interface TrainMarker {
   trainId: string;
@@ -69,6 +79,8 @@ export interface TrainMarker {
   toward?: Point;
   color: string;
   label: string;
+  /** The train moves: it is drawn where these say, instead of at x, y. */
+  travel?: MarkerTravel;
   /** The train may be anywhere in the block: drawn as a question, with the label written out. */
   lost?: boolean;
 }
@@ -199,14 +211,42 @@ function StopArrow({ stop, action }: { stop: StopPoint; action?: SymbolAction })
   );
 }
 
+const placeTransform = (x: number, y: number, angle: number) => `translate(${x * SIZE} ${y * SIZE}) rotate(${angle})`;
+
+const elapsedNow = ({ elapsed, receivedAt, rate }: MarkerTravel) => elapsed + (performance.now() - receivedAt) * rate;
+
+/** Where a moving train is now; null when its way is not known. */
+function travelTransform(travel: MarkerTravel): string | null {
+  const at = travelAt(travel.path, elapsedNow(travel));
+  return at && placeTransform(at.x, at.y, at.angle);
+}
+
 function Train({ marker }: { marker: TrainMarker }) {
-  const { trainId, x, y, toward, color, label, lost } = marker;
+  const { trainId, x, y, toward, color, label, lost, travel } = marker;
+  const group = useRef<SVGGElement>(null);
+  const { path, elapsed, receivedAt, rate } = travel ?? {};
+  // Moves only this marker: drawing the whole track again for every frame would be slow.
+  useEffect(() => {
+    if (!path || elapsed === undefined || receivedAt === undefined || rate === undefined) return;
+    const now = { path, elapsed, receivedAt, rate };
+    let frame = 0;
+    const move = () => {
+      const transform = travelTransform(now);
+      if (transform === null) return;
+      group.current?.setAttribute('transform', transform);
+      if (elapsedNow(now) < path[path.length - 1].until) frame = requestAnimationFrame(move);
+    };
+    move();
+    return () => cancelAnimationFrame(frame);
+  }, [path, elapsed, receivedAt, rate]);
+  const moving = travel ? travelTransform(travel) : null;
   return (
     <g
+      ref={group}
       data-train={trainId}
       role="img"
       aria-label={label}
-      transform={`translate(${(x + 0.5) * SIZE} ${(y + 0.5) * SIZE}) rotate(${(toward ?? 0) * 45})`}
+      transform={moving ?? placeTransform(x + 0.5, y + 0.5, (toward ?? 0) * 45)}
       pointerEvents="none"
     >
       {lost ? (
@@ -223,7 +263,7 @@ function Train({ marker }: { marker: TrainMarker }) {
       ) : (
         <circle r={13} fill={color} stroke="#fff" strokeWidth={2} />
       )}
-      {toward !== undefined && (
+      {(toward !== undefined || moving !== null) && (
         <path data-arrow d="M 0 -9 L 7 1 L 2.5 1 L 2.5 8 L -2.5 8 L -2.5 1 L -7 1 Z" fill="#fff" />
       )}
     </g>

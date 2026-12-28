@@ -298,7 +298,15 @@ function SignalRow({ signal, state, send }: { signal: Signal; state: State; send
   );
 }
 
-export function Drive({ state, send, stops }: { state: State; send: Send; stops: number }) {
+interface DriveProps {
+  state: State;
+  send: Send;
+  stops: number;
+  /** When `state` came in, on `performance.now()`. */
+  receivedAt: number;
+}
+
+export function Drive({ state, send, stops, receivedAt }: DriveProps) {
   const { devices, switches, trains } = state.config;
   /** The train being placed, with where it stood when placing began. */
   const [placing, setPlacing] = useState<{ trainId: string; from: string | null } | null>(null);
@@ -331,7 +339,7 @@ export function Drive({ state, send, stops }: { state: State; send: Send; stops:
 
   return (
     <>
-      <DriveTrack state={state} send={send} placing={placing?.trainId ?? null} />
+      <DriveTrack state={state} send={send} receivedAt={receivedAt} placing={placing?.trainId ?? null} />
 
       <h2>{t('trains')}</h2>
       {trains.length === 0 && <p>{t('noTrains')}</p>}

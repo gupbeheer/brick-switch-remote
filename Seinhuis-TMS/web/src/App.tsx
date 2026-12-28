@@ -29,7 +29,7 @@ function Alert({ text, onDismiss }: { text: string; onDismiss?: () => void }) {
 }
 
 export function App() {
-  const { state, status, send, error, clearError, pinChanged } = useServer();
+  const { state, receivedAt, status, send, error, clearError, pinChanged } = useServer();
   const [page, setPage] = useState<'drive' | 'settings'>('drive');
   const [stops, setStops] = useState(0);
   const [stopNotSent, setStopNotSent] = useState(false);
@@ -126,7 +126,7 @@ export function App() {
               ))}
               <fieldset disabled={status !== 'open'}>
                 {page === 'drive' ? (
-                  <Drive state={state} send={send} stops={stops} />
+                  <Drive state={state} send={send} stops={stops} receivedAt={receivedAt} />
                 ) : (
                   <Settings state={state} send={send} serverError={error} connected={status === 'open'} />
                 )}

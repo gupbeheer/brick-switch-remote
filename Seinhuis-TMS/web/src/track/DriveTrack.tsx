@@ -72,13 +72,15 @@ function useFlashing(hits: State['sensorHits']): ReadonlySet<string> {
 interface Props {
   state: State;
   send: Send;
+  /** When `state` came in, on `performance.now()`: moving trains go on from there. */
+  receivedAt: number;
   /** The id of the train being placed, or null. */
   placing?: string | null;
   /** Called once the train being placed has been sent to a stop point. */
   onPlaced?: () => void;
 }
 
-export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
+export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced }: Props) {
   const { layout, switchPositions, busy } = state;
   const [zoom, setZoom] = useState<Zoom>(() => loadZoom());
   const area = useWidth();
@@ -149,9 +151,14 @@ export function DriveTrack({ state, send, placing = null, onPlaced }: Props) {
     Object.entries(state.engine.reserved).map(([blockId, trainId]) => [blockId, colorOf(trainId)]),
   );
   const markers = state.config.trains.flatMap(({ id }): TrainMarker[] => {
-    const { place, at = null } = state.engine.trains[id] ?? {};
+    const { place, at = null, travel } = state.engine.trains[id] ?? {};
     if (!place) return [];
-    // A moving train has left its place: only the block it is in is known.
+    if (travel && travel.path.length > 1) {
+      const { x, y } = travel.path[0];
+      const rate = state.simulation?.speedUp ?? 1;
+      return [{ trainId: id, x, y, color: colorOf(id), label: trainName(id), travel: { ...travel, receivedAt, rate } }];
+    }
+    // A calibrating train has left its place: only the block it is in is known.
     const cell = at === place.blockId ? undefined : layout.blocks.find((block) => block.id === at)?.cells[0];
     if (cell) return [{ trainId: id, x: cell.x, y: cell.y, color: colorOf(id), label: trainName(id) }];
     const { x, y, toward } = place;

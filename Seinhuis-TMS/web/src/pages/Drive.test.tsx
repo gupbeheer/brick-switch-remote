@@ -48,7 +48,7 @@ function state(
 
 function drive(shown: State) {
   const send = vi.fn();
-  render(<Drive state={shown} send={send} stops={0} />);
+  render(<Drive state={shown} send={send} stops={0} receivedAt={0} />);
   return send;
 }
 
@@ -170,8 +170,8 @@ describe('Drive train plans and calibration', () => {
 
   function rendered(shown: State) {
     const send = vi.fn();
-    const view = render(<Drive state={shown} send={send} stops={0} />);
-    const update = (next: State) => view.rerender(<Drive state={next} send={send} stops={0} />);
+    const view = render(<Drive state={shown} send={send} stops={0} receivedAt={0} />);
+    const update = (next: State) => view.rerender(<Drive state={next} send={send} stops={0} receivedAt={0} />);
     return { send, update, container: view.container };
   }
 
