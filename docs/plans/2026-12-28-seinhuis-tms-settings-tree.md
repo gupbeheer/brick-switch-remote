@@ -105,8 +105,8 @@ This is a pure move (refactoring): no behavior change, no test changes.
 
 **Does NOT cover:** narrow screens and the Hide list button (Task 5).
 
-- [ ] **Step 1: Update existing tests first.** In `Settings.test.tsx` add `const open = (...names: string[]) => names.forEach((name) => fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name })))` and call it before each test uses a form (e.g. `open('Trains', 'New train')`). In `TrackEditor.test.tsx` replace the tab helpers with the Drawing row (`open('Drawing')`) and the leave test with leaving to another row. In `App.test.tsx` replace `click('Track')` with clicking the Drawing row. Assertions stay.
-- [ ] **Step 2: Write failing new tests** in `Settings.test.tsx`:
+- [x] **Step 1: Update existing tests first.** In `Settings.test.tsx` add `const open = (...names: string[]) => names.forEach((name) => fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name })))` and call it before each test uses a form (e.g. `open('Trains', 'New train')`). In `TrackEditor.test.tsx` replace the tab helpers with the Drawing row (`open('Drawing')`) and the leave test with leaving to another row. In `App.test.tsx` replace `click('Track')` with clicking the Drawing row. Assertions stay.
+- [x] **Step 2: Write failing new tests** in `Settings.test.tsx`:
   - at first the Hardware overview is shown, with a button per driver;
   - choosing a switch row shows only that switch's form (the train and other switch forms are not in the accessibility tree);
   - an edited name survives moving to another row and back;
@@ -118,10 +118,10 @@ This is a pure move (refactoring): no behavior change, no test changes.
   - a train row shows its form and its plan form ("Plan for …"); in test mode also the estimate and speed error forms;
   - the Drawing row shows the editor; leaving it with an unsaved change asks, and a cancel keeps the editor shown and the row selected;
   - the tree and overviews are Dutch after `setLanguage('nl')`.
-- [ ] **Step 3:** `npx vitest run web/src/pages web/src/App.test.tsx` → FAIL.
-- [ ] **Step 4: Implement.** `Settings.tsx`: `selected` in `useState('hardware')`; `rows = settingsRows(state)`; `const visible = shown(rows, selected)`; render `SettingsTree` and one `<div hidden={id !== visible}>` per row (the `Replies` provider around them as now), except `drawing`, which renders `TrackEditor` only when visible. `onSelect` goes through `mayLeaveEditor()` when leaving `drawing`. `onCreated` stores a `pending` id (`train:<id>`, `switch:<id>`, `device:<id>`, …); when `findRow(rows, pending)` exists, select it and clear `pending`; choosing another row clears `pending`. Give each `NewDeviceForm` a `key` of its driver id (it reads `driver` only on mount). A delete in a form needs no callback: the item leaves the state and `shown` falls back to its group. Styles: a two-column grid on `.settings` (14rem tree, rest item), Settings `main` up to 64rem; the tree's selected row in the `aria-pressed` blue. Add the keys `settingsSections`; remove `tabGeneral`, `tabTrack`.
-- [ ] **Step 5:** same command → PASS; `npx vitest run web` → PASS; `npx tsc -p web`.
-- [ ] **Step 6:** `git add web/src/settings web/src/pages web/src/App.test.tsx web/index.html web/src/i18n && git commit -m "Settings: a tree on the left, the chosen item on the right"`
+- [x] **Step 3:** `npx vitest run web/src/pages web/src/App.test.tsx` → FAIL.
+- [x] **Step 4: Implement.** `Settings.tsx`: `selected` in `useState('hardware')`; `rows = settingsRows(state)`; `const visible = shown(rows, selected)`; render `SettingsTree` and one `<div hidden={id !== visible}>` per row (the `Replies` provider around them as now), except `drawing`, which renders `TrackEditor` only when visible. `onSelect` goes through `mayLeaveEditor()` when leaving `drawing`. `onCreated` stores a `pending` id (`train:<id>`, `switch:<id>`, `device:<id>`, …); when `findRow(rows, pending)` exists, select it and clear `pending`; choosing another row clears `pending`. Give each `NewDeviceForm` a `key` of its driver id (it reads `driver` only on mount). A delete in a form needs no callback: the item leaves the state and `shown` falls back to its group. Styles: a two-column grid on `.settings` (14rem tree, rest item), Settings `main` up to 64rem; the tree's selected row in the `aria-pressed` blue. Add the keys `settingsSections`; remove `tabGeneral`, `tabTrack`.
+- [x] **Step 5:** same command → PASS; `npx vitest run web` → PASS; `npx tsc -p web`.
+- [x] **Step 6:** `git add web/src/settings web/src/pages web/src/App.test.tsx web/index.html web/src/i18n && git commit -m "Settings: a tree on the left, the chosen item on the right"`
 
 ### Task 5: Narrow screens, Hide list, and the final check
 
@@ -135,15 +135,15 @@ This is a pure move (refactoring): no behavior change, no test changes.
 
 **Does NOT cover:** remembering the selection after a reload.
 
-- [ ] **Step 1: Write failing tests** (mock `window.matchMedia` to match, with a `change` listener the test can fire):
+- [x] **Step 1: Write failing tests** (mock `window.matchMedia` to match, with a `change` listener the test can fire):
   - narrow: at first only the tree is shown, no form; choosing a switch shows its form and "← Back", and no tree; Back shows the tree with that switch still `aria-current`;
   - narrow, Back from Drawing with unsaved changes asks first;
   - a change from wide to narrow with a switch selected shows that switch's form with Back;
   - wide, Drawing: "Hide list" hides the tree (`hidden`), "Show list" brings it back; leaving Drawing shows the tree again;
   - "← Terug", "Lijst verbergen" in Dutch.
-- [ ] **Step 2:** `npx vitest run web/src/pages/Settings.test.tsx` → FAIL.
-- [ ] **Step 3: Implement** `useNarrow`, a `showItem` flag (false at start; true after a choice; false after Back; on narrow only one column), the Back button above the item, and Hide/Show list on Drawing. Add the keys `back`, `hideList`, `showList`. CSS: under 700 px the grid is one column.
-- [ ] **Step 4:** same command → PASS.
-- [ ] **Step 5: Docs.** `CLAUDE.md`: one line in the web part on `web/src/settings/` (tree model, forms, panels, all mounted but hidden except the editor). `user-guide.md`: replace the General/Track tab wording with the tree rows (Hardware, Layout > Drawing, Trains, System), in the guide's style.
-- [ ] **Step 6: Full check.** From `Seinhuis-TMS/`: `npm test` → all pass; `npx tsc -p web`; `npm run build:web` → built. Then start test mode with a scratch folder (`DATA_DIR=<scratch> PORT=8091 npm run simulate`, in the background, stopped by its PID afterwards), open `http://localhost:8091` in the browser pane, and check by screenshot at 1280 px and 375 px wide: the tree, a train with its plan, Drawing with Hide list, and Back on the narrow view.
-- [ ] **Step 7:** `git add web/src/pages web/index.html web/src/i18n CLAUDE.md docs/user-guide.md && git commit -m "Settings: drill-down on narrow screens, Hide list in the editor"`
+- [x] **Step 2:** `npx vitest run web/src/pages/Settings.test.tsx` → FAIL.
+- [x] **Step 3: Implement** `useNarrow`, a `showItem` flag (false at start; true after a choice; false after Back; on narrow only one column), the Back button above the item, and Hide/Show list on Drawing. Add the keys `back`, `hideList`, `showList`. CSS: under 700 px the grid is one column.
+- [x] **Step 4:** same command → PASS.
+- [x] **Step 5: Docs.** `CLAUDE.md`: one line in the web part on `web/src/settings/` (tree model, forms, panels, all mounted but hidden except the editor). `user-guide.md`: replace the General/Track tab wording with the tree rows (Hardware, Layout > Drawing, Trains, System), in the guide's style.
+- [x] **Step 6: Full check.** From `Seinhuis-TMS/`: `npm test` → all pass; `npx tsc -p web`; `npm run build:web` → built. Then start test mode with a scratch folder (`DATA_DIR=<scratch> PORT=8091 npm run simulate`, in the background, stopped by its PID afterwards), open `http://localhost:8091` in the browser pane, and check by screenshot at 1280 px and 375 px wide: the tree, a train with its plan, Drawing with Hide list, and Back on the narrow view.
+- [x] **Step 7:** `git add web/src/pages web/index.html web/src/i18n CLAUDE.md docs/user-guide.md && git commit -m "Settings: drill-down on narrow screens, Hide list in the editor"`

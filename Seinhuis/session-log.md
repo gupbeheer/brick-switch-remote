@@ -269,3 +269,10 @@ Decisions:
 - Narrow screens (<700 px) drill down with Back; Drawing can fold the tree away.
 Rejected: ARIA tree widget (buttons in lists work without extra code); a separate editor page.
 Open: selection in URL, status marks in tree, search are non-goals for now.
+
+## 2026-12-28 16:30 [saved]
+Goal: Settings tree: how a newly saved item gets selected.
+Decisions:
+- After a New form's save the New form stays shown; the item is selected once the server's state has it, so a refusal stays visible.
+- Hardware overview keeps a generic "Add device" form; driver rows get one with that driver chosen.
+Rejected: selecting the new id at once (a refused save hid its refusal behind the group overview).
