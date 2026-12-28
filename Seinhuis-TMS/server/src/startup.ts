@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Config } from './config.ts';
 
-/** `controller/server/data`, wherever the server is started from. */
+/** `Seinhuis-TMS/server/data`, wherever the server is started from. */
 export function defaultDataDir(): string {
   return fileURLToPath(new URL('../data', import.meta.url));
 }

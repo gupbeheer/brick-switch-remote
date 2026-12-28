@@ -49,7 +49,7 @@ Open Terminal and type:
 
 ```sh
 git clone https://github.com/gupbeheer/brick-switch-remote.git
-cd brick-switch-remote/controller
+cd brick-switch-remote/Seinhuis-TMS
 npm install
 npm run build:web
 npm start
@@ -63,7 +63,7 @@ To stop the server, press Ctrl-C. It stops the trains first.
 Next time, you only need:
 
 ```sh
-cd brick-switch-remote/controller
+cd brick-switch-remote/Seinhuis-TMS
 npm start
 ```
 
@@ -80,7 +80,7 @@ The Pi service file expects the user `pi` and the folder
    ```
 3. Install and build:
    ```sh
-   cd /home/pi/seinhuis-tms/controller && npm install && npm run build:web
+   cd /home/pi/seinhuis-tms/Seinhuis-TMS && npm install && npm run build:web
    ```
 4. Install the service:
    ```sh
@@ -106,7 +106,7 @@ You can change these with environment variables. Most people need none.
 | Variable | Default | What it does |
 |---|---|---|
 | `PORT` | `8080` | Port of the web page |
-| `DATA_DIR` | `controller/server/data` | Where your settings and track are kept |
+| `DATA_DIR` | `Seinhuis-TMS/server/data` | Where your settings and track are kept |
 | `MQTT_PORT` | `1883` | Port for MQTT boards |
 | `MQTT_URL` | not set | Use your own MQTT broker instead of the built-in one |
 | `MQTT_USERNAME`, `MQTT_PASSWORD` | not set | Login for your own broker |
@@ -155,7 +155,7 @@ MQTT broker is started. You can draw a track, add switches, signals, sensors and
 and watch the trains drive, before you build anything.
 
 ```sh
-cd brick-switch-remote/controller
+cd brick-switch-remote/Seinhuis-TMS
 npm run build:web     # only needed once, and after an update
 npm run simulate
 ```

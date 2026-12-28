@@ -1,5 +1,5 @@
 // Runs Powered Up trains and an A Series switch together, to see whether this machine's
-// Bluetooth can do both. Run from controller/, in a terminal with Bluetooth access:
+// Bluetooth can do both. Run from Seinhuis-TMS/, in a terminal with Bluetooth access:
 //   node server/scripts/hardware-check.ts [hubCount=3] [seconds=30]
 import { ASeriesDriver } from '../src/drivers/aseries/driver.ts';
 import { PoweredUpDriver } from '../src/drivers/poweredUp/driver.ts';

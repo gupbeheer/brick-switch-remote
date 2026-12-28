@@ -129,7 +129,7 @@ Open: spec draft awaits user review; ESP32 firmware is a later part.
 ## 2026-12-26 15:30 [saved]
 Goal: TMS pluggable drivers built on branch tms-drivers (on tms-part2), reviewed ready to merge.
 Decisions:
-- Drivers live in controller/server/src/drivers/<id>/ (pure info.ts + driver.ts); Settings forms come from field lists.
+- Drivers live in Seinhuis-TMS/server/src/drivers/<id>/ (pure info.ts + driver.ts); Settings forms come from field lists.
 - setSpeed must read its config before its first await; contract test enforces it (old motor stops before configure).
 - A Series packets built when sent, so a Stop reaches queued pulses; a pulse on air is never cut short.
 - Fields marked tuning (A Series power, ms) keep a switch's position when changed.

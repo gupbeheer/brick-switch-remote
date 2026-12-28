@@ -48,8 +48,8 @@ In development: a server for a Raspberry Pi (or a Mac) with a web page that
 drives trains and throws the switches from any browser on the home network.
 Trains and switches each use a driver: Powered Up hubs, A Series boxes, or
 boards such as an ESP32 that talk MQTT to a broker built into the server.
-Not yet tried on real hardware. Setup: [`controller/CLAUDE.md`](controller/CLAUDE.md).
-Step by step: [user guide](controller/docs/user-guide.md).
+Not yet tried on real hardware. Setup: [`Seinhuis-TMS/`](Seinhuis-TMS/README.md).
+Step by step: [user guide](Seinhuis-TMS/docs/user-guide.md).
 
 - Lights and signals on A Series outputs: by hand, from the drawing, or following a switch or train.
 - Plans: trains drive to blocks, wait and reverse on their own, with routes, block reservation and switch setting, positioned by times you measure once per train.
@@ -73,7 +73,7 @@ Work in progress.
 | Folder | Contents |
 |---|---|
 | [`Seinhuis/`](Seinhuis/) | SwiftUI app for iPhone and iPad |
-| [`controller/`](controller/) | Seinhuis TMS: Node server and web page |
+| [`Seinhuis-TMS/`](Seinhuis-TMS/) | Seinhuis TMS: Node server and web page |
 | [`switch-drive/`](switch-drive/) | The switch drive: design source, print files, STEP files and export scripts |
 | [`sensor-board/`](sensor-board/) | Firmware for an ESP32 that reports hall sensors to Seinhuis TMS |
 | [`docs/`](docs/) | Design notes, including the A Series protocol |

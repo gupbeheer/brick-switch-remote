@@ -13,5 +13,5 @@ Seinhuis/tools/advertiser/_CodeSignature/
 .superpowers/
 
 # Seinhuis TMS
-controller/server/data/
-controller/web/dist/
+Seinhuis-TMS/server/data/
+Seinhuis-TMS/web/dist/

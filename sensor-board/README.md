@@ -3,7 +3,7 @@
 Firmware for an ESP32 that reports track sensors to Seinhuis TMS. Each sensor is a hall
 sensor under or between the rails; a small magnet under the train makes it switch as the
 train passes. The board sends a `hit` over MQTT, and the server uses it to correct the
-timings of the running train (see the user guide, [Sensors](../controller/docs/user-guide.md#9-sensors)).
+timings of the running train (see the user guide, [Sensors](../Seinhuis-TMS/docs/user-guide.md#9-sensors)).
 
 One board takes up to 32 sensors. With wires of a few metres, one board can serve a whole
 small layout; use a second board for a part that is far away.

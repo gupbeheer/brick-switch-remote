@@ -4,7 +4,7 @@ A Node server with a web page that drives trains and throws track switches throu
 
 `server/` owns all Bluetooth and serves the page; `web/` is Vite + React. Node 24 runs the `.ts` files directly (check with `node --version`).
 
-## Commands (from `controller/`)
+## Commands (from `Seinhuis-TMS/`)
 - Install: `npm install`
 - Test: `npm test`
 - Server with restart on change: `npm run dev:server`
@@ -45,7 +45,7 @@ Pi 5 preferred, Pi 4 fine; use a network cable. The unit file assumes user `pi` 
 
 1. Install Node 24 so that it is at `/usr/bin/node` (the NodeSource package does this; nvm does not).
 2. `git clone https://github.com/gupbeheer/brick-switch-remote.git /home/pi/seinhuis-tms`
-3. `cd /home/pi/seinhuis-tms/controller && npm install && npm run build:web`
+3. `cd /home/pi/seinhuis-tms/Seinhuis-TMS && npm install && npm run build:web`
 4. `sudo cp server/deploy/seinhuis-tms.service /etc/systemd/system/`
 5. `sudo systemctl daemon-reload && sudo systemctl enable --now seinhuis-tms`
 

@@ -12,7 +12,7 @@ Throw LEGO track switches with a motor, controlled from an iPhone or iPad. Publi
 
 ## Folders
 - `Seinhuis/`: the app that drives the motor box over Bluetooth. See `Seinhuis/CLAUDE.md`.
-- `controller/`: Seinhuis TMS, a Node server and web page that drives trains and switches. See `controller/CLAUDE.md`.
+- `Seinhuis-TMS/`: Seinhuis TMS, a Node server and web page that drives trains and switches. See `Seinhuis-TMS/CLAUDE.md`.
 - `switch-drive/`: the 3D-printed housing with motor that throws the switch. See `switch-drive/CLAUDE.md`.
 - `sensor-board/`: ESP32 firmware (Arduino) that reports hall sensors to Seinhuis TMS over MQTT. `config.h` holds wifi and board passwords and is not committed; `sh sensor-board/test/run.sh` tests the pure logic in `sensor_logic.h`.
 

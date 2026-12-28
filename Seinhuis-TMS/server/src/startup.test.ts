@@ -16,7 +16,7 @@ describe('defaultDataDir', () => {
     vi.spyOn(process, 'cwd').mockReturnValue('/somewhere/else');
     const dir = defaultDataDir();
     expect(isAbsolute(dir)).toBe(true);
-    expect(dir.endsWith('controller/server/data')).toBe(true);
+    expect(dir.endsWith('Seinhuis-TMS/server/data')).toBe(true);
     expect(dir).toBe(serverData);
   });
 });
