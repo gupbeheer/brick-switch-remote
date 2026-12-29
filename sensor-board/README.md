@@ -165,6 +165,20 @@ In `config.h`, use the GPIO number, not the D number printed on the board:
 | RX | 3 | Avoid: shared with the USB chip, which may hold the signal high. |
 | TX, D8 | 1, 15 | Not possible: serial monitor, and held low to boot. |
 
+The table is for a D1 mini and a NodeMCU. The large **Wemos D1 (R1)**, shaped like an Arduino Uno
+with TX printed next to D1, numbers its pins differently:
+
+| On a Wemos D1 R1 | GPIO | For a sensor |
+|---|---|---|
+| D3, D4, D5, D6, D7 | 5, 4, 14, 12, 13 | Good. |
+| D2 | 16 | Only with the 10 kΩ resistor. |
+| D8, D9 | 0, 2 | Avoid: boot pins; D9 is also the LED. |
+| D0 (RX) | 3 | Avoid: shared with the USB chip. |
+| D1 (TX), D10 | 1, 15 | Not possible. |
+
+Its D11 to D15 are the same pins as D7, D6, D5, D4 and D3. Compile for it with
+`--fqbn esp8266:esp8266:d1`.
+
 GPIO 6-11 belong to the flash memory. Where this page says ESP32 about voltages and
 resistors, the same goes for an ESP8266: its pins are made for 3.3 V too.
 
@@ -240,6 +254,37 @@ arduino-cli lib install PubSubClient
 arduino-cli compile --fqbn esp8266:esp8266:d1_mini sensor-board
 arduino-cli upload --fqbn esp8266:esp8266:d1_mini -p <port> sensor-board
 ```
+
+## Updating over wifi
+
+A board that is built in can get new firmware over wifi (OTA). This is off until you set a
+password for it, and the first upload with that password still goes over USB.
+
+1. In `config.h`, give `OTA_PASSWORD` at least 8 characters; not the same as the board
+   password.
+2. Upload once over USB. On an ESP8266, then press the reset button once: without that, the
+   first update over wifi cannot restart the board.
+3. The serial monitor shows the IP address and "Updates over wifi are on".
+
+After that, with the board's IP address (`esp32:esp32:esp32` for an ESP32):
+
+```bash
+arduino-cli compile --fqbn esp8266:esp8266:d1_mini sensor-board
+arduino-cli upload --fqbn esp8266:esp8266:d1_mini -p <ip-address> --protocol network --discovery-timeout 10s sensor-board
+```
+
+It asks for the password. "Port not found" means that it did not see the board on the network;
+`arduino-cli board list --discovery-timeout 10s` shows the boards it does see. In the Arduino IDE the board shows up under **Port** by its name.
+
+- Stop the trains first: the board is offline during the update and sees no trains.
+- `config.h` is part of the firmware, so upload the one that belongs to this board. With more
+  boards, keep a copy for each, such as `config-loop.h` (not committed either), and copy the
+  right one to `config.h` before you compile.
+- A mistake in the wifi name or password, the board name or `OTA_PASSWORD` cuts the board
+  off from updates over wifi; then use USB. After any other mistake in `config.h` it can still
+  be updated over wifi.
+- If the board does not answer, check that the computer is on the same network and that its
+  firewall lets the board connect back.
 
 ## Checking it
 

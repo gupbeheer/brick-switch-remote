@@ -114,6 +114,12 @@ static void mdnsNames() {
   CHECK(!sensorboard::mdnsName(out, sizeof out, "pi.lan"));
 }
 
+static void otaPasswords() {
+  CHECK(sensorboard::validOtaPassword(""));  // off
+  CHECK(!sensorboard::validOtaPassword("1234567"));
+  CHECK(sensorboard::validOtaPassword("12345678"));
+}
+
 static void esp8266Pins() {
   for (int pin : {4, 5, 12, 13, 14}) {
     CHECK(sensorboard::esp8266PinError(pin) == nullptr);
@@ -138,6 +144,7 @@ int main() {
   sensorNumbers();
   topics();
   mdnsNames();
+  otaPasswords();
   esp8266Pins();
   if (failures > 0) {
     printf("%d check(s) failed\n", failures);

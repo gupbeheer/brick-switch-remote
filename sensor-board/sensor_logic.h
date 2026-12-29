@@ -65,6 +65,12 @@ inline bool validBoardName(const char* name) {
 // Sensor numbers the server accepts: 0 to 31.
 inline bool validSensorNumber(int number) { return number >= 0 && number <= 31; }
 
+// The password for updates over wifi: empty turns them off, else at least 8 characters.
+inline bool validOtaPassword(const char* password) {
+  size_t length = strlen(password);
+  return length == 0 || length >= 8;
+}
+
 // Why a sensor cannot be on this ESP8266 pin, or nullptr if it can.
 inline const char* esp8266PinError(int pin) {
   if (pin < 0 || pin > 16) return "an ESP8266 has pins 0 to 16 (use the GPIO number, not the D number)";

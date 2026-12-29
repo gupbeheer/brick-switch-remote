@@ -17,11 +17,17 @@
 #define BOARD_NAME "loop"
 #define BOARD_PASSWORD "change-me-to-the-board-password"
 
+// Password for updating this board over wifi (OTA), at least 8 characters. Not the board
+// password: whoever has this one can put other firmware on the board. "" turns it off.
+#define OTA_PASSWORD ""
+
 // One line per sensor: { sensor number, GPIO pin }. The sensor number (0 to 31) is the
 // "Sensor number" of that sensor in Settings.
 #if defined(ESP8266)
-// The GPIO number, not the D number on the board: D1 = 5, D2 = 4, D5 = 14, D6 = 12, D7 = 13.
-// D0 = 16 also works, with a resistor to 3.3 V. Avoid the others.
+// The GPIO number, not the D number on the board.
+// D1 mini and NodeMCU: D1 = 5, D2 = 4, D5 = 14, D6 = 12, D7 = 13.
+// Large Wemos D1 R1 (TX next to D1): D3 = 5, D4 = 4, D5 = 14, D6 = 12, D7 = 13.
+// GPIO 16 also works, with a resistor to 3.3 V. Avoid the others.
 #define SENSORS { {0, 5}, {1, 4}, {2, 14}, {3, 12}, {4, 13} }
 #else
 // ESP32: pins 34-39 have no pull-up of their own: use them only with a resistor to 3.3 V.

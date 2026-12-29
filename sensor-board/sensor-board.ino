@@ -7,6 +7,7 @@
 //
 // Needs the ESP32 or ESP8266 Arduino core and the PubSubClient library (by Nick O'Leary).
 
+#include <ArduinoOTA.h>
 #include <PubSubClient.h>
 #if defined(ESP8266)
 #include <ESP8266WiFi.h>
@@ -22,6 +23,11 @@
 #endif
 
 #include "sensor_logic.h"
+
+// Updates over wifi are off unless config.h sets a password for them.
+#ifndef OTA_PASSWORD
+#define OTA_PASSWORD ""
+#endif
 
 // The LED on most ESP8266 boards is on when its pin is low.
 #ifndef STATUS_LED_ACTIVE_LOW
@@ -48,6 +54,7 @@ static PubSubClient mqtt(network);
 static char statusTopic[64];
 static char hitTopics[sizeof(sensorPins) / sizeof(sensorPins[0])][64];
 static bool configOk = true;
+static bool otaStarted = false;
 static uint32_t lastConnectTry = 0;
 static uint32_t ledOffUntil = 0;
 
@@ -60,6 +67,7 @@ static void fail(const char* message) {
 static bool checkConfig() {
   if (!sensorboard::validBoardName(BOARD_NAME)) fail("BOARD_NAME may only have a-z, 0-9 and -, at most 32");
   if (strlen(BOARD_PASSWORD) < 8) fail("BOARD_PASSWORD needs at least 8 characters, as in Settings");
+  if (!sensorboard::validOtaPassword(OTA_PASSWORD)) fail("OTA_PASSWORD needs at least 8 characters, or \"\" for no updates over wifi");
   if (!sensorboard::statusTopic(statusTopic, sizeof statusTopic, BOARD_NAME)) fail("BOARD_NAME is too long");
   for (size_t i = 0; i < sensorCount; i++) {
     const SensorPin& s = sensorPins[i];
@@ -134,15 +142,39 @@ static void connectServer() {
   }
 }
 
+// Updates over wifi. Needs a valid name and password, but no other correct setting: a board
+// with a mistake in its pins can still be repaired this way.
+static void startOta() {
+  if (strlen(OTA_PASSWORD) == 0) return;
+  if (!sensorboard::validOtaPassword(OTA_PASSWORD) || !sensorboard::validBoardName(BOARD_NAME)) return;
+  ArduinoOTA.setHostname(BOARD_NAME);
+  ArduinoOTA.setPassword(OTA_PASSWORD);
+  ArduinoOTA.onStart([]() {
+    Serial.println("Update over wifi started");
+    // The board does not see trains during an update, so tell the server it is away.
+    if (mqtt.connected()) {
+      mqtt.publish(statusTopic, "offline", true);
+      mqtt.disconnect();
+    }
+  });
+  ArduinoOTA.onEnd([]() { Serial.println("Update done, restarting"); });
+  // After an error the old firmware goes on, and loop() connects to the server again.
+  ArduinoOTA.onError([](ota_error_t error) { Serial.printf("Update failed (error %d)\n", (int)error); });
+  ArduinoOTA.begin();
+  otaStarted = true;
+  Serial.printf("Updates over wifi are on, as %s\n", BOARD_NAME);
+}
+
 void setup() {
   Serial.begin(115200);
   delay(200);
   Serial.println();
   Serial.println("Seinhuis sensor board");
   if (STATUS_LED_PIN >= 0) pinMode(STATUS_LED_PIN, OUTPUT);
-  if (!checkConfig()) return;
+  checkConfig();
 
-  for (size_t i = 0; i < sensorCount; i++) {
+  // With an error in config.h the sensors stay off, but wifi starts so it can be updated.
+  for (size_t i = 0; configOk && i < sensorCount; i++) {
 #if defined(ESP8266)
     pinMode(sensorPins[i].pin, sensorPins[i].pin == 16 ? INPUT : INPUT_PULLUP);  // 16 has no pull-up
 #else
@@ -165,11 +197,6 @@ void setup() {
 void loop() {
   uint32_t now = millis();
   showConnection(now);
-  if (!configOk) {
-    delay(10);
-    return;
-  }
-
   static bool wifiShown = false;
   if (WiFi.status() == WL_CONNECTED) {
     if (!wifiShown) {
@@ -180,7 +207,15 @@ void loop() {
 #endif
       Serial.print("Wifi connected, IP ");
       Serial.println(WiFi.localIP());
+      if (!otaStarted) startOta();
     }
+    if (otaStarted) ArduinoOTA.handle();
+  }
+  if (!configOk) {
+    delay(10);
+    return;
+  }
+  if (WiFi.status() == WL_CONNECTED) {
     if (!mqtt.connected() && now - lastConnectTry >= 2000) {
       lastConnectTry = now;
       connectServer();

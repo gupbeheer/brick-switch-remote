@@ -1,3 +1,4 @@
-# Holds wifi and board passwords.
+# Hold wifi and board passwords.
 config.h
+config-*.h
 build/
