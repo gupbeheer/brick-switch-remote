@@ -1,0 +1,35 @@
+CLAUDE.md
+  s_610fa597324621::t_f08a1f3c6fbca0 17
+README.md
+  s_610fa597324621::t_bcf21a2742d9dc 56,78
+Seinhuis-TMS/README.md
+  s_610fa597324621::t_b08e337c18e367 20,37
+sensor-board/README.md
+  s_610fa597324621::t_f3f7075497daf9 3,8-9,15-16,70-72,75-89,138,148,156-170,181,218-220,232-243
+sensor-board/config.example.h
+  s_610fa597324621::t_f4b0fd2ce28e12 5,21-28,30,43,45-47
+sensor-board/sensor-board.ino
+  s_610fa597324621::t_cb6ed1bceb00b0 1,8,11-14,16,26-34,71-75,87,105-108,115,146-148,150,158-160,173,175-180
+sensor-board/sensor_logic.h
+  s_610fa597324621::t_aa4c0ae63a47ce 68-84
+sensor-board/test/logic_test.cpp
+  s_610fa597324621::t_d9c12ba987a89e 5-6,117-128,141
+sensor-board/test/run.sh
+  s_610fa597324621::t_6af96f7a751dc9 2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "73e5b425ed0a2ce59ee2871af6110c330bbf03b7",
+  "prompts": {},
+  "sessions": {
+    "s_610fa597324621": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f24eaf5-548b-4b1c-98e6-69383c513ed0",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
