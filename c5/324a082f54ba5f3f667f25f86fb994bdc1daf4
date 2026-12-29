@@ -1,0 +1,25 @@
+Seinhuis-TMS/docs/user-guide.md
+  s_610fa597324621::t_ff600e8fae83b5 374,485,687,847,860
+Seinhuis-TMS/web/src/i18n/en.json
+  s_610fa597324621::t_912ab29583fc90 145
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_610fa597324621::t_db2ba3252b94bd 145
+Seinhuis-TMS/web/src/pages/TrackEditor.test.tsx
+  s_610fa597324621::t_0b4d6183206c1e 83-84,430,448,478,514,536,567
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c5324a082f54ba5f3f667f25f86fb994bdc1daf4",
+  "prompts": {},
+  "sessions": {
+    "s_610fa597324621": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1f24eaf5-548b-4b1c-98e6-69383c513ed0",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
