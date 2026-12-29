@@ -1,0 +1,25 @@
+partdown 3
+part "Plate 2 x 4" {
+  // Goes under the far end of the holder. A LEGO plate 2 x 4 (3020) has the same size
+  material "PETG"
+  color "#a3a9ab"
+  made by print(walls: 3, infill: 25)
+
+  param stud_hole: length = 5.3 mm "Hole over a stud"
+  param stud_grip: length = 4.7 mm "Width between the grip ribs"
+  param stud_d: length = 4.8 mm "Studs on top"
+
+  sketch plan on xy(-3.2 mm) { outline = rect(31.8 mm, 15.8 mm, center: [0, 112 mm], corner: 1 mm) }
+  plate = extrude(plan, 3.2 mm)
+  sketch stud_plan on xy(-0.5 mm) { studs = repeat(circle(d: stud_d), at: grid(center: [0, 112 mm], count: [4, 2], step: [8 mm, 8 mm])) }
+  studs = extrude(stud_plan, 2.2 mm)
+  sketch socket_plan on xy(-1.1 mm) {
+    ribs3 = spin(circle(d: 1 mm, center: [stud_grip / 2 + 0.5 mm, 0]), count: 3)
+    socket = circle(d: stud_hole) - ribs3
+    sockets = repeat(socket, at: grid(center: [0, 112 mm], count: [4, 2], step: [8 mm, 8 mm]))
+  }
+  sockets = cut(socket_plan, depth: 2.2 mm)
+
+  frame print_bed = place(origin: [0, 0, -3.2 mm], z: [0, 0, -1])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

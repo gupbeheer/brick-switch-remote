@@ -80,7 +80,8 @@ them in.
 - Wire VCC to 3.3 V, not 5 V: most of these modules pull OUT up to their supply. Sellers
   give 3.3 V or 3.6 V as the lowest supply, so check that yours works at 3.3 V.
 - OUT goes low when it sees something, so keep `SENSOR_ACTIVE_LOW` at `true`.
-- Put it beside the track, pointing across the rails. It sees about 2 to 30 cm, so between
+- Put it beside the track, pointing across the rails; there is a printed
+  [holder](../mh-b-sensor-holder/README.md) for it. It sees about 2 to 30 cm, so between
   the rails it is probably too close to the train.
 - Turn the screw until it sees the train but not what is behind it. Dark trains reflect
   less, so set it with your darkest one. Keep it out of sunlight.

@@ -75,13 +75,14 @@ Work in progress.
 | [`Seinhuis/`](Seinhuis/) | SwiftUI app for iPhone and iPad |
 | [`Seinhuis-TMS/`](Seinhuis-TMS/) | Seinhuis TMS: Node server and web page |
 | [`switch-drive/`](switch-drive/) | The switch drive: design source, print files, STEP files and export scripts |
+| [`mh-b-sensor-holder/`](mh-b-sensor-holder/) | 3D-printed holder for an infrared sensor beside the track |
 | [`sensor-board/`](sensor-board/) | Firmware for an ESP32 or ESP8266 that reports hall sensors to Seinhuis TMS |
 | [`docs/`](docs/) | Design notes, including the A Series protocol |
 
 ## Licenses
 
 - Code (the app and the scripts): [MIT](LICENSE)
-- 3D designs in `switch-drive/`: [CC BY 4.0](switch-drive/LICENSE)
+- 3D designs in `switch-drive/` and `mh-b-sensor-holder/`: [CC BY 4.0](switch-drive/LICENSE)
 
 ## Credits
 

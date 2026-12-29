@@ -1,0 +1,13 @@
+partdown 3
+assembly "MH-B sensor holder" {
+  use holder = part("holder.part")
+  use lid = part("lid.part")
+  use sensor = part("sensor.part")
+  use plate = part("plate.part")
+  use track = part("track.part")
+
+  joint track_seat = fixed(holder.seat, track.seat, same_way: true)
+  joint plate_seat = fixed(holder.seat, plate.seat, same_way: true)
+  joint lid_seat = fixed(holder.top, lid.seat, same_way: true)
+  joint sensor_seat = fixed(holder.board, sensor.seat, same_way: true)
+}

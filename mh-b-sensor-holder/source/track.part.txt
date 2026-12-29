@@ -1,0 +1,15 @@
+partdown 3
+part "Straight track" {
+  // rough: three ties and the rails, with the sizes used for the switch drive
+  material "ABS"
+  color "#60686c"
+  bought
+  designation "LEGO straight track, plastic (53401)"
+  sketch tie_plan on xy(-3.2 mm) { ties = repeat(rect(16 mm, 64 mm), at: [[-32 mm, 0], [0, 0], [32 mm, 0]]) }
+  ties = extrude(tie_plan, 3.2 mm)
+  sketch rail_plan on xy(-0.5 mm) { rails = repeat(rect(80 mm, 2.4 mm), at: [[0, -20 mm], [0, 20 mm]]) }
+  rails = extrude(rail_plan, 6.9 mm)
+  sketch stud_plan on xy(-0.5 mm) { studs = repeat(circle(d: 4.8 mm), at: [[-36 mm, 28 mm], [-28 mm, 28 mm], [-4 mm, 28 mm], [4 mm, 28 mm], [28 mm, 28 mm], [36 mm, 28 mm], [-36 mm, -28 mm], [-28 mm, -28 mm], [-4 mm, -28 mm], [4 mm, -28 mm], [28 mm, -28 mm], [36 mm, -28 mm]]) }
+  studs = extrude(stud_plan, 2.2 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

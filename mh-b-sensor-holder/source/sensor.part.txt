@@ -1,0 +1,18 @@
+partdown 3
+part "Infrared sensor" {
+  // rough: board size from a seller, the rest estimated from a photo. The origin is the hole, at the underside
+  material "FR4"
+  color "#2456a6"
+  mass 4 g
+  bought
+  designation "MH-B / FC-51 infrared obstacle sensor"
+  sketch plan on xy { outline = rect(14.2 mm, 31.3 mm, center: [0, -8.15 mm]) - circle(d: 3 mm) }
+  board = extrude(plan, 1.6 mm)
+  sketch led_plan on xz(22 mm) { leds = repeat(circle(d: 5 mm), at: [[-3.2 mm, 4 mm], [3.2 mm, 4 mm]]) }
+  leds = extrude(led_plan, 10 mm)
+  sketch pot_plan on xy(1.5 mm) { pot = rect(6.6 mm, 6.6 mm, center: [0, -7 mm]) }
+  pot = extrude(pot_plan, 5 mm)
+  sketch plug_plan on xy(1.5 mm) { plug = rect(7.8 mm, 23 mm, center: [0, 16.5 mm]) }
+  plug = extrude(plug_plan, 2.6 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

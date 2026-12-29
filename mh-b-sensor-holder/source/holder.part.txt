@@ -1,0 +1,71 @@
+partdown 3
+part "Holder" {
+  // x runs along the track, y away from it (0 is the middle of the track), z = 0 is the top of the ties
+  material "PETG"
+  color "#5b6468"
+  made by print(walls: 3, infill: 15)
+
+  param board_l: length = 31.3 mm "Sensor board, length"
+  param board_w: length = 14.2 mm "Sensor board, width"
+  param hole_back: length = 7.5 mm "Middle of the board's hole to the edge with the pins"
+  param pin_d: length = 2.8 mm "Pin through the board's hole"
+  param board_z: length = 24 mm "Height of the underside of the board"
+  param foot_t: length = 6.4 mm "Foot, 3 plates above the ground"
+  param lip_t: length = 5 mm "Foot next to the rail, below the top of the rail (6.4)"
+  param top_z: length = 32 mm "Top of the block, 11 plates above the ground"
+  param stud_d: length = 4.8 mm "Studs on top"
+  param stud_hole: length = 5.3 mm "Hole over a LEGO stud"
+  param stud_grip: length = 4.7 mm "Width between the grip ribs"
+
+  let board_y = 57.5 mm
+  let pin_y = board_y + board_l - hole_back
+  let floor_z = board_z - 3 mm
+  let pocket_end = board_y + board_l + 1 mm
+
+  // Foot, 4 by 12 studs, kept clear of the rail and lower next to it
+  sketch foot_plan on xy { foot = rect(31.8 mm, 95.7 mm, center: [0, 72.05 mm], corner: 1 mm) }
+  foot = extrude(foot_plan, lip_t)
+  sketch step_plan on xy { step = rect(31.8 mm, 87.8 mm, center: [0, 76 mm], corner: 1 mm) }
+  step = extrude(step_plan, foot_t)
+
+  // Block of 4 by 8 studs that carries the sensor
+  sketch tower_plan on xy { tower = rect(31.8 mm, 63.8 mm, center: [0, 88 mm], corner: 1 mm) }
+  tower = extrude(tower_plan, top_z)
+
+  // Pocket for the board, open towards the track
+  sketch pocket_plan on xy(top_z) { pocket = rect(board_w + 0.8 mm, pocket_end - 50 mm, center: [0, (pocket_end + 50 mm) / 2]) }
+  pocket = cut(pocket_plan, depth: top_z - board_z)
+
+  // Channel for the solder joints, plugs and cable; its narrower end stops the board
+  sketch channel_plan on xy(top_z) { channel = rect(11.6 mm, 80 mm, center: [0, 90 mm]) }
+  channel = cut(channel_plan, depth: top_z - floor_z)
+
+  // Bar in the floor of the channel, for a cable tie around the cable
+  sketch tie_plan on xz(-117 mm) { hole = rect(10.6 mm, 7 mm, center: [0, floor_z - 3 mm]) - rect(5 mm, 2.4 mm, center: [0, floor_z - 1.2 mm]) }
+  tie_hole = cut(tie_plan, depth: 5 mm, from: -5 mm)
+
+  // Boss under the board and the pin through its hole
+  sketch boss_plan on xy(floor_z - 0.5 mm) { boss = circle(d: 5.5 mm, center: [0, pin_y]) }
+  boss = extrude(boss_plan, 3.5 mm)
+  sketch pin_plan on xy(board_z - 0.5 mm) { pin = circle(d: pin_d, center: [0, pin_y]) }
+  pin = extrude(pin_plan, 4.3 mm)
+
+  // Holes over two studs of a tie, and over a 2 x 4 plate at the far end
+  sketch socket_plan on xy(2.1 mm) {
+    ribs3 = spin(circle(d: 1 mm, center: [stud_grip / 2 + 0.5 mm, 0]), count: 3)
+    socket = circle(d: stud_hole) - ribs3
+    sockets = repeat(socket, at: [[-4 mm, 28 mm], [4 mm, 28 mm], [-12 mm, 108 mm], [-4 mm, 108 mm], [4 mm, 108 mm], [12 mm, 108 mm], [-12 mm, 116 mm], [-4 mm, 116 mm], [4 mm, 116 mm], [12 mm, 116 mm]])
+  }
+  sockets = cut(socket_plan, depth: 2.2 mm)
+
+  // Studs on the walls for the lid or a 4 x 8 plate, and on the foot for building
+  sketch top_studs_plan on xy(top_z - 0.5 mm) { studs = repeat(circle(d: stud_d), at: grid(center: [0, 88 mm], count: [2, 8], step: [24 mm, 8 mm])) }
+  top_studs = extrude(top_studs_plan, 2.2 mm)
+  sketch foot_studs_plan on xy(foot_t - 0.5 mm) { studs = repeat(circle(d: stud_d), at: grid(center: [0, 44 mm], count: [4, 3], step: [8 mm, 8 mm])) }
+  foot_studs = extrude(foot_studs_plan, 2.2 mm)
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame board = place(origin: [0, pin_y, board_z], z: [0, 0, 1], x: [1, 0, 0])
+  frame top = place(origin: [0, 88 mm, top_z], z: [0, 0, 1], x: [1, 0, 0])
+}
