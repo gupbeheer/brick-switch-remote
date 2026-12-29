@@ -17,7 +17,7 @@ trains the first time.
 - **Plans:** trains drive to blocks, wait and reverse on their own. Routes are
   found, blocks reserved and switches set for them. Positions come from times
   you measure once per train.
-- **Sensors:** hall sensors on ESP32 boards correct those times while trains
+- **Sensors:** hall sensors on ESP32 or ESP8266 boards correct those times while trains
   drive, stop a train that went missing and suggest new times.
 - **Test mode:** try a track, its switches, signals and plans on simulated
   hardware before you build it.
@@ -34,7 +34,7 @@ The page is in English, or in Dutch when the browser is set to Dutch.
 | Xinlijie box, of the "新立捷" app (outputs A to D) | yes | yes | yes | no |
 | MQTT board, such as an ESP32 | no | yes | no | yes |
 
-Each kind of box is a driver, so more can be added later. Firmware for an ESP32
+Each kind of box is a driver, so more can be added later. Firmware for an ESP32 or ESP8266
 sensor board is in [`sensor-board/`](../sensor-board/README.md). The printed
 switch drive is in [`switch-drive/`](../switch-drive/README.md).
 

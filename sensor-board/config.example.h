@@ -2,7 +2,7 @@
 // it holds your wifi and board passwords.
 #pragma once
 
-// Your wifi network (2.4 GHz; an ESP32 has no 5 GHz).
+// Your wifi network (2.4 GHz; these boards have no 5 GHz).
 #define WIFI_SSID "your-network"
 #define WIFI_PASSWORD "your-wifi-password"
 
@@ -18,9 +18,16 @@
 #define BOARD_PASSWORD "change-me-to-the-board-password"
 
 // One line per sensor: { sensor number, GPIO pin }. The sensor number (0 to 31) is the
-// "Sensor number" of that sensor in Settings. Pins 34-39 have no pull-up of their own:
-// use them only with a resistor to 3.3 V. Avoid 0, 2, 12 and 15 (boot) and 6-11 (flash).
+// "Sensor number" of that sensor in Settings.
+#if defined(ESP8266)
+// The GPIO number, not the D number on the board: D1 = 5, D2 = 4, D5 = 14, D6 = 12, D7 = 13.
+// D0 = 16 also works, with a resistor to 3.3 V. Avoid the others.
+#define SENSORS { {0, 5}, {1, 4}, {2, 14}, {3, 12}, {4, 13} }
+#else
+// ESP32: pins 34-39 have no pull-up of their own: use them only with a resistor to 3.3 V.
+// Avoid 0, 2, 12 and 15 (boot) and 6-11 (flash).
 #define SENSORS { {0, 13}, {1, 14}, {2, 25}, {3, 26}, {4, 27}, {5, 32}, {6, 33} }
+#endif
 
 // true for hall sensors that pull the line to ground when a magnet is there (open collector,
 // like the A1120 and A3144). false for a sensor that drives the line high.
@@ -33,5 +40,8 @@
 #define SENSOR_HOLDOFF_MS 150
 
 // A LED that shows the connection: off = no wifi, blinking = no server, on = connected;
-// it goes out briefly on every hit. -1 for none. Many ESP32 boards have one on pin 2.
+// it goes out briefly on every hit. -1 for none. Many ESP32 and ESP8266 boards have one on pin 2.
 #define STATUS_LED_PIN 2
+// Only if the LED works the wrong way round: true if it is on when its pin is low. Without
+// this line it is true for an ESP8266 and false for an ESP32.
+// #define STATUS_LED_ACTIVE_LOW true

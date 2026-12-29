@@ -2,6 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <initializer_list>
+
 #include "../sensor_logic.h"
 
 using sensorboard::PassDetector;
@@ -112,6 +114,18 @@ static void mdnsNames() {
   CHECK(!sensorboard::mdnsName(out, sizeof out, "pi.lan"));
 }
 
+static void esp8266Pins() {
+  for (int pin : {4, 5, 12, 13, 14}) {
+    CHECK(sensorboard::esp8266PinError(pin) == nullptr);
+    CHECK(sensorboard::esp8266PinNote(pin) == nullptr);
+  }
+  for (int pin : {-1, 1, 6, 7, 8, 9, 10, 11, 15, 17}) CHECK(sensorboard::esp8266PinError(pin) != nullptr);
+  for (int pin : {0, 2, 3, 16}) {
+    CHECK(sensorboard::esp8266PinError(pin) == nullptr);
+    CHECK(sensorboard::esp8266PinNote(pin) != nullptr);
+  }
+}
+
 int main() {
   onePassGivesOneHit();
   theHitComesWhenTheLevelHasHeld();
@@ -124,6 +138,7 @@ int main() {
   sensorNumbers();
   topics();
   mdnsNames();
+  esp8266Pins();
   if (failures > 0) {
     printf("%d check(s) failed\n", failures);
     return 1;

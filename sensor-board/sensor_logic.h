@@ -65,6 +65,23 @@ inline bool validBoardName(const char* name) {
 // Sensor numbers the server accepts: 0 to 31.
 inline bool validSensorNumber(int number) { return number >= 0 && number <= 31; }
 
+// Why a sensor cannot be on this ESP8266 pin, or nullptr if it can.
+inline const char* esp8266PinError(int pin) {
+  if (pin < 0 || pin > 16) return "an ESP8266 has pins 0 to 16 (use the GPIO number, not the D number)";
+  if (pin >= 6 && pin <= 11) return "pins 6-11 belong to the flash memory";
+  if (pin == 1) return "pin 1 (TX) is used by the serial monitor";
+  if (pin == 15) return "pin 15 (D8) is held low so the board can boot";
+  return nullptr;
+}
+
+// What to watch out for on an ESP8266 pin that does work, or nullptr if nothing.
+inline const char* esp8266PinNote(int pin) {
+  if (pin == 0 || pin == 2) return "the board does not boot while a magnet is at this sensor";
+  if (pin == 3) return "shared with USB (RX), whose chip may hold the signal high";
+  if (pin == 16) return "no pull-up; it needs a resistor to 3.3 V";
+  return nullptr;
+}
+
 // Writes "seinhuis/<board>/sensor/<n>/hit". Returns false if it does not fit.
 inline bool hitTopic(char* out, size_t size, const char* board, int number) {
   int written = snprintf(out, size, "seinhuis/%s/sensor/%d/hit", board, number);

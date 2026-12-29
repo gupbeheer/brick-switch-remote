@@ -53,7 +53,7 @@ Step by step: [user guide](Seinhuis-TMS/docs/user-guide.md).
 
 - Lights and signals on XP Block, A Series or Xinlijie outputs: by hand, from the drawing, or following a switch or train.
 - Plans: trains drive to blocks, wait and reverse on their own, with routes, block reservation and switch setting, positioned by times you measure once per train.
-- Sensors: hall sensors or light gates on ESP32 boards correct the timings of running trains, stop a train that went missing and suggest new times. Firmware and wiring: [`sensor-board/`](sensor-board/README.md).
+- Sensors: hall sensors or light gates on ESP32 or ESP8266 boards correct the timings of running trains, stop a train that went missing and suggest new times. Firmware and wiring: [`sensor-board/`](sensor-board/README.md).
 - Test mode: try a track, its switches, signals and plans on simulated hardware before you build it (`npm run simulate`).
 
 ## Status
@@ -75,7 +75,7 @@ Work in progress.
 | [`Seinhuis/`](Seinhuis/) | SwiftUI app for iPhone and iPad |
 | [`Seinhuis-TMS/`](Seinhuis-TMS/) | Seinhuis TMS: Node server and web page |
 | [`switch-drive/`](switch-drive/) | The switch drive: design source, print files, STEP files and export scripts |
-| [`sensor-board/`](sensor-board/) | Firmware for an ESP32 that reports hall sensors to Seinhuis TMS |
+| [`sensor-board/`](sensor-board/) | Firmware for an ESP32 or ESP8266 that reports hall sensors to Seinhuis TMS |
 | [`docs/`](docs/) | Design notes, including the A Series protocol |
 
 ## Licenses

@@ -1,17 +1,19 @@
 # Sensor board
 
-Firmware for an ESP32 that reports track sensors to Seinhuis TMS. Each sensor is a hall
+Firmware for an ESP32 or ESP8266 that reports track sensors to Seinhuis TMS. Each sensor is a hall
 sensor under or between the rails; a small magnet under the train makes it switch as the
 train passes. The board sends a `hit` over MQTT, and the server uses it to correct the
 timings of the running train (see the user guide, [Sensors](../Seinhuis-TMS/docs/user-guide.md#9-sensors)).
 
-One board takes up to 32 sensors. With wires of a few metres, one board can serve a whole
+An ESP32 takes up to 32 sensors, as far as it has pins; an ESP8266 takes 5, or 6 with a
+resistor (see [ESP8266 pins](#esp8266-pins)). With wires of a few metres, one board can serve a whole
 small layout; use a second board for a part that is far away.
 
 ## Parts
 
 Per board:
-- An ESP32 board (ESP32-WROOM-32 "DevKit"; an ESP32-C3 or -S3 also works, with other pins).
+- An ESP32 board (ESP32-WROOM-32 "DevKit"; an ESP32-C3 or -S3 also works, with other pins),
+  or an ESP8266 board such as a NodeMCU or Wemos D1 mini. An ESP-01 has too few pins.
 - A 5 V USB power supply and cable.
 
 Per sensor:
@@ -65,7 +67,25 @@ Without a hall sensor, these work as they are (no firmware change):
 - An infrared reflective sensor (a TCRT5000 module): sees the underside of the train, so
   no magnet. Strong light can fool it; set it with the screw on the module. Most modules pull
   their output up to their supply, so run the module at 3.3 V.
+- An infrared obstacle sensor (an MH-B module, also sold as FC-51 or "Flying Fish"): sees
+  the side of the train from beside the track, so no magnet. See
+  [MH-B infrared modules](#mh-b-infrared-modules).
 - A light gate across the track: an infrared LED on one side, a receiver on the other.
+
+### MH-B infrared modules
+
+A small board with three pins (VCC, GND, OUT), a clear and a black LED at the front and a
+screw to set the distance. Not yet tried with this firmware, so test one before you build
+them in.
+- Wire VCC to 3.3 V, not 5 V: most of these modules pull OUT up to their supply. Sellers
+  give 3.3 V or 3.6 V as the lowest supply, so check that yours works at 3.3 V.
+- OUT goes low when it sees something, so keep `SENSOR_ACTIVE_LOW` at `true`.
+- Put it beside the track, pointing across the rails. It sees about 2 to 30 cm, so between
+  the rails it is probably too close to the train.
+- Turn the screw until it sees the train but not what is behind it. Dark trains reflect
+  less, so set it with your darkest one. Keep it out of sunlight.
+- It sees the whole train, not one point: a gap between two cars can give another hit. If a
+  train takes longer than 2 seconds to pass, raise **Ignore repeats within** in Settings.
 
 ## Magnets
 
@@ -115,7 +135,7 @@ Checked in December 2026; stock and prices change, so check before ordering.
 ## Wiring
 
 ```
- hall sensor                         ESP32
+ hall sensor                         ESP32 or ESP8266
  ┌─────────┐
  │  VCC  ──┼──────────────────────── 3.3 V   (5 V sensors: 5 V)
  │  GND  ──┼──────────────────────── GND
@@ -125,13 +145,28 @@ Checked in December 2026; stock and prices change, so check before ordering.
 ```
 
 The output of an open-collector sensor is pulled to ground while a magnet is near it, and
-pulled up to 3.3 V the rest of the time. For short wires the ESP32's own pull-up is
+pulled up to 3.3 V the rest of the time. For short wires the board's own pull-up is
 enough and the two resistors can be left out. Never pull the signal up to 5 V.
 
 Pins on an ESP32-WROOM-32:
 - Good: 4, 5, 13, 14, 16-19, 21-23, 25-27, 32, 33.
 - 34-39: input only, without their own pull-up: only with the 10 kΩ resistor.
 - Avoid 0, 2, 12 and 15 (they decide how the board boots) and 6-11 (flash memory).
+
+### ESP8266 pins
+
+In `config.h`, use the GPIO number, not the D number printed on the board:
+
+| On the board | GPIO | For a sensor |
+|---|---|---|
+| D1, D2, D5, D6, D7 | 5, 4, 14, 12, 13 | Good. |
+| D0 | 16 | Only with the 10 kΩ resistor: it has no pull-up of its own. |
+| D3, D4 | 0, 2 | Avoid: the board does not boot while a magnet is at the sensor. D4 is also the LED. |
+| RX | 3 | Avoid: shared with the USB chip, which may hold the signal high. |
+| TX, D8 | 1, 15 | Not possible: serial monitor, and held low to boot. |
+
+GPIO 6-11 belong to the flash memory. Where this page says ESP32 about voltages and
+resistors, the same goes for an ESP8266: its pins are made for 3.3 V too.
 
 ### 5 V sensors
 
@@ -143,7 +178,7 @@ A sensor that needs 5 V works too, when it is wired so that the ESP32 pin never 
   The pin then sees 0 V with a magnet and 3.3 V without.
 
 Extra parts are needed for:
-- Modules with their own pull-up to their supply (the KY-003 and many TCRT5000 modules):
+- Modules with their own pull-up to their supply (the KY-003, MH-B and many TCRT5000 modules):
   run the module at 3.3 V if its sensor works there (a TCRT5000 module usually does; the
   A3144 on a KY-003 does not), or remove the pull-up resistor from the module. A divider
   behind such a pull-up leaves too little voltage for the ESP32 to read reliably.
@@ -180,9 +215,9 @@ which passes the USB supply through.
 2. Copy `config.example.h` to `config.h` and fill it in: wifi, the server's name or IP
    address (as the server prints it at startup), the same board name and password, and one
    `{ sensor number, pin }` per sensor.
-3. Install the Arduino IDE (or `arduino-cli`) with the ESP32 core by Espressif, and the
-   library **PubSubClient** by Nick O'Leary.
-4. Open `sensor-board.ino`, choose your board (for example "ESP32 Dev Module") and its port,
+3. Install the Arduino IDE (or `arduino-cli`) with the ESP32 core by Espressif
+   or the ESP8266 core by the ESP8266 Community, and the library **PubSubClient** by Nick O'Leary.
+4. Open `sensor-board.ino`, choose your board (for example "ESP32 Dev Module" or "LOLIN(WEMOS) D1 R2 & mini") and its port,
    and upload.
 
 With `arduino-cli`:
@@ -192,6 +227,18 @@ arduino-cli core install esp32:esp32
 arduino-cli lib install PubSubClient
 arduino-cli compile --fqbn esp32:esp32:esp32 sensor-board
 arduino-cli upload --fqbn esp32:esp32:esp32 -p <port> sensor-board
+```
+
+For an ESP8266 (`d1_mini`, or `nodemcuv2` for a NodeMCU):
+
+```bash
+arduino-cli config init
+arduino-cli config add board_manager.additional_urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+arduino-cli core update-index
+arduino-cli core install esp8266:esp8266
+arduino-cli lib install PubSubClient
+arduino-cli compile --fqbn esp8266:esp8266:d1_mini sensor-board
+arduino-cli upload --fqbn esp8266:esp8266:d1_mini -p <port> sensor-board
 ```
 
 ## Checking it

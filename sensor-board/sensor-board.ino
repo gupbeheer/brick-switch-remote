@@ -1,15 +1,19 @@
-// Seinhuis TMS sensor board: an ESP32 that reports hall sensors (or light gates) to the
+// Seinhuis TMS sensor board: an ESP32 or ESP8266 that reports hall sensors (or light gates) to the
 // Seinhuis TMS server over MQTT. See README.md for parts, wiring and setup.
 //
 // Topics (fixed by the server, docs/specs/2026-12-27-seinhuis-tms-part4-sensors-design.md):
 //   seinhuis/<board>/status            "online" / "offline" (last will), QoS 1, retained
 //   seinhuis/<board>/sensor/<n>/hit    "hit", QoS 0, not retained
 //
-// Needs the ESP32 Arduino core and the PubSubClient library (by Nick O'Leary).
+// Needs the ESP32 or ESP8266 Arduino core and the PubSubClient library (by Nick O'Leary).
 
-#include <ESPmDNS.h>
 #include <PubSubClient.h>
+#if defined(ESP8266)
+#include <ESP8266WiFi.h>
+#else
+#include <ESPmDNS.h>
 #include <WiFi.h>
+#endif
 
 #if __has_include("config.h")
 #include "config.h"
@@ -18,6 +22,15 @@
 #endif
 
 #include "sensor_logic.h"
+
+// The LED on most ESP8266 boards is on when its pin is low.
+#ifndef STATUS_LED_ACTIVE_LOW
+#if defined(ESP8266)
+#define STATUS_LED_ACTIVE_LOW true
+#else
+#define STATUS_LED_ACTIVE_LOW false
+#endif
+#endif
 
 using sensorboard::PassDetector;
 
@@ -55,7 +68,11 @@ static bool checkConfig() {
       if (sensorPins[j].number == s.number) fail("a sensor number is used twice");
       if (sensorPins[j].pin == s.pin) fail("a pin is used twice");
     }
-#if CONFIG_IDF_TARGET_ESP32
+#if defined(ESP8266)
+    if (const char* error = sensorboard::esp8266PinError(s.pin)) fail(error);
+    if (s.pin == STATUS_LED_PIN) fail("a sensor is on STATUS_LED_PIN; set that to -1");
+    if (const char* note = sensorboard::esp8266PinNote(s.pin)) Serial.printf("Note: pin %d: %s\n", s.pin, note);
+#elif CONFIG_IDF_TARGET_ESP32
     if (s.pin >= 6 && s.pin <= 11) fail("pins 6-11 belong to the flash memory");
     if (s.pin >= 34 && s.pin <= 39) {
       Serial.printf("Note: pin %d has no pull-up; it needs a resistor to 3.3 V\n", s.pin);
@@ -67,7 +84,7 @@ static bool checkConfig() {
 }
 
 static void setLed(bool on) {
-  if (STATUS_LED_PIN >= 0) digitalWrite(STATUS_LED_PIN, on ? HIGH : LOW);
+  if (STATUS_LED_PIN >= 0) digitalWrite(STATUS_LED_PIN, on != STATUS_LED_ACTIVE_LOW ? HIGH : LOW);
 }
 
 static void showConnection(uint32_t now) {
@@ -85,12 +102,17 @@ static void showConnection(uint32_t now) {
 
 // The server's address: an mDNS lookup for "<name>.local", else an IP address or DNS name.
 static bool resolveServer(IPAddress& address) {
+#if defined(ESP8266)
+  // This core's normal lookup also finds ".local" names.
+  return WiFi.hostByName(MQTT_HOST, address, 2000) == 1;
+#else
   char name[64];
   if (sensorboard::mdnsName(name, sizeof name, MQTT_HOST)) {
     address = MDNS.queryHost(name, 2000);
     return address != IPAddress(0, 0, 0, 0);
   }
   return WiFi.hostByName(MQTT_HOST, address) == 1;
+#endif
 }
 
 static void connectServer() {
@@ -121,7 +143,11 @@ void setup() {
   if (!checkConfig()) return;
 
   for (size_t i = 0; i < sensorCount; i++) {
+#if defined(ESP8266)
+    pinMode(sensorPins[i].pin, sensorPins[i].pin == 16 ? INPUT : INPUT_PULLUP);  // 16 has no pull-up
+#else
     pinMode(sensorPins[i].pin, INPUT_PULLUP);
+#endif
     detectors[i] = new PassDetector(SENSOR_STABLE_MS, SENSOR_HOLDOFF_MS);
     Serial.printf("Sensor %d on pin %d\n", sensorPins[i].number, sensorPins[i].pin);
   }
@@ -129,6 +155,9 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+#if defined(ESP8266)
+  network.setTimeout(2000);  // milliseconds; the same for making the connection
+#endif
   mqtt.setSocketTimeout(2);  // seconds; keeps a reconnect from blocking the sensors long
   mqtt.setKeepAlive(15);
 }
@@ -141,10 +170,14 @@ void loop() {
     return;
   }
 
-  static bool mdnsStarted = false;
+  static bool wifiShown = false;
   if (WiFi.status() == WL_CONNECTED) {
-    if (!mdnsStarted) {
-      mdnsStarted = MDNS.begin(BOARD_NAME);
+    if (!wifiShown) {
+#if defined(ESP8266)
+      wifiShown = true;
+#else
+      wifiShown = MDNS.begin(BOARD_NAME);
+#endif
       Serial.print("Wifi connected, IP ");
       Serial.println(WiFi.localIP());
     }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds and runs the logic tests on this computer (no ESP32 needed).
+# Builds and runs the logic tests on this computer (no board needed).
 set -e
 cd "$(dirname "$0")"
 out="${TMPDIR:-/tmp}/sensor-board-logic-test"
