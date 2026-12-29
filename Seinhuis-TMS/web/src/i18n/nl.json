@@ -142,7 +142,7 @@
   "refusedMirror": "Alleen een wissel kan worden gespiegeld.",
   "refusedGridSize": "Het raster is 4 tot 64 vakken per zijde.",
   "refusedShrink": "Er staat nog iets buiten de nieuwe maat.",
-  "modeLights": "Lampen en seinen",
+  "modeLights": "Baangebonden",
   "toolLamp": "Lamp",
   "toolSignal": "Sein",
   "toolSensor": "Sensor",

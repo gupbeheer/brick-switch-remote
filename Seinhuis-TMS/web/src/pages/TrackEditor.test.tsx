@@ -80,8 +80,8 @@ describe('TrackEditor', () => {
   });
 
   it.each([
-    ['en', ['Track', 'Blocks', 'Stop points', 'Links', 'Lights']],
-    ['nl', ['Spoor', 'Blokken', 'Stoppunten', 'Wissels toewijzen', 'Lampen en seinen']],
+    ['en', ['Track', 'Blocks', 'Stop points', 'Links', 'Trackside']],
+    ['nl', ['Spoor', 'Blokken', 'Stoppunten', 'Wissels toewijzen', 'Baangebonden']],
   ])('has five modes in %s, the current one pressed', (language, names) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     editor();
@@ -427,7 +427,7 @@ describe('TrackEditor', () => {
 
   it('places a lamp for one of the configured lights', () => {
     const { send } = editor();
-    click('Lights');
+    click('Trackside');
     expect(button('Lamp').getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('Tap a square, then choose a light.')).toBeTruthy();
     tap(0, 0);
@@ -445,7 +445,7 @@ describe('TrackEditor', () => {
 
   it('places a signal with a direction on track', () => {
     const { send } = editor(layout([straight, { ...straight, x: 2 }]));
-    click('Lights');
+    click('Trackside');
     click('Signal');
     expect(screen.getByText('Tap a square, then choose a signal.')).toBeTruthy();
     tap(0, 0);
@@ -475,7 +475,7 @@ describe('TrackEditor', () => {
 
   it('keeps the grid in place while choosing lamps and signals', () => {
     editor(layout([straight]));
-    click('Lights');
+    click('Trackside');
     const grid = () => screen.getByRole('group', { name: 'Track drawing' });
     const above = () => {
       const all = [...grid().parentElement!.children];
@@ -511,7 +511,7 @@ describe('TrackEditor', () => {
     expect(screen.getByText(count)).toBeTruthy();
     expect(screen.getByText('Remove or replace the missing lamps, signals and sensors first')).toBeTruthy();
     expect(button('Save').disabled).toBe(true);
-    click('Lights');
+    click('Trackside');
     click(tool);
     tap(1, 1);
     pick(list, 'None');
@@ -533,7 +533,7 @@ describe('TrackEditor', () => {
     const send = vi.fn();
     render(<TrackEditor state={current} send={send} serverError={null} />);
     const mark = () => document.querySelector('[data-sensor="g1"]');
-    click('Lights');
+    click('Trackside');
     click('Sensor');
     expect(screen.getByText('Tap plain track in a block, then choose a sensor.')).toBeTruthy();
     tap(0, 0);
@@ -564,7 +564,7 @@ describe('TrackEditor', () => {
     expect(screen.getByText('Missing sensors: 1')).toBeTruthy();
     expect(screen.getByText('Remove or replace the missing lamps, signals and sensors first')).toBeTruthy();
     expect(button('Save').disabled).toBe(true);
-    click('Lights');
+    click('Trackside');
     click('Sensor');
     tap(1, 1);
     pick('Sensor', 'None');

@@ -371,7 +371,7 @@ Nothing is saved until you press **Save**. **Undo**, **Redo** and **Discard**
 work on your changes.
 
 There are five modes: **Track**, **Blocks**, **Stop points**, **Links** and
-**Lights**.
+**Trackside**.
 
 ### Track
 
@@ -482,7 +482,7 @@ Example: show **Go** when **Block** "Station" is **Free**.
 
 ### Putting them in the drawing
 
-In **Settings** > **Layout** > **Drawing**, choose **Lights**.
+In **Settings** > **Layout** > **Drawing**, choose **Trackside**.
 
 - **Lamp**: tap any square, then choose a light.
 - **Signal**: tap a square with track, choose a signal, then choose the
@@ -684,7 +684,7 @@ For hall sensors on an ESP32, the parts, wiring and firmware are in
 
 1. Choose **Settings** > **Layout** > **Sensors** > **New sensor**. Type a name,
    choose the **Device**, fill in the fields and press **Add**.
-2. Go to **Settings** > **Layout** > **Drawing**, choose **Lights** and then
+2. Go to **Settings** > **Layout** > **Drawing**, choose **Trackside** and then
    **Sensor**.
 3. Tap a square with straight or curved track that is in a block. Then choose
    the sensor. Press **Save**.
@@ -844,7 +844,7 @@ right and top to bottom, as in the editor. `1, 1` is the top left square.
 | *train* did not pass sensor *name* | See [Lost trains](#lost-trains). |
 | *block* is not held by *train* | Place a lost train in one of the blocks it still holds. |
 | Sensor *name* saw a train no plan expects. Every train is stopped. | See [A hit that nobody expects](#a-hit-that-nobody-expects). Place the trains that were moving again. |
-| Sensor *name* is not on the track drawing | Draw it under **Lights** > **Sensor**, or delete it. |
+| Sensor *name* is not on the track drawing | Draw it under **Trackside** > **Sensor**, or delete it. |
 
 ### Saving
 
@@ -857,7 +857,7 @@ right and top to bottom, as in the editor. `1, 1` is the top left square.
 | light *name* follows this | Change that light's **Follow** first. |
 | signal *name* uses this | Change or delete that signal first. |
 | Unlink or relink the missing switches first | A linked switch was deleted. Fix it under **Links**. |
-| Remove or replace the missing lamps, signals and sensors first | Fix them under **Lights**. |
+| Remove or replace the missing lamps, signals and sensors first | Fix them under **Trackside**. |
 | sensor is used in the track layout | Remove it from the drawing and save first. |
 | sensor *name* at 4, 2 is not on plain track in a block | Move it to straight or curved track in a block. |
 | board b1 sensor 3 is used twice | Give one sensor another **Sensor number**. |
