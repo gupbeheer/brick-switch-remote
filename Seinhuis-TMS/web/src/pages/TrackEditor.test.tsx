@@ -602,14 +602,14 @@ describe('Settings', () => {
   it('shows the editor on the Drawing row', () => {
     render(<Settings state={state()} send={vi.fn()} serverError={null} />);
     expect(screen.queryByRole('group', { name: 'Track drawing' })).toBeNull();
-    open('Drawing');
+    open('Rows under Layout', 'Drawing');
     expect(screen.getByRole('group', { name: 'Track drawing' })).toBeTruthy();
   });
 
   it('asks before another row drops unsaved changes', () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
     render(<Settings state={state()} send={vi.fn()} serverError={null} />);
-    open('Drawing');
+    open('Rows under Layout', 'Drawing');
     tap(0, 0);
     open('Hardware');
     expect(tracks(0, 0)).toBe(1);

@@ -53,7 +53,8 @@ System (Systeem)
 - Every driver is listed, so a hub can be searched for before any device exists.
 - A row without a name uses the same "unnamed" text the forms use now.
 - A group row (Hardware, Layout, Switches, Trains, …) folds open and closed.
-  All groups start open. Clicking a group row also selects it.
+  All groups start folded; selecting a row unfolds the groups above it. Clicking a
+  group row selects it, without folding it open or closed.
 - Every row has an icon for its kind in front of its label. The rows that add an
   item (New device, New switch, …) have a plus and blue text instead, and are
   smaller because they are rarely used; also as links in an overview. A line shows which rows are under a group.

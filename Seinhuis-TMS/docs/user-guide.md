@@ -142,10 +142,10 @@ The top of the page shows **Connected** when all is well. It has two pages,
 **Settings** has a list on the left: **Hardware**, **Layout** (with **Drawing**,
 **Switches**, **Lights**, **Signals** and **Sensors**), **Trains** and
 **System**. Choose a row and it is shown on the right. Each device, switch,
-light, signal, sensor and train has its own row. The small arrow before a row
-folds the rows under it away. What you typed stays when you choose another row,
-as long as you stay on **Settings**. On a narrow screen, such as a phone, you
-see the list or the chosen row; **← Back** returns to the list.
+light, signal, sensor and train has its own row. The list starts
+folded; the small arrow before a row shows the rows under it, or folds them away.
+What you typed stays when you choose another row, as long as you stay on
+**Settings**. On a narrow screen, such as a phone, you see the list or the chosen row; **← Back** returns to the list.
 
 ### The PIN
 

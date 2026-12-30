@@ -11,11 +11,11 @@ interface Props {
   onSelect: (id: Selection) => void;
 }
 
-function Rows({ rows, selected, onSelect, folded, onFold }: Props & { folded: Set<Selection>; onFold: (id: Selection) => void }) {
+function Rows({ rows, selected, onSelect, unfolded, onFold }: Props & { unfolded: Set<Selection>; onFold: (id: Selection) => void }) {
   return (
     <ul>
       {rows.map((row) => {
-        const open = !folded.has(row.id);
+        const open = unfolded.has(row.id);
         return (
           <li key={row.id}>
             <div className="tree-row">
@@ -43,7 +43,7 @@ function Rows({ rows, selected, onSelect, folded, onFold }: Props & { folded: Se
               </button>
             </div>
             {row.children && open && (
-              <Rows rows={row.children} selected={selected} onSelect={onSelect} folded={folded} onFold={onFold} />
+              <Rows rows={row.children} selected={selected} onSelect={onSelect} unfolded={unfolded} onFold={onFold} />
             )}
           </li>
         );
@@ -53,24 +53,24 @@ function Rows({ rows, selected, onSelect, folded, onFold }: Props & { folded: Se
 }
 
 export function SettingsTree({ rows, selected, onSelect, hidden }: Props & { hidden?: boolean }) {
-  // All groups start open.
-  const [folded, setFolded] = useState<Set<Selection>>(() => new Set());
+  // All groups start folded.
+  const [unfolded, setUnfolded] = useState<Set<Selection>>(() => new Set());
   // A newly selected row is unfolded to, so its mark can be seen; folding it away again stays possible.
   const [seen, setSeen] = useState(selected);
   if (seen !== selected) {
     setSeen(selected);
     const above = pathTo(rows, selected).slice(0, -1);
-    if (above.some((id) => folded.has(id))) setFolded(new Set([...folded].filter((id) => !above.includes(id))));
+    if (above.some((id) => !unfolded.has(id))) setUnfolded(new Set([...unfolded, ...above]));
   }
   const fold = (id: Selection) =>
-    setFolded((old) => {
+    setUnfolded((old) => {
       const next = new Set(old);
       if (!next.delete(id)) next.add(id);
       return next;
     });
   return (
     <nav className="tree" aria-label={t('settingsSections')} hidden={hidden}>
-      <Rows rows={rows} selected={selected} onSelect={onSelect} folded={folded} onFold={fold} />
+      <Rows rows={rows} selected={selected} onSelect={onSelect} unfolded={unfolded} onFold={fold} />
     </nav>
   );
 }

@@ -72,10 +72,19 @@ const change = (scope: ReturnType<typeof form>, label: string, value: string) =>
   fireEvent.change(scope.getByLabelText(label), { target: { value } });
 const field = (name: string, label: string) => form(name).getByLabelText(label) as HTMLInputElement;
 const submit = (name: string) => fireEvent.submit(screen.getByRole('form', { name }));
-// The tree on the left, in either language: clicks its rows in turn.
+// The tree on the left, in either language.
 const sections = () => screen.getByRole('navigation', { name: /^(Settings sections|Onderdelen van de instellingen)$/ });
+/** Unfolds every group of the tree, which starts folded. */
+const unfold = () => {
+  for (let folds; (folds = within(sections()).queryAllByRole('button', { expanded: false })).length > 0; )
+    folds.forEach((fold) => fireEvent.click(fold));
+};
+/** Clicks rows of the tree in turn, wherever they are. */
 const open = (...names: string[]) =>
-  names.forEach((name) => fireEvent.click(within(sections()).getByRole('button', { name })));
+  names.forEach((name) => {
+    unfold();
+    fireEvent.click(within(sections()).getByRole('button', { name }));
+  });
 
 describe('Settings hardware', () => {
   beforeEach(() => void vi.spyOn(navigator, 'language', 'get').mockReturnValue('en'));
@@ -1218,6 +1227,7 @@ describe('Settings tree', () => {
 
   it('adds a device with MQTT chosen from New device under MQTT', () => {
     const send = settings();
+    unfold();
     const mqtt = row('MQTT board').closest('li')!;
     fireEvent.click(within(mqtt as HTMLElement).getByRole('button', { name: 'New device' }));
     expect((field('Add device', 'Driver') as unknown as HTMLSelectElement).value).toBe('mqtt');
@@ -1319,8 +1329,19 @@ describe('Settings tree', () => {
     expect(scroll).toHaveBeenCalledTimes(2);
   });
 
+  it('starts with every group folded, also inside a group that is unfolded', () => {
+    settings();
+    const folds = () => within(sections()).getAllByRole('button', { name: /^Rows under / });
+    const rows = () => within(sections()).getAllByRole('button').filter((button) => !button.hasAttribute('aria-expanded'));
+    expect(rows().map((button) => button.textContent)).toEqual(['Hardware', 'Layout', 'Trains', 'System']);
+    fireEvent.click(folds()[1]!);
+    expect(within(sections()).getByRole('button', { name: 'Switches' })).toBeTruthy();
+    expect(within(sections()).queryByRole('button', { name: 'Yard entry' })).toBeNull();
+  });
+
   it('folds a group away and open again', () => {
     settings();
+    unfold();
     const fold = within(row('Trains').closest('li') as HTMLElement).getByRole('button', { expanded: true });
     expect(within(sections()).getByRole('button', { name: 'New train' })).toBeTruthy();
     fireEvent.click(fold);
@@ -1333,6 +1354,7 @@ describe('Settings tree', () => {
   it('has a Dutch tree and overviews', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
     settings();
+    unfold();
     const tree = within(screen.getByRole('navigation', { name: 'Onderdelen van de instellingen' }));
     for (const name of ['Hardware', 'Baan', 'Tekening', 'Wissels', 'Lampen', 'Seinen', 'Sensoren', 'Treinen', 'Systeem', 'Veiligheidsmarge', 'Pincode']) {
       expect(tree.getByRole('button', { name })).toBeTruthy();
