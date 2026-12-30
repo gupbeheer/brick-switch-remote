@@ -26,7 +26,7 @@ orientation set) and as STL. `switch-drive-*.3mf` holds all parts together.
 | `lid` | 3 | 25% | about 12 g | 78.8 x 40.3 x 33.8 |
 | `slider` (yellow) | 4 | 60% | about 3 g | 33.8 x 20.8 x 14.4 |
 
-PETG, 0.2 mm layers, no supports.
+PETG, 0.2 mm layers, no supports, cross hatch infill (set in the 3MF for Bambu Studio).
 
 - In Bambu Studio, walls and infill are under Objects > Layers > Range.
 - The 3MF has one color. For a yellow slider, assign a second filament to the

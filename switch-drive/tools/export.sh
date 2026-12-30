@@ -19,6 +19,7 @@ make_file() { # make_file FILE options...
     echo "FAILED: $out" >&2; grep -E 'ERROR|FAIL' "$work/log.txt" >&2 || tail -n 15 "$work/log.txt" >&2
     exit 1
   fi
+  if [ "${out##*.}" = 3mf ]; then python3 "$here/set-infill-pattern.py" "$new"; fi
   mv "$new" "$out"
   echo "ok  ${out#"$target"/}"
 }

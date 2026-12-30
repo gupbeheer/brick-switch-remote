@@ -14,7 +14,7 @@
 - `source/`: text files of the design in the Partdown CAD language. `main.asm.txt` is the entry point, `*.part.txt` the parts, `*.test.txt` the strength calculations, `*.tab.txt` the Try it and Build it tabs.
 - `print-files/left` and `/right`: a 3MF and an STL per part, and everything together in `switch-drive-*.3mf`.
 - `step/left` and `/right`: the same parts as STEP, plus `assembly-*.step` with motor and track included.
-- `tools/`: `cad` runs the local 3D Builds program, `export.sh` rebuilds all files.
+- `tools/`: `cad` runs the local 3D Builds program, `export.sh` rebuilds all files, `set-infill-pattern.py` sets cross hatch in the 3MF files (both exports run it; needs Python 3).
 - `.3d-builds/`: that program itself, not in git.
 - Left out of `source/`: `*.mesh.txt` and `*.stress.txt` (computed output).
 
@@ -22,7 +22,7 @@
 Via claude.ai:
 1. Open the design and change a dimension under Parts, or ask Claude there for the change.
 2. Check that "Track switch" is set correctly: 0 is right, 1 is left.
-3. Download the print files from Build it > Parts and put them in `print-files/`, renamed to the names used here.
+3. Download the print files from Build it > Parts and put them in `print-files/`, renamed to the names used here. Run `tools/set-infill-pattern.py` on the 3MF files: the design itself cannot set a pattern.
 4. Update `source/`, `step/` and this file, so everything belongs to the same version.
 
 In Claude Code:
@@ -43,7 +43,7 @@ In Claude Code:
 - The licenses of the components used are in the `THIRD_PARTY_NOTICES.txt` files there.
 
 ## Parts and print settings
-Bambu Lab P2S with AMS 2 Pro, PETG, 0.2 mm layers, no supports. The 3MF holds walls, infill and orientation; an STL only shape and orientation.
+Bambu Lab P2S with AMS 2 Pro, PETG, 0.2 mm layers, no supports. The 3MF holds walls, infill (cross hatch) and orientation; an STL only shape and orientation.
 
 | Part | Walls | Infill | PETG | Size on the bed (mm) |
 |---|---|---|---|---|
