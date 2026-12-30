@@ -136,8 +136,9 @@ On the same computer, use `localhost`. On a phone or tablet on the same network,
 use the address with `.local` or the number (IP address). Other names, such as
 `pi.lan` from your router, do not work.
 
-The top of the page shows **Connected** when all is well. It has two pages,
-**Drive** and **Settings**, and a red **Emergency stop** button.
+The top of the page has a red **Emergency stop** button. The button with three lines
+(**Menu**) lets you choose between two pages, **Drive** and **Settings**. Below that
+the page shows **Connected** when all is well.
 
 **Settings** has a list on the left: **Hardware**, **Layout** (with **Drawing**,
 **Switches**, **Lights**, **Signals** and **Sensors**), **Trains** and
@@ -501,7 +502,11 @@ The third tool here, **Sensor**, is described in [Sensors](#9-sensors).
 
 ### Using the Drive page
 
-The drawing is at the top. Below it are the trains, lights and signals.
+The drawing is at the top. Below it are the trains, lights and signals. The title,
+the **Emergency stop** and the drawing stay on the screen while you scroll. The
+drawing takes at most half the height of the window; **Fit** makes all of it fit in
+that. In a very low window, such as a phone on its side, it scrolls along with the
+page.
 
 - Tap a switch in the drawing to throw it. If its position is unknown, choose
   **Straight** or **Turn**. After a restart, all motor switches are unknown.
@@ -803,8 +808,9 @@ The speed error is forgotten when the server restarts.
 
 ## 10. Troubleshooting
 
-Errors appear as red bars at the top of the page. Press **Dismiss** to close
-one. Some start with "Error:".
+Errors appear as red bars under the **Emergency stop**, over the page, so you see
+them wherever you have scrolled to. A lost connection shows there too, until it is
+back. Press **Dismiss** to close an error. Some start with "Error:".
 
 Positions like `4, 2` in messages name a square: cells are counted from 1, left to
 right and top to bottom, as in the editor. `1, 1` is the top left square.
@@ -816,6 +822,7 @@ right and top to bottom, as in the editor. `1, 1` is the top left square.
 | The page does not open | Is the server running? Is your phone on the same network? Did you run `npm run build:web`? |
 | **Connection lost. Reconnecting…** right from the start | Open the page with `.local` or the IP address, not another name. |
 | **Connection lost. Reconnecting…** later | Check that the server still runs. |
+| **The server has stopped.** | Someone stopped the server, or it ran into an error. Start it again; the page connects by itself. |
 | wrong PIN | Try again. |
 | too many wrong PINs, try again later | Wait a minute. |
 | PIN required | Type the PIN. |

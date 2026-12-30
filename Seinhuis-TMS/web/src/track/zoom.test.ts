@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fitScale, loadZoom, saveZoom, zoomIn, zoomOut } from './zoom.ts';
+import { fitScale, loadZoom, saveZoom, zoomIn, zoomOut, pinnedHeight } from './zoom.ts';
 
 function memoryStorage(): Storage {
   const items = new Map<string, string>();
@@ -59,5 +59,14 @@ describe('remembered zoom', () => {
     vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
     expect(() => saveZoom('fit')).not.toThrow();
     expect(loadZoom()).toBe(1);
+  });
+});
+
+describe('pinnedHeight', () => {
+  it('is half the window, less when the header leaves little room, and null when there is too little', () => {
+    expect(pinnedHeight(1000, 150)).toBe(500);
+    // A phone: 516 px below the header, of which the page keeps 40 %.
+    expect(pinnedHeight(812, 296)).toBe(309);
+    expect(pinnedHeight(375, 150)).toBeNull();
   });
 });

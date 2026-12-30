@@ -291,6 +291,8 @@ describe('DriveTrack', () => {
     click('Zoom out');
     expect([width(), stored.get('seinhuis-tms.zoom')]).toEqual([4 * 36, '0.75']);
     vi.stubGlobal('innerWidth', 800);
+    vi.stubGlobal('innerHeight', 2000);
+    fireEvent(window, new Event('resize'));
     click('Fit');
     expect([width(), stored.get('seinhuis-tms.zoom')]).toEqual([800, 'fit']);
   });
@@ -310,12 +312,46 @@ describe('DriveTrack', () => {
       },
     );
     vi.stubGlobal('innerWidth', 600);
+    // High enough for the width to decide.
+    vi.stubGlobal('innerHeight', 2000);
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => areaWidth);
     drawing();
     expect(width()).toBe(600);
     areaWidth = 320;
     act(() => resize());
     expect(width()).toBe(320);
+  });
+
+  describe('kept on the screen', () => {
+    const pinned = () => document.querySelector<HTMLElement>('[data-pinned]');
+    const area = () => cell(1, 1).closest('svg')!.closest<HTMLElement>('[data-area]')!;
+
+    it('takes at most half the window, and Fit fits in that', () => {
+      vi.stubGlobal('innerWidth', 800);
+      vi.stubGlobal('innerHeight', 600);
+      stored.set('seinhuis-tms.zoom', 'fit');
+      drawing();
+      expect(pinned()!.style.position).toBe('sticky');
+      expect(area().style.maxHeight).toBe('300px');
+      // 4 columns and 3 rows: the height decides.
+      expect(width()).toBe(400);
+    });
+
+    it('scrolls with the page in a low window', () => {
+      vi.stubGlobal('innerHeight', 300);
+      drawing();
+      expect(pinned()).toBeNull();
+      expect(area().style.maxHeight).toBe('');
+      vi.stubGlobal('innerHeight', 800);
+      fireEvent(window, new Event('resize'));
+      expect(pinned()).toBeTruthy();
+    });
+
+    it('asks for a position next to the drawing, so that it shows too', () => {
+      drawing([{ ...manual, manualPosition: null }]);
+      tap(2, 1);
+      expect(pinned()!.contains(button('Straight'))).toBe(true);
+    });
   });
 
   it('leaves a switch card on the Drive page only for switches that are not in the drawing', () => {

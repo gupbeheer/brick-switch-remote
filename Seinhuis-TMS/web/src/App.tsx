@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SPEED_UPS } from '../../server/src/engine/scaledClock.ts';
 import { EmergencyStop } from './components/EmergencyStop.tsx';
+import { PageMenu } from './components/PageMenu.tsx';
+import type { Page } from './components/PageMenu.tsx';
 import { t } from './i18n/i18n.ts';
 import { Drive } from './pages/Drive.tsx';
 import { Settings } from './pages/Settings.tsx';
@@ -30,7 +32,7 @@ function Alert({ text, onDismiss }: { text: string; onDismiss?: () => void }) {
 
 export function App() {
   const { state, receivedAt, status, send, error, clearError, pinChanged } = useServer();
-  const [page, setPage] = useState<'drive' | 'settings'>('drive');
+  const [page, setPage] = useState<Page>('drive');
   /** The train whose plan Settings opens at; null for its first page. */
   const [planOf, setPlanOf] = useState<string | null>(null);
   const [stops, setStops] = useState(0);
@@ -51,36 +53,48 @@ export function App() {
     if (status === 'open' || status === 'authRequired') setStopNotSent(false);
   }, [status]);
 
+  function choosePage(name: Page): void {
+    // Leaving the settings can drop a track draft.
+    if (name !== page && page === 'settings' && !mayLeaveEditor()) return;
+    setPlanOf(null);
+    setPage(name);
+    // The menu is also there halfway down a page.
+    if (name !== page) window.scrollTo({ top: 0 });
+  }
+
   return (
     <>
       <header>
         <div className="bar">
+          {status !== 'authRequired' && <PageMenu page={page} onChoose={choosePage} />}
           <div className="title">
             <h1>Seinhuis TMS</h1>
           </div>
           <EmergencyStop send={emergencyStop} />
+        </div>
+        {/* Over the page, so that they are seen wherever it is scrolled to. */}
+        <div className="notices">
+          {stopNotSent && <Alert text={t('stopNotSent')} />}
+          {status === 'closed' && <Alert text={t('statusClosed')} />}
+          {error !== null && <Alert text={t('serverError', { message: error })} onDismiss={clearError} />}
+          {status !== 'authRequired' &&
+            state?.errors.map((message, index) => (
+              <Alert
+                key={`${index}:${message}`}
+                // What the server says last, in `shutdown.ts`.
+                text={message === 'shutdown' ? t('serverStopped') : message}
+                // Only the server can drop its messages.
+                onDismiss={status === 'open' ? () => send({ type: 'dismissError', index }) : undefined}
+              />
+            ))}
+        </div>
+      </header>
+      {/* Scrolls away, to leave room for the page. */}
+      <div className="strip">
+        <div className="bar">
           <p className="status" role="status">
             {t(STATUS[status])}
           </p>
-          {status !== 'authRequired' && (
-            <nav>
-              {(['drive', 'settings'] as const).map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-pressed={page === name}
-                  onClick={() => {
-                    // Leaving the settings can drop a track draft.
-                    if (name !== page && page === 'settings' && !mayLeaveEditor()) return;
-                    setPlanOf(null);
-                    setPage(name);
-                  }}
-                >
-                  {t(name)}
-                </button>
-              ))}
-            </nav>
-          )}
           {state?.simulation && status !== 'authRequired' && (
             <div className="testmode">
               <p>{t('testMode')}</p>
@@ -100,10 +114,8 @@ export function App() {
             </div>
           )}
         </div>
-      </header>
+      </div>
       <main>
-        {stopNotSent && <Alert text={t('stopNotSent')} />}
-        {error !== null && <Alert text={t('serverError', { message: error })} onDismiss={clearError} />}
         {status === 'authRequired' ? (
           <form
             className="card"
@@ -124,9 +136,6 @@ export function App() {
         ) : (
           state && (
             <>
-              {state.errors.map((message, index) => (
-                <Alert key={`${index}:${message}`} text={message} onDismiss={() => send({ type: 'dismissError', index })} />
-              ))}
               <fieldset disabled={status !== 'open'}>
                 {page === 'drive' ? (
                   <Drive

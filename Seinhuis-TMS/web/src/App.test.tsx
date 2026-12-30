@@ -25,6 +25,12 @@ class MockSocket {
   close(): void {}
 }
 
+/** Chooses a page in the menu. */
+function goTo(name: string): void {
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('button', { name }));
+}
+
 describe('App on the PIN screen', () => {
   beforeEach(() => {
     vi.stubGlobal('WebSocket', MockSocket);
@@ -40,6 +46,7 @@ describe('App on the PIN screen', () => {
     render(<App />);
     act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'authRequired' }) }));
     expect(screen.getByLabelText('PIN')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Menu' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Emergency stop' }));
     fireEvent.keyDown(document.body, { key: ' ', code: 'Space' });
     expect(MockSocket.last.sent).toEqual([{ type: 'stopAll' }, { type: 'stopAll' }]);
@@ -85,17 +92,17 @@ describe('App with unsaved track changes', () => {
     const grid = () => screen.queryByRole('group', { name: 'Track drawing' });
     const placed = () => grid()!.querySelector('[data-cell="0,0"] [data-path]');
 
-    click('Settings');
+    goTo('Settings');
     click('Rows under Layout');
     click('Drawing');
     fireEvent.click(grid()!.querySelector('[data-cell="0,0"]')!);
-    click('Settings');
+    goTo('Settings');
     expect(confirm).not.toHaveBeenCalled();
-    click('Drive');
+    goTo('Drive');
     expect(placed()).not.toBeNull();
-    click('Drive');
+    goTo('Drive');
     expect(grid()).toBeNull();
-    click('Settings');
+    goTo('Settings');
     click('Rows under Layout');
     click('Drawing');
     expect(placed()).toBeNull();
@@ -140,8 +147,8 @@ describe('App from a train to its plan', () => {
     // The tree is unfolded to the train.
     expect(document.querySelector('.tree [aria-current="page"]')!.textContent).toBe('Blue');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Drive' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    goTo('Drive');
+    goTo('Settings');
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Hardware');
   });
 });
@@ -161,7 +168,7 @@ describe('App in test mode', () => {
     vi.unstubAllGlobals();
   });
 
-  const receive = (simulation: unknown) => {
+  const receive = (simulation: unknown, errors: string[] = []) => {
     const state = {
       config: {
         version: 5, devices: [], drivers: {}, switches: [], trains: [], lights: [], sensors: [], signals: [],
@@ -169,7 +176,7 @@ describe('App in test mode', () => {
       },
       layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
       drivers: [], devices: {}, found: {}, secretsSet: {}, speeds: {}, switchPositions: {}, lights: [], signals: [],
-      busy: [], sensorHits: {}, engine: { trains: {}, reserved: {} }, errors: [], simulation,
+      busy: [], sensorHits: {}, engine: { trains: {}, reserved: {} }, errors, simulation,
     };
     act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));
   };
@@ -192,8 +199,87 @@ describe('App in test mode', () => {
     ]);
     fireEvent.click(speedUps()[3]!);
     expect(MockSocket.last.sent).toEqual([{ type: 'setSpeedUp', factor: 10 }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    goTo('Settings');
     expect(banner()).not.toBeNull();
+  });
+
+  it('keeps only the menu, the title and the emergency stop in the header, which stays on the screen', () => {
+    render(<App />);
+    receive({ speedUp: 1 });
+    const header = within(screen.getByRole('banner'));
+    expect(header.getByRole('heading', { name: 'Seinhuis TMS' })).toBeTruthy();
+    expect(header.getAllByRole('button').map((item) => item.getAttribute('aria-label') ?? item.textContent)).toEqual(['Menu', 'Emergency stop']);
+    expect(header.queryByRole('status')).toBeNull();
+    expect(banner()).not.toBeNull();
+  });
+
+  it('shows messages in the header, so that they are seen halfway down a page', () => {
+    vi.useFakeTimers();
+    render(<App />);
+    receive(null, ['Hub lost']);
+    const header = within(screen.getByRole('banner'));
+    const texts = () => header.queryAllByRole('alert').map((item) => item.querySelector('span')!.textContent);
+    expect(texts()).toEqual(['Hub lost']);
+    fireEvent.click(header.getByRole('button', { name: 'Dismiss' }));
+    expect(MockSocket.last.sent).toEqual([{ type: 'dismissError', index: 0 }]);
+
+    act(() => MockSocket.last.onclose!());
+    expect(texts()).toEqual(['Connection lost. Reconnecting…', 'Hub lost']);
+    fireEvent.click(header.getByRole('button', { name: 'Emergency stop' }));
+    expect(texts()[0]).toBe('Not connected: the emergency stop cannot be sent.');
+    expect(within(document.querySelector('main')!).queryByRole('alert')).toBeNull();
+    // It connects again after a while.
+    act(() => vi.advanceTimersByTime(2000));
+    receive(null);
+    expect(texts()).toEqual([]);
+    vi.useRealTimers();
+  });
+
+  it.each([['en', 'The server has stopped.'], ['nl', 'De server is gestopt.']])('says that the server stopped (%s)', (language, text) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    render(<App />);
+    receive(null, ['shutdown']);
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText('shutdown')).toBeNull();
+  });
+
+  it('has no Dismiss without a connection: only the server can drop its messages', () => {
+    render(<App />);
+    receive(null, ['Hub lost']);
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy();
+    act(() => MockSocket.last.onclose!());
+    expect(screen.getByText('Hub lost')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  });
+
+  it('opens and closes the menu, with the current page pressed', () => {
+    render(<App />);
+    receive(null);
+    const toggle = screen.getByRole('button', { name: 'Menu' });
+    const menu = () => screen.queryByRole('navigation', { name: 'Menu' });
+    expect(menu()).toBeNull();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(within(menu()!).getAllByRole('button').map((item) => [item.textContent, item.getAttribute('aria-pressed')])).toEqual([
+      ['Drive', 'true'], ['Settings', 'false'],
+    ]);
+    fireEvent.click(toggle);
+    expect(menu()).toBeNull();
+
+    fireEvent.click(toggle);
+    fireEvent.keyDown(within(menu()!).getByRole('button', { name: 'Drive' }), { key: 'Escape' });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+
+    fireEvent.click(toggle);
+    fireEvent.pointerDown(document.querySelector('main')!);
+    expect(menu()).toBeNull();
+
+    goTo('Settings');
+    expect(menu()).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Hardware' })).toBeTruthy();
   });
 
   it('says it in Dutch', () => {

@@ -13,7 +13,7 @@ import { ASPECTS, nextAspect } from '../../../server/src/lights.ts';
 import type { Send } from '../useServer.ts';
 import { drawnBounds, TRAIN_COLORS, TrackDrawing, view } from './TrackDrawing.tsx';
 import type { HandSwitch, SymbolAction, TrainMarker } from './TrackDrawing.tsx';
-import { BASE_CELL_PX, fitScale, loadZoom, saveZoom, zoomIn, zoomOut } from './zoom.ts';
+import { BASE_CELL_PX, fitScale, loadZoom, pinnedHeight, saveZoom, zoomIn, zoomOut } from './zoom.ts';
 import type { Zoom } from './zoom.ts';
 
 const PIECE_KEYS: Record<SymbolKind, string> = {
@@ -32,19 +32,30 @@ const TOWARD_KEYS = [
   'toward.down', 'toward.downLeft', 'toward.left', 'toward.upLeft',
 ];
 
-/** The width of an element, or of the window while the element has none. */
-function useWidth() {
+/** The width of an element, or of the window while the element has none, and the height around it. */
+function useRoom() {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(0);
-  const measure = useCallback(() => setWidth(element?.clientWidth || window.innerWidth), [element]);
+  const [header, setHeader] = useState(headerBottom);
+  const [height, setHeight] = useState(window.innerHeight);
+  const measure = useCallback(() => {
+    setWidth(element?.clientWidth || window.innerWidth);
+    setHeader(headerBottom());
+    setHeight(window.innerHeight);
+  }, [element]);
   useEffect(() => {
     measure();
-    if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
+    window.addEventListener('resize', measure);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    if (element) observer?.observe(element);
+    const top = document.querySelector('header');
+    if (top) observer?.observe(top);
+    return () => {
+      window.removeEventListener('resize', measure);
+      observer?.disconnect();
+    };
   }, [element, measure]);
-  return { ref: setElement, element, width: width || window.innerWidth, measure };
+  return { ref: setElement, element, width: width || window.innerWidth, header, height, measure };
 }
 
 const FLASH_MS = 1000;
@@ -72,6 +83,8 @@ function useFlashing(hits: State['sensorHits']): ReadonlySet<string> {
 
 /** Room for the row numbers, left of the drawing. */
 const ROWS_PX = 28;
+/** Room for the column numbers, above it. */
+const COLUMNS_PX = 20;
 
 /** The numbers of the columns or rows, counted from 1 as in `cellLabel`. */
 function Axis({ axis, from, to, cellPx }: { axis: 'columns' | 'rows'; from: number; to: number; cellPx: number }) {
@@ -89,8 +102,11 @@ function Axis({ axis, from, to, cellPx }: { axis: 'columns' | 'rows'; from: numb
         fontWeight: 600,
         lineHeight: 1,
         background: '#f2f2f2',
-        // The row numbers stay in view when the drawing scrolls sideways.
-        ...(rows ? { position: 'sticky', left: 0, width: ROWS_PX, flex: 'none' } : { marginLeft: ROWS_PX, height: 20 }),
+        // The numbers stay in view when the drawing scrolls.
+        position: 'sticky',
+        ...(rows
+          ? { left: 0, width: ROWS_PX, flex: 'none' }
+          : { top: 0, zIndex: 1, paddingLeft: ROWS_PX, height: COLUMNS_PX }),
       }}
     >
       {Array.from({ length: to - from + 1 }, (_, index) => from + index + 1).map((number) => (
@@ -126,7 +142,7 @@ interface Props {
 export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, grid = false, onGrid, marked }: Props) {
   const { layout, switchPositions, busy } = state;
   const [zoom, setZoom] = useState<Zoom>(() => loadZoom());
-  const area = useWidth();
+  const area = useRoom();
   const flashing = useFlashing(state.sensorHits);
   /** The switch whose position is being asked. */
   const [asked, setAsked] = useState<{ x: number; y: number; switchId?: string } | null>(null);
@@ -140,12 +156,24 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, 
 
   useEffect(() => {
     if (!area.element || !marked) return;
-    const squares = [...area.element.querySelectorAll('[data-marked]')].map((square) => square.getBoundingClientRect());
+    const squares = [...area.element.querySelectorAll('[data-marked]')];
     if (squares.length === 0) return;
-    const [left, top] = [Math.min(...squares.map((s) => s.left)), Math.min(...squares.map((s) => s.top))];
-    const [right, bottom] = [Math.max(...squares.map((s) => s.right)), Math.max(...squares.map((s) => s.bottom))];
+    const around = () => {
+      const all = squares.map((square) => square.getBoundingClientRect());
+      return {
+        left: Math.min(...all.map((s) => s.left)), top: Math.min(...all.map((s) => s.top)),
+        right: Math.max(...all.map((s) => s.right)), bottom: Math.max(...all.map((s) => s.bottom)),
+      };
+    };
     const box = area.element.getBoundingClientRect();
-    if (left < box.left + ROWS_PX || right > box.right) area.element.scrollLeft += (left + right - box.left - box.right) / 2;
+    const before = around();
+    if (before.left < box.left + ROWS_PX || before.right > box.right) {
+      area.element.scrollLeft += (before.left + before.right - box.left - box.right) / 2;
+    }
+    if (before.top < box.top + COLUMNS_PX || before.bottom > box.bottom) {
+      area.element.scrollTop += (before.top + before.bottom - box.top - box.bottom) / 2;
+    }
+    const { top, bottom } = around();
     if (top < headerBottom() || bottom > window.innerHeight) {
       window.scrollTo({ top: box.top + window.scrollY - headerBottom() - 8 });
     }
@@ -323,7 +351,12 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, 
   const refusedDevice = refusedItem && findDevice(state, refusedItem.deviceId);
 
   const { minX, minY, maxX, maxY } = view(layout, true);
-  const fit = fitScale(maxX - minX + 1, area.width - (grid ? ROWS_PX : 0));
+  const maxHeight = pinnedHeight(area.height, area.header);
+  // All of the drawing: in the width, and in the height it may take.
+  const fit = Math.min(
+    fitScale(maxX - minX + 1, area.width - (grid ? ROWS_PX : 0)),
+    maxHeight === null ? Infinity : fitScale(maxY - minY + 1, maxHeight - (grid ? COLUMNS_PX : 0)),
+  );
   const cellPx = (zoom === 'fit' ? fit : zoom) * BASE_CELL_PX;
   const change = (next: Zoom) => {
     // Past the steps a button leaves Fit as it is; only the steps are remembered.
@@ -349,57 +382,69 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, 
           {t('drive.grid')}
         </button>
       </div>
-      <div ref={area.ref} style={{ overflow: 'auto', margin: '8px 0' }}>
-        {grid && <Axis axis="columns" from={minX} to={maxX} cellPx={cellPx} />}
-        {/* As wide as the drawing, so that the row numbers stick all the way. */}
-        <div style={{ display: 'flex', width: 'max-content' }}>
-          {grid && <Axis axis="rows" from={minY} to={maxY} cellPx={cellPx} />}
-          <TrackDrawing
-            layout={layout}
-            cellPx={cellPx}
-            crop
-            grid={grid}
-            marked={new Set(marked?.cells.map(({ x, y }) => `${x},${y}`))}
-            positionOf={positionOf}
-            outlined={unready}
-            labelOf={labelOf}
-            onCellTap={tap}
-            lights={lights}
-            aspects={aspects}
-            // While placing, lamps and signals let a tap through to the cell.
-            lampAction={placing === null ? lampAction : undefined}
-            signalAction={placing === null ? signalAction : undefined}
-            shades={shades}
-            markers={markers}
-            flashing={flashing}
-            handSwitches={handSwitches}
-            stopPoints={placing === null ? undefined : stopPoints}
-            stopPointAction={placing === null ? undefined : placeAction}
-          />
-        </div>
-      </div>
-      {/* Below the drawing, so that no cell moves under the finger, and kept on the screen. */}
-      <div style={{ position: 'sticky', bottom: 0 }}>
-        {placing === null && refusedDevice && (
-          <p className="alert" role="alert">
-            {t('drive.deviceNotReady', { name: deviceName(refusedDevice) })}
-          </p>
-        )}
-        {placing === null && askedCell && (
-          <div className="card" role="group" aria-label={labelOf(askedCell)}>
-            <h3>{labelOf(askedCell)}</h3>
-            <div className="row">
-              {(['straight', 'turn'] as const).map((position) => (
-                <button key={position} type="button" onClick={() => choose(position)}>
-                  {t(position)}
-                </button>
-              ))}
-              <button type="button" onClick={() => setAsked(null)}>
-                {t('dismiss')}
-              </button>
+      {/* Stays below the header while the page scrolls; `contents` lets it scroll along. */}
+      <div
+        data-pinned={maxHeight === null ? undefined : ''}
+        style={
+          maxHeight === null
+            ? { display: 'contents' }
+            : { position: 'sticky', top: area.header, zIndex: 1, marginTop: 8, boxShadow: '0 1px 0 #767676' }
+        }
+      >
+        <div ref={area.ref} data-area style={{ overflow: 'auto', maxHeight: maxHeight ?? undefined, background: '#f2f2f2' }}>
+          {/* As wide as the drawing, so that the row numbers stick all the way. */}
+          <div style={{ width: 'max-content' }}>
+            {grid && <Axis axis="columns" from={minX} to={maxX} cellPx={cellPx} />}
+            <div style={{ display: 'flex' }}>
+              {grid && <Axis axis="rows" from={minY} to={maxY} cellPx={cellPx} />}
+              <TrackDrawing
+                layout={layout}
+                cellPx={cellPx}
+                crop
+                grid={grid}
+                marked={new Set(marked?.cells.map(({ x, y }) => `${x},${y}`))}
+                positionOf={positionOf}
+                outlined={unready}
+                labelOf={labelOf}
+                onCellTap={tap}
+                lights={lights}
+                aspects={aspects}
+                // While placing, lamps and signals let a tap through to the cell.
+                lampAction={placing === null ? lampAction : undefined}
+                signalAction={placing === null ? signalAction : undefined}
+                shades={shades}
+                markers={markers}
+                flashing={flashing}
+                handSwitches={handSwitches}
+                stopPoints={placing === null ? undefined : stopPoints}
+                stopPointAction={placing === null ? undefined : placeAction}
+              />
             </div>
           </div>
-        )}
+        </div>
+        {/* Below the drawing, so that no cell moves under the finger, and kept on the screen. */}
+        <div style={maxHeight === null ? { position: 'sticky', bottom: 0 } : undefined}>
+          {placing === null && refusedDevice && (
+            <p className="alert" role="alert">
+              {t('drive.deviceNotReady', { name: deviceName(refusedDevice) })}
+            </p>
+          )}
+          {placing === null && askedCell && (
+            <div className="card" role="group" aria-label={labelOf(askedCell)}>
+              <h3>{labelOf(askedCell)}</h3>
+              <div className="row">
+                {(['straight', 'turn'] as const).map((position) => (
+                  <button key={position} type="button" onClick={() => choose(position)}>
+                    {t(position)}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setAsked(null)}>
+                  {t('dismiss')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </>
   );

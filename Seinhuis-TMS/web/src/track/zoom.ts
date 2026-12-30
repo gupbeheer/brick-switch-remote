@@ -21,6 +21,18 @@ export function fitScale(columns: number, availablePx: number): number {
   return availablePx / (columns * BASE_CELL_PX);
 }
 
+/** Below this there is no room for a drawing that stays and a page that scrolls under it. */
+const MIN_ROOM_PX = 320;
+
+/**
+ * The most height the drawing may take while it stays on the screen, or null when it has to scroll
+ * with the page. Half the window, but a large header leaves the page at least 40 % of the rest.
+ */
+export function pinnedHeight(windowPx: number, headerPx: number): number | null {
+  const room = windowPx - headerPx;
+  return room < MIN_ROOM_PX ? null : Math.floor(Math.min(windowPx / 2, room * 0.6));
+}
+
 // A browser that blocks storage throws, already when `localStorage` is read.
 export function loadZoom(storage?: Storage): Zoom {
   try {
