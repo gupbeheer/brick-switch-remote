@@ -264,12 +264,163 @@ describe('Drive train plans and calibration', () => {
       ]);
     });
 
+    describe('the grid', () => {
+      const axes = () => document.querySelector('[data-axis="columns"]');
+      const toggle = (open: boolean) => {
+        const details = screen.getByText('Adjust times').closest('details')!;
+        details.open = open;
+        fireEvent(details, new Event('toggle'));
+      };
+
+      it('shows while the times are open', () => {
+        rendered(timed());
+        expect(axes()).toBeNull();
+        toggle(true);
+        expect(axes()).toBeTruthy();
+        expect(button('Grid')!.getAttribute('aria-pressed')).toBe('true');
+        toggle(false);
+        expect(axes()).toBeNull();
+      });
+
+      it('goes with the times when these disappear', () => {
+        const { update } = rendered(timed());
+        toggle(true);
+        update(timed({ place, run: 'calibrating' }));
+        expect(axes()).toBeNull();
+      });
+
+      it('stays when it was already on, and can be hidden while the times are open', () => {
+        rendered(timed());
+        fireEvent.click(button('Grid')!);
+        toggle(true);
+        toggle(false);
+        expect(axes()).toBeTruthy();
+        toggle(true);
+        fireEvent.click(button('Grid')!);
+        expect(axes()).toBeNull();
+      });
+
+      it('stays while the times of another train are open', () => {
+        const shown = timed();
+        shown.config.trains = [...shown.config.trains, { ...shown.config.trains[0], id: 't2', name: 'Blue' }];
+        rendered(shown);
+        const all = screen.getAllByText('Adjust times').map((item) => item.closest('details')!);
+        const set = (details: HTMLDetailsElement, open: boolean) => {
+          details.open = open;
+          fireEvent(details, new Event('toggle'));
+        };
+        set(all[0], true);
+        set(all[1], true);
+        set(all[0], false);
+        expect(axes()).toBeTruthy();
+        set(all[1], false);
+        expect(axes()).toBeNull();
+      });
+    });
+
+    describe('the squares of a time', () => {
+      const marked = () => [...document.querySelectorAll('[data-marked]')].map((item) => item.closest('[data-cell]')!.getAttribute('data-cell'));
+      const whole = 'Station: whole block, 2, 1 to 2, 1';
+      const label = (name = whole) => row(name).getByRole('button', { name });
+      const toggle = (open: boolean) => {
+        const details = screen.getByText('Adjust times').closest('details')!;
+        details.open = open;
+        fireEvent(details, new Event('toggle'));
+      };
+
+      it('light up on a tap, until the next tap', () => {
+        const { send } = rendered(timed());
+        toggle(true);
+        expect(marked()).toEqual([]);
+        fireEvent.click(label());
+        expect(marked()).toEqual(['1,0']);
+        expect(label().getAttribute('aria-pressed')).toBe('true');
+        const other = label('Station: up to the stop point, from 2, 1');
+        fireEvent.click(other);
+        expect([label(), other].map((item) => item.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+        fireEvent.click(other);
+        expect(marked()).toEqual([]);
+        expect(send).not.toHaveBeenCalled();
+      });
+
+      it('stay lit when the time is changed, and go out with the list', () => {
+        const { update } = rendered(timed());
+        toggle(true);
+        fireEvent.click(label());
+        const changed = timed();
+        changed.config.trains[0].timings[0].ms += 50;
+        update(changed);
+        expect(marked()).toEqual(['1,0']);
+        toggle(false);
+        expect(marked()).toEqual([]);
+        toggle(true);
+        expect(marked()).toEqual([]);
+        fireEvent.click(label());
+        update(timed({ place, run: 'calibrating' }));
+        expect(marked()).toEqual([]);
+      });
+
+      it('scroll into view only when they are not', () => {
+        const scrollTo = vi.fn();
+        vi.stubGlobal('scrollTo', scrollTo);
+        let top = 100;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, top, 48, 48));
+        rendered(timed());
+        toggle(true);
+        fireEvent.click(label());
+        expect(scrollTo).not.toHaveBeenCalled();
+        fireEvent.click(label());
+        top = -300;
+        fireEvent.click(label());
+        expect(scrollTo).toHaveBeenCalledTimes(1);
+        // Another time about the same square.
+        fireEvent.click(label('Station: up to the stop point, from 2, 1'));
+        expect(scrollTo).toHaveBeenCalledTimes(2);
+        vi.unstubAllGlobals();
+      });
+    });
+
     it('is not there without times or while calibrating', () => {
       drive(shownTrain({ place }));
       expect(screen.queryByText('Adjust times')).toBeNull();
       cleanup();
       drive(timed({ place, run: 'calibrating' }));
       expect(screen.queryByText('Adjust times')).toBeNull();
+    });
+  });
+
+  describe('the plan', () => {
+    const panel = () => screen.queryByText('Plan')?.closest('details') ?? null;
+    const lines = () => within(panel()!).getAllByRole('listitem', { hidden: true });
+
+    it('lists the steps, with only the one that runs in bold', () => {
+      const { update } = rendered(shownTrain({ place }));
+      expect(lines().map((line) => line.textContent)).toEqual(['wait 5 s', 'drive to Station', 'reverse']);
+      const bold = () => lines().flatMap((line, index) => (line.querySelector('strong') ? [index] : []));
+      const current = () => lines().map((line) => line.getAttribute('aria-current'));
+      expect(bold()).toEqual([]);
+      update(shownTrain({ place, run: 'plan', step: 1 }));
+      expect(bold()).toEqual([1]);
+      expect(current()).toEqual([null, 'step', null]);
+      update(shownTrain({ place, run: 'paused', step: 2 }));
+      expect(bold()).toEqual([2]);
+    });
+
+    it('says when it repeats, and is not there without a plan', () => {
+      const shown = shownTrain();
+      const { update } = rendered(shown);
+      expect(within(panel()!).queryByText('Repeat')).toBeNull();
+      update({ ...shown, config: { ...shown.config, plans: [{ trainId: 't1', steps, repeat: true }] } });
+      expect(within(panel()!).getByText('Repeat')).toBeTruthy();
+      update(shownTrain({}, { plan: false }));
+      expect(panel()).toBeNull();
+    });
+
+    it.each([[true, 'Edit plan for Red'], [false, 'New plan for Red']])('with plan %s, has a button to it: %s', (plan, name) => {
+      const onPlan = vi.fn();
+      render(<Drive state={shownTrain({}, { plan })} send={vi.fn()} stops={0} receivedAt={0} onPlan={onPlan} />);
+      fireEvent.click(button(name)!);
+      expect(onPlan.mock.calls).toEqual([['t1']]);
     });
   });
 

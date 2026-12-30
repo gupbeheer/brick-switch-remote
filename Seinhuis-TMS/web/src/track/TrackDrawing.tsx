@@ -54,6 +54,10 @@ interface Props {
   signalAction?: (signalId: string) => SymbolAction;
   /** Ids of the sensors drawn lit. */
   flashing?: ReadonlySet<string>;
+  /** Draws the lines between the squares darker. */
+  grid?: boolean;
+  /** Squares lit up, as `x,y`. */
+  marked?: ReadonlySet<string>;
 }
 
 export interface HandSwitch {
@@ -103,7 +107,8 @@ export function drawnBounds({ cells, lamps, signals, sensors }: Layout) {
   return usedBounds({ cells: [...cells, ...lamps, ...signals, ...sensors] as Cell[] });
 }
 
-function view(layout: Layout, crop: boolean) {
+/** The squares drawn, from the first to the last column and row. */
+export function view(layout: Layout, crop: boolean) {
   const used = crop ? drawnBounds(layout) : null;
   if (!used) return { minX: 0, minY: 0, maxX: layout.width - 1, maxY: layout.height - 1 };
   return {
@@ -374,7 +379,7 @@ function SignalSymbol(props: {
 export function TrackDrawing(props: Props) {
   const { layout, cellPx, crop, positionOf, outlined, markOpenEnds, selected, labelOf, stopPoints, onCellTap } = props;
   const { lights, aspects, lampAction, signalAction, stopPointAction, shades, markers, handSwitches } = props;
-  const { flashing } = props;
+  const { flashing, grid, marked } = props;
   const { minX, minY, maxX, maxY } = view(layout, crop);
   const columns = maxX - minX + 1;
   const rows = maxY - minY + 1;
@@ -401,7 +406,7 @@ export function TrackDrawing(props: Props) {
       viewBox={`${minX * SIZE} ${minY * SIZE} ${columns * SIZE} ${rows * SIZE}`}
       width={columns * cellPx}
       height={rows * cellPx}
-      style={{ display: 'block' }}
+      style={{ display: 'block', flex: 'none' }}
     >
       {squares.map(({ x, y }) => {
         const id = key({ x, y });
@@ -424,13 +429,16 @@ export function TrackDrawing(props: Props) {
               style: { cursor: 'pointer' },
             })}
           >
-            <rect x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill="#fff" stroke="#d0d0d0" />
+            <rect x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill="#fff" stroke={grid ? '#808080' : '#d0d0d0'} />
             {holder !== undefined && (
               <rect data-reserved={holder} x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill={shades![holder]} fillOpacity={0.45} />
             )}
             {/* A reservation takes the place of the block's own colour, so that the two do not mix. */}
             {holder === undefined && tint !== undefined && (
               <rect data-tint x={x * SIZE} y={y * SIZE} width={SIZE} height={SIZE} fill={tint} fillOpacity={0.25} />
+            )}
+            {marked?.has(id) && (
+              <rect data-marked {...frame} fill="#ffd43b" fillOpacity={0.85} stroke="#e67700" strokeWidth={4} />
             )}
             {cell && <Track cell={cell} position={positionOf ? positionOf(cell) : undefined} />}
             {open

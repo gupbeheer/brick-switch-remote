@@ -210,6 +210,21 @@ describe('DriveTrack', () => {
     expect(stored.get('seinhuis-tms.zoom')).toBe('fit');
   });
 
+  it('numbers the columns and rows of the grid as in the times', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(480);
+    stored.set('seinhuis-tms.zoom', 'fit');
+    const send = vi.fn();
+    const at = [{ ...linked, x: 5, y: 3 }, { ...manual, x: 6, y: 3 }];
+    render(<DriveTrack state={state(at)} send={send} receivedAt={0} grid />);
+    const numbers = (axis: string) =>
+      [...document.querySelector(`[data-axis="${axis}"]`)!.children].map((item) => item.textContent);
+    // Square x 5, y 3 is "6, 4"; around the track is a margin of one square.
+    expect(numbers('columns')).toEqual(['5', '6', '7', '8']);
+    expect(numbers('rows')).toEqual(['3', '4', '5']);
+    // Fit leaves room for the row numbers.
+    expect(Number(cell(5, 3).closest('svg')!.getAttribute('width'))).toBe(480 - 28);
+  });
+
   it('sends nothing for a switch that is being thrown', () => {
     const { send } = drawing(undefined, { busy: ['s1'] });
     tap(1, 1);

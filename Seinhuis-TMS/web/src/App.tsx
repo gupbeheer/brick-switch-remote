@@ -31,6 +31,8 @@ function Alert({ text, onDismiss }: { text: string; onDismiss?: () => void }) {
 export function App() {
   const { state, receivedAt, status, send, error, clearError, pinChanged } = useServer();
   const [page, setPage] = useState<'drive' | 'settings'>('drive');
+  /** The train whose plan Settings opens at; null for its first page. */
+  const [planOf, setPlanOf] = useState<string | null>(null);
   const [stops, setStops] = useState(0);
   const [stopNotSent, setStopNotSent] = useState(false);
 
@@ -70,6 +72,7 @@ export function App() {
                   onClick={() => {
                     // Leaving the settings can drop a track draft.
                     if (name !== page && page === 'settings' && !mayLeaveEditor()) return;
+                    setPlanOf(null);
                     setPage(name);
                   }}
                 >
@@ -126,9 +129,18 @@ export function App() {
               ))}
               <fieldset disabled={status !== 'open'}>
                 {page === 'drive' ? (
-                  <Drive state={state} send={send} stops={stops} receivedAt={receivedAt} />
+                  <Drive
+                    state={state}
+                    send={send}
+                    stops={stops}
+                    receivedAt={receivedAt}
+                    onPlan={(trainId) => {
+                      setPlanOf(trainId);
+                      setPage('settings');
+                    }}
+                  />
                 ) : (
-                  <Settings state={state} send={send} serverError={error} connected={status === 'open'} />
+                  <Settings state={state} send={send} serverError={error} connected={status === 'open'} planOf={planOf} />
                 )}
               </fieldset>
             </>

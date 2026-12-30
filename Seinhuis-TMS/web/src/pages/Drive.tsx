@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import type { State } from '../../../server/src/controller.ts';
-import type { DeviceConfig, Timing } from '../../../server/src/drivers/types.ts';
+import type { DeviceConfig, Step, Timing } from '../../../server/src/drivers/types.ts';
 import { isTyping } from '../components/EmergencyStop.tsx';
 import { DeviceActions, DeviceStatusLine } from '../components/Device.tsx';
-import { timingKey } from '../../../server/src/engine/estimate.ts';
+import { timingCells, timingKey } from '../../../server/src/engine/estimate.ts';
 import { cellLabel } from '../../../server/src/layout/geometry.ts';
 import { ASPECTS } from '../../../server/src/lights.ts';
 import { deviceName, findDevice, isReady } from '../device.ts';
@@ -67,19 +67,20 @@ const IDLE: EngineTrain = {
 };
 const engineOf = (state: State, trainId: string): EngineTrain => state.engine.trains[trainId] ?? IDLE;
 
+/** What a step of a plan does, as text. */
+function actionText(state: State, step: Step): string {
+  if (step.kind === 'wait') return t('drive.stepWait', { seconds: step.seconds });
+  if (step.kind === 'reverse') return t('drive.stepReverse');
+  const block = state.layout.blocks.find((item) => item.id === step.blockId);
+  return t('drive.stepDriveTo', { block: block?.name || t('unnamed') });
+}
+
 /** The current step of a running plan, as text. */
 function stepText(state: State, trainId: string, step: number | null): string | null {
   if (step === null) return null;
   const current = state.config.plans.find((plan) => plan.trainId === trainId)?.steps[step];
   if (!current) return null;
-  const block = current.kind === 'driveTo' ? state.layout.blocks.find((item) => item.id === current.blockId) : undefined;
-  const action =
-    current.kind === 'driveTo'
-      ? t('drive.stepDriveTo', { block: block?.name || t('unnamed') })
-      : current.kind === 'wait'
-        ? t('drive.stepWait', { seconds: current.seconds })
-        : t('drive.stepReverse');
-  return t('drive.step', { number: step + 1, action });
+  return t('drive.step', { number: step + 1, action: actionText(state, current) });
 }
 
 /** By place on the keyboard: a press in time matters, and a mouse is slow. Not Stop: a slip would end the run. */
@@ -110,6 +111,36 @@ interface EngineProps {
   /** Whether the calibration keys work for this train. */
   keys: boolean;
   onPlace: () => void;
+  /** Opens the plan of this train in Settings. */
+  onPlan: () => void;
+  /** The `timingKey` of the time whose squares are lit, if it is one of this train. */
+  lit: string | null;
+  onGrid: (action: GridAction) => void;
+}
+
+const SUMMARY_STYLE = { minHeight: 44, display: 'list-item', alignContent: 'center', cursor: 'pointer' } as const;
+
+/** The steps of the train's plan, with the one that runs in bold. */
+function Plan({ train, state }: { train: Train; state: State }) {
+  const plan = state.config.plans.find((item) => item.trainId === train.id);
+  if (!plan) return null;
+  const { step: current } = engineOf(state, train.id);
+  return (
+    <details>
+      <summary style={SUMMARY_STYLE}>{t('drive.plan')}</summary>
+      <ol style={{ margin: 0 }}>
+        {plan.steps.map((step, index) => {
+          const text = actionText(state, step);
+          return (
+            <li key={index} aria-current={index === current ? 'step' : undefined}>
+              {index === current ? <strong>{text}</strong> : text}
+            </li>
+          );
+        })}
+      </ol>
+      {plan.repeat && <p>{t('repeat')}</p>}
+    </details>
+  );
 }
 
 /** How much a press changes a time: a few centimetres on the track at most. */
@@ -123,26 +154,44 @@ function squareOf(port: string | null): string {
 }
 
 /** The train's times, to make them longer or shorter by hand; also while a plan runs. */
-function Times({ train, state, send }: { train: Train; state: State; send: Send }) {
+function Times({ train, state, send, lit, onGrid }: Pick<EngineProps, 'train' | 'state' | 'send' | 'lit' | 'onGrid'>) {
+  const trainId = train.id;
+  const [open, setOpen] = useState(false);
   // A time of a block that is no longer drawn is not used.
   const rows = state.layout.blocks.flatMap((block) =>
     TIMING_KINDS.flatMap((kind) =>
       train.timings.filter((timing) => timing.blockId === block.id && timing.kind === kind).map((timing) => ({ block, timing })),
     ),
   );
+  const shown = open && rows.length > 0;
+  // Also closed when they disappear, such as when a calibration starts.
+  useEffect(() => {
+    if (!shown) return;
+    onGrid({ trainId, open: true });
+    return () => onGrid({ trainId, open: false });
+  }, [shown, trainId, onGrid]);
   if (rows.length === 0) return null;
   return (
-    <details>
-      <summary style={{ minHeight: 44, display: 'list-item', alignContent: 'center', cursor: 'pointer' }}>{t('drive.times')}</summary>
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary style={SUMMARY_STYLE}>{t('drive.times')}</summary>
       <p>{t('drive.timesHelp')}</p>
+      <p>{t('drive.squares')}</p>
       {rows.map(({ block, timing }) => {
         const { blockId, kind, from, to, ms } = timing;
+        const key = timingKey(timing);
         const label = t(`drive.time.${kind}`, { block: block.name || t('unnamed'), from: squareOf(from), to: squareOf(to) });
         const adjust = (byMs: number) => () =>
           send({ type: 'adjustTiming', trainId: train.id, timing: { blockId, kind, from, to }, byMs });
         return (
-          <div key={timingKey(timing)} className="line" role="group" aria-label={label}>
-            <span style={{ flex: '1 1 8rem' }}>{label}</span>
+          <div key={key} className="line" role="group" aria-label={label}>
+            <button
+              type="button"
+              aria-pressed={lit === key}
+              style={{ flex: '1 1 8rem', textAlign: 'left' }}
+              onClick={() => onGrid({ trainId, light: lit === key ? null : key })}
+            >
+              {label}
+            </button>
             <button type="button" aria-label={t('drive.shorter')} onClick={adjust(-ADJUST_MS)}>
               −
             </button>
@@ -158,7 +207,7 @@ function Times({ train, state, send }: { train: Train; state: State; send: Send 
 }
 
 /** Placing the train, running its plan and calibrating it. */
-function EngineControls({ train, state, send, placing, keys, onPlace }: EngineProps) {
+function EngineControls({ train, state, send, placing, keys, onPlace, onPlan, lit, onGrid }: EngineProps) {
   const engine = engineOf(state, train.id);
   const { run, place, manualSwitch, lost, suggestion } = engine;
   const trainId = train.id;
@@ -240,12 +289,19 @@ function EngineControls({ train, state, send, placing, keys, onPlace }: EnginePr
         )}
       </div>
       {keys && <p>{t('drive.calibrationKeys')}</p>}
-      {run !== 'calibrating' && <Times train={train} state={state} send={send} />}
+      <div className="row">
+        <button type="button" onClick={onPlan}>
+          {t(state.config.plans.some((plan) => plan.trainId === trainId) ? 'drive.editPlan' : 'newPlan', { name })}
+        </button>
+      </div>
+      <Plan train={train} state={state} />
+      {run !== 'calibrating' && <Times train={train} state={state} send={send} lit={lit} onGrid={onGrid} />}
     </>
   );
 }
 
-function TrainCard({ train, state, send, stops, placing, keys, onPlace }: EngineProps & { stops: number }) {
+function TrainCard({ stops, ...engineProps }: EngineProps & { stops: number }) {
+  const { train, state, send } = engineProps;
   // A plan or calibration drives the train: the server refuses a speed set by hand.
   const idle = engineOf(state, train.id).run === 'idle';
   // The colour of the train in the drawing.
@@ -299,7 +355,7 @@ function TrainCard({ train, state, send, stops, placing, keys, onPlace }: Engine
         )}
         {actions && <DeviceActions device={device} state={state} send={send} />}
       </div>
-      <EngineControls train={train} state={state} send={send} placing={placing} keys={keys} onPlace={onPlace} />
+      <EngineControls {...engineProps} />
     </div>
   );
 }
@@ -370,16 +426,48 @@ function SignalRow({ signal, state, send }: { signal: Signal; state: State; send
   );
 }
 
+interface Grid {
+  /** `auto`: on for as long as any times are open. */
+  shown: 'on' | 'off' | 'auto';
+  /** How many trains have their times open. */
+  open: number;
+  /** The time whose squares are lit, by its `timingKey`. */
+  lit: { trainId: string; key: string } | null;
+}
+
+/** The button, a time tapped, or the times of a train opened or closed. */
+type GridAction = 'toggle' | { trainId: string; light: string | null } | { trainId: string; open: boolean };
+
+function gridReducer(grid: Grid, action: GridAction): Grid {
+  const { shown, open, lit } = grid;
+  if (action === 'toggle') return { ...grid, shown: shown === 'off' ? 'on' : 'off' };
+  const { trainId } = action;
+  if ('light' in action) return { ...grid, lit: action.light === null ? null : { trainId, key: action.light } };
+  if (action.open) return { ...grid, shown: shown === 'off' ? 'auto' : shown, open: open + 1 };
+  return {
+    shown: shown === 'auto' && open === 1 ? 'off' : shown,
+    open: open - 1,
+    lit: lit?.trainId === trainId ? null : lit,
+  };
+}
+
 interface DriveProps {
   state: State;
   send: Send;
   stops: number;
   /** When `state` came in, on `performance.now()`. */
   receivedAt: number;
+  /** Opens the plan of a train in Settings. */
+  onPlan?: (trainId: string) => void;
 }
 
-export function Drive({ state, send, stops, receivedAt }: DriveProps) {
+export function Drive({ state, send, stops, receivedAt, onPlan }: DriveProps) {
+  // The times name squares by their number, so the grid shows with them.
+  const [grid, changeGrid] = useReducer(gridReducer, { shown: 'off', open: 0, lit: null });
   const { devices, switches, trains } = state.config;
+  const litTiming = trains
+    .find(({ id }) => id === grid.lit?.trainId)
+    ?.timings.find((timing) => timingKey(timing) === grid.lit?.key);
   /** The train being placed, with where it stood when placing began. */
   const [placing, setPlacing] = useState<{ trainId: string; from: string | null } | null>(null);
   const placeOf = (trainId: string) => {
@@ -415,7 +503,15 @@ export function Drive({ state, send, stops, receivedAt }: DriveProps) {
 
   return (
     <>
-      <DriveTrack state={state} send={send} receivedAt={receivedAt} placing={placing?.trainId ?? null} />
+      <DriveTrack
+        state={state}
+        send={send}
+        receivedAt={receivedAt}
+        placing={placing?.trainId ?? null}
+        grid={grid.shown !== 'off'}
+        onGrid={() => changeGrid('toggle')}
+        marked={litTiming && { key: `${grid.lit!.trainId} ${grid.lit!.key}`, cells: timingCells(state.layout, litTiming) }}
+      />
 
       <h2>{t('trains')}</h2>
       {trains.length === 0 && <p>{t('noTrains')}</p>}
@@ -437,6 +533,9 @@ export function Drive({ state, send, stops, receivedAt }: DriveProps) {
           stops={stops}
           placing={placing?.trainId === train.id}
           keys={keysFor === train.id}
+          onPlan={() => onPlan?.(train.id)}
+          lit={grid.lit?.trainId === train.id ? grid.lit.key : null}
+          onGrid={changeGrid}
           onPlace={() =>
             setPlacing(placing?.trainId === train.id ? null : { trainId: train.id, from: placeOf(train.id) })
           }

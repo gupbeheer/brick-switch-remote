@@ -53,8 +53,8 @@ function Rows({ rows, selected, onSelect, unfolded, onFold }: Props & { unfolded
 }
 
 export function SettingsTree({ rows, selected, onSelect, hidden }: Props & { hidden?: boolean }) {
-  // All groups start folded.
-  const [unfolded, setUnfolded] = useState<Set<Selection>>(() => new Set());
+  // All groups start folded, except those above the selected row.
+  const [unfolded, setUnfolded] = useState<Set<Selection>>(() => new Set(pathTo(rows, selected).slice(0, -1)));
   // A newly selected row is unfolded to, so its mark can be seen; folding it away again stays possible.
   const [seen, setSeen] = useState(selected);
   if (seen !== selected) {

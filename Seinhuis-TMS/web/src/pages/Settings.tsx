@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { State } from '../../../server/src/controller.ts';
+import { headerBottom } from '../header.ts';
 import { t } from '../i18n/i18n.ts';
 import { Replies } from '../settings/forms.tsx';
 import { Panel } from '../settings/panels.tsx';
@@ -14,6 +15,8 @@ interface Props {
   send: Send;
   serverError: string | null;
   connected?: boolean;
+  /** Opens at the plan of this train. Read only at the start. */
+  planOf?: string | null;
 }
 
 const flat = (rows: Row[]): Row[] => rows.flatMap((row) => [row, ...flat(row.children ?? [])]);
@@ -43,17 +46,16 @@ function follow(page: HTMLElement, to: 'item' | 'tree', narrow: boolean) {
   const item = page.querySelector<HTMLElement>('.settings-item')!;
   // Its Back button; what was chosen is hidden now.
   if (narrow) item.querySelector('button')?.focus({ preventScroll: true });
-  const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
-  if (item.getBoundingClientRect().top < header) window.scrollTo({ top: 0 });
+  if (item.getBoundingClientRect().top < headerBottom()) window.scrollTo({ top: 0 });
 }
 
-export function Settings({ state, send, serverError, connected = true }: Props) {
-  const [selected, setSelected] = useState<Selection>('hardware');
+export function Settings({ state, send, serverError, connected = true, planOf = null }: Props) {
+  const [selected, setSelected] = useState<Selection>(planOf === null ? 'hardware' : `train:${planOf}`);
   /** The item a New form sent, to select once the server has it. */
   const [pending, setPending] = useState<Selection | null>(null);
   const [commands, setCommands] = useState(0);
   /** On a narrow screen: the item instead of the tree. */
-  const [showItem, setShowItem] = useState(false);
+  const [showItem, setShowItem] = useState(planOf !== null);
   /** On a wide screen: the tree folded away beside the drawing. */
   const [listHidden, setListHidden] = useState(false);
   const narrow = useNarrow();
@@ -64,6 +66,14 @@ export function Settings({ state, send, serverError, connected = true }: Props) 
     if (moved) follow(page.current!, moved.to, narrow);
     // Only after a choice, not when the width changes.
   }, [moved]);
+  useLayoutEffect(() => {
+    const plan = planOf === null ? null : page.current!.querySelector<HTMLElement>(`[data-plan="${CSS.escape(planOf)}"]`);
+    if (!plan) return;
+    plan.focus({ preventScroll: true });
+    // Below the sticky header.
+    window.scrollTo({ top: plan.getBoundingClientRect().top + window.scrollY - headerBottom() - 8 });
+    // Only when Settings opens.
+  }, []);
   const counted: Send = (message) => {
     setCommands((count) => count + 1);
     send(message);

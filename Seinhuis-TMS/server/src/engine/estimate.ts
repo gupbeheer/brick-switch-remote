@@ -12,20 +12,28 @@ function leaves(layout: Layout, block: Block, port: Port): boolean {
   return other !== null && other !== block.id && cell !== undefined && exits(cell, opposite(port.point)).length > 0;
 }
 
+/** A way out of a cell, reached from `before`; `cells` is counted up to there. */
+interface Reached {
+  port: Port;
+  cells: number;
+  before: Reached | null;
+}
+
 /**
  * Breadth first through `block` from the cell at x,y, leaving it at each of `ways` with `cells`
  * counted so far. Calls `visit` once per way out of a cell, with the fewest cells it is reached in.
  */
 function walk(
   layout: Layout, block: Block, x: number, y: number, ways: Point[], cells: number,
-  visit: (port: Port, cells: number) => void,
+  visit: (port: Port, cells: number, reached: Reached) => void,
 ): void {
   const inBlock = (cx: number, cy: number): boolean => block.cells.some((c) => c.x === cx && c.y === cy);
-  const queue: Array<{ port: Port; cells: number }> = ways.map((point) => ({ port: { x, y, point }, cells }));
+  const queue: Reached[] = ways.map((point) => ({ port: { x, y, point }, cells, before: null }));
   const seen = new Set(queue.map(({ port }) => portKey(port)));
   // The queue grows while it is read, and every step adds one cell, so this is fewest cells first.
-  for (const { port, cells: walked } of queue) {
-    visit(port, walked);
+  for (const reached of queue) {
+    const { port, cells: walked } = reached;
+    visit(port, walked, reached);
     const next = neighbour(port.x, port.y, port.point);
     const cell = cellAt(layout, next.x, next.y);
     if (!cell || !inBlock(next.x, next.y)) continue;
@@ -33,7 +41,7 @@ function walk(
       const on: Port = { x: next.x, y: next.y, point: exit };
       if (seen.has(portKey(on))) continue;
       seen.add(portKey(on));
-      queue.push({ port: on, cells: walked + 1 });
+      queue.push({ port: on, cells: walked + 1, before: reached });
     }
   }
 }
@@ -80,6 +88,35 @@ export function estimateTimings(layout: Layout, speeds: ClassSpeeds, cellsPerSec
     }
   }
   return timings;
+}
+
+/**
+ * The cells a time is about, in travel order, the shortest way as for an estimate. When the drawing
+ * has no such way any more: only the cells the time names.
+ */
+export function timingCells(layout: Layout, { blockId, kind, from, to }: TimingKey): Array<{ x: number; y: number }> {
+  const [x, y, point] = from.split(',').map(Number) as [number, number, Point];
+  const block = layout.blocks.find((b) => b.id === blockId);
+  const cell = cellAt(layout, x, y);
+  let end = null as Reached | null;
+  if (block && cell) {
+    const ways = kind === 'start' ? [point] : exits(cell, point).map((w) => w.exit);
+    walk(layout, block, x, y, ways, 1, (port, _, reached) => {
+      const there = to === null
+        ? block.stopPoints.some((s) => s.x === port.x && s.y === port.y && s.toward === port.point)
+        : portKey(port) === to;
+      if (there) end ??= reached;
+    });
+  }
+  const cells: Array<{ x: number; y: number }> = [];
+  for (let at = end as Reached | null; at; at = at.before) cells.unshift({ x: at.port.x, y: at.port.y });
+  if (cells.length > 0) return cells;
+  const named = [{ x, y }];
+  if (to !== null) {
+    const [toX, toY] = to.split(',').map(Number);
+    if (toX !== x || toY !== y) named.push({ x: toX, y: toY });
+  }
+  return named;
 }
 
 /** The key under which a time replaces an older one. */

@@ -507,6 +507,10 @@ The drawing is at the top. Below it are the trains, lights and signals.
   **Straight** or **Turn**. After a restart, all motor switches are unknown.
 - Tap a manual switch after you threw it by hand, so the page knows.
 - Each train has a speed slider and a **Stop** button.
+- **Grid** shows the lines of the grid, with the column numbers above the drawing
+  and the row numbers to its left.
+- **Edit plan for** a train opens its plan in **Settings**. A train without one has
+  **New plan for** instead.
 
 ### Placing a train
 
@@ -565,7 +569,12 @@ still work, but are less exact.
 ### Adjusting times by hand
 
 If a train stops just before or after the right place, open **Adjust times** on
-its card on the Drive page. It lists the train's times, by block:
+its card on the Drive page. The grid with its numbers shows while the times are
+open. A time names its squares by column and row: `2, 1` is column 2, row 1.
+Tap a time to light up the squares it is about; the page scrolls to the drawing if
+they are out of view. Tap it again to turn them off.
+
+The list has the train's times, by block:
 
 - **Up to the stop point**: longer makes the train stop further on, shorter makes
   it stop earlier. This is usually the only one you need.
@@ -612,7 +621,8 @@ block can be freed too early. Watch your trains.
 ### Running a plan
 
 Go to **Drive**. Place the train, then press **Start**. The page shows the
-current step, such as "Step 1: drive to Station".
+current step, such as "Step 1: drive to Station". Open **Plan** on the train's card
+to see all steps, with the current one in bold.
 
 | Button | What happens |
 |---|---|

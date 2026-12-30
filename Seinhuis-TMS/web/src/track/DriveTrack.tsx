@@ -7,10 +7,11 @@ import type { Position, State } from '../../../server/src/controller.ts';
 import { cellAt } from '../../../server/src/layout/geometry.ts';
 import type { Cell, StopPoint, SymbolKind } from '../../../server/src/layout/geometry.ts';
 import { deviceName, findDevice, isReady } from '../device.ts';
+import { headerBottom } from '../header.ts';
 import { t } from '../i18n/i18n.ts';
 import { ASPECTS, nextAspect } from '../../../server/src/lights.ts';
 import type { Send } from '../useServer.ts';
-import { drawnBounds, TRAIN_COLORS, TrackDrawing } from './TrackDrawing.tsx';
+import { drawnBounds, TRAIN_COLORS, TrackDrawing, view } from './TrackDrawing.tsx';
 import type { HandSwitch, SymbolAction, TrainMarker } from './TrackDrawing.tsx';
 import { BASE_CELL_PX, fitScale, loadZoom, saveZoom, zoomIn, zoomOut } from './zoom.ts';
 import type { Zoom } from './zoom.ts';
@@ -69,6 +70,43 @@ function useFlashing(hits: State['sensorHits']): ReadonlySet<string> {
   return flashing;
 }
 
+/** Room for the row numbers, left of the drawing. */
+const ROWS_PX = 28;
+
+/** The numbers of the columns or rows, counted from 1 as in `cellLabel`. */
+function Axis({ axis, from, to, cellPx }: { axis: 'columns' | 'rows'; from: number; to: number; cellPx: number }) {
+  const rows = axis === 'rows';
+  // Number every square, unless the squares are too small for that.
+  const every = cellPx >= 18 ? 1 : 5;
+  return (
+    <div
+      data-axis={axis}
+      aria-hidden="true"
+      style={{
+        display: 'flex',
+        flexDirection: rows ? 'column' : 'row',
+        fontSize: 13,
+        fontWeight: 600,
+        lineHeight: 1,
+        background: '#f2f2f2',
+        // The row numbers stay in view when the drawing scrolls sideways.
+        ...(rows ? { position: 'sticky', left: 0, width: ROWS_PX, flex: 'none' } : { marginLeft: ROWS_PX, height: 20 }),
+      }}
+    >
+      {Array.from({ length: to - from + 1 }, (_, index) => from + index + 1).map((number) => (
+        <span
+          key={number}
+          style={{
+            flex: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', [rows ? 'height' : 'width']: cellPx,
+          }}
+        >
+          {number % every === 0 || every === 1 ? number : ''}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 interface Props {
   state: State;
   send: Send;
@@ -78,9 +116,14 @@ interface Props {
   placing?: string | null;
   /** Called once the train being placed has been sent to a stop point. */
   onPlaced?: () => void;
+  /** Shows the lines and numbers of the grid. */
+  grid?: boolean;
+  onGrid?: () => void;
+  /** Squares to light up; a new `key` brings them into view when they are not. */
+  marked?: { key: string; cells: ReadonlyArray<{ x: number; y: number }> };
 }
 
-export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced }: Props) {
+export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, grid = false, onGrid, marked }: Props) {
   const { layout, switchPositions, busy } = state;
   const [zoom, setZoom] = useState<Zoom>(() => loadZoom());
   const area = useWidth();
@@ -95,8 +138,21 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced }
     setRefused(null);
   }, [placing]);
 
-  const used = drawnBounds(layout);
-  if (!used) return null;
+  useEffect(() => {
+    if (!area.element || !marked) return;
+    const squares = [...area.element.querySelectorAll('[data-marked]')].map((square) => square.getBoundingClientRect());
+    if (squares.length === 0) return;
+    const [left, top] = [Math.min(...squares.map((s) => s.left)), Math.min(...squares.map((s) => s.top))];
+    const [right, bottom] = [Math.max(...squares.map((s) => s.right)), Math.max(...squares.map((s) => s.bottom))];
+    const box = area.element.getBoundingClientRect();
+    if (left < box.left + ROWS_PX || right > box.right) area.element.scrollLeft += (left + right - box.left - box.right) / 2;
+    if (top < headerBottom() || bottom > window.innerHeight) {
+      window.scrollTo({ top: box.top + window.scrollY - headerBottom() - 8 });
+    }
+    // Only when another time is chosen, not when the page is scrolled or zoomed after that.
+  }, [marked?.key]);
+
+  if (!drawnBounds(layout)) return null;
 
   const switchOf = (cell: Cell) =>
     cell.kind === 'switch' ? state.config.switches.find((item) => item.id === cell.switchId) : undefined;
@@ -266,9 +322,9 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced }
   const refusedItem = refusedCell && unready(refusedCell) ? switchOf(refusedCell) : undefined;
   const refusedDevice = refusedItem && findDevice(state, refusedItem.deviceId);
 
-  // As many columns as the cropped drawing has: the cells in use and one of margin.
-  const columns = Math.min(used.maxX + 1, layout.width - 1) - Math.max(used.minX - 1, 0) + 1;
-  const fit = fitScale(columns, area.width);
+  const { minX, minY, maxX, maxY } = view(layout, true);
+  const fit = fitScale(maxX - minX + 1, area.width - (grid ? ROWS_PX : 0));
+  const cellPx = (zoom === 'fit' ? fit : zoom) * BASE_CELL_PX;
   const change = (next: Zoom) => {
     // Past the steps a button leaves Fit as it is; only the steps are remembered.
     if (zoom === 'fit' && next === fit) return;
@@ -289,28 +345,38 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced }
         <button type="button" aria-pressed={zoom === 'fit'} onClick={() => change('fit')}>
           {t('fit')}
         </button>
+        <button type="button" aria-pressed={grid} onClick={onGrid}>
+          {t('drive.grid')}
+        </button>
       </div>
       <div ref={area.ref} style={{ overflow: 'auto', margin: '8px 0' }}>
-        <TrackDrawing
-          layout={layout}
-          cellPx={(zoom === 'fit' ? fit : zoom) * BASE_CELL_PX}
-          crop
-          positionOf={positionOf}
-          outlined={unready}
-          labelOf={labelOf}
-          onCellTap={tap}
-          lights={lights}
-          aspects={aspects}
-          // While placing, lamps and signals let a tap through to the cell.
-          lampAction={placing === null ? lampAction : undefined}
-          signalAction={placing === null ? signalAction : undefined}
-          shades={shades}
-          markers={markers}
-          flashing={flashing}
-          handSwitches={handSwitches}
-          stopPoints={placing === null ? undefined : stopPoints}
-          stopPointAction={placing === null ? undefined : placeAction}
-        />
+        {grid && <Axis axis="columns" from={minX} to={maxX} cellPx={cellPx} />}
+        {/* As wide as the drawing, so that the row numbers stick all the way. */}
+        <div style={{ display: 'flex', width: 'max-content' }}>
+          {grid && <Axis axis="rows" from={minY} to={maxY} cellPx={cellPx} />}
+          <TrackDrawing
+            layout={layout}
+            cellPx={cellPx}
+            crop
+            grid={grid}
+            marked={new Set(marked?.cells.map(({ x, y }) => `${x},${y}`))}
+            positionOf={positionOf}
+            outlined={unready}
+            labelOf={labelOf}
+            onCellTap={tap}
+            lights={lights}
+            aspects={aspects}
+            // While placing, lamps and signals let a tap through to the cell.
+            lampAction={placing === null ? lampAction : undefined}
+            signalAction={placing === null ? signalAction : undefined}
+            shades={shades}
+            markers={markers}
+            flashing={flashing}
+            handSwitches={handSwitches}
+            stopPoints={placing === null ? undefined : stopPoints}
+            stopPointAction={placing === null ? undefined : placeAction}
+          />
+        </div>
       </div>
       {/* Below the drawing, so that no cell moves under the finger, and kept on the screen. */}
       <div style={{ position: 'sticky', bottom: 0 }}>

@@ -69,7 +69,12 @@ function Item({ role, id, state, send }: { role: ItemRole; id: string; state: St
           )
           : undefined}
       />
-      {train && <PlanForm key={JSON.stringify([train.id, plan])} train={train} plan={plan} state={state} send={send} />}
+      {train && (
+        // The Drive page links to it.
+        <div data-plan={train.id} tabIndex={-1}>
+          <PlanForm key={JSON.stringify([train.id, plan])} train={train} plan={plan} state={state} send={send} />
+        </div>
+      )}
     </>
   );
 }

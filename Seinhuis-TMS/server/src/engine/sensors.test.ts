@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Timing } from '../drivers/types.ts';
 import { paths, type Block, type Cell, type Hand, type Layout, type Point, type SpeedClass } from '../layout/geometry.ts';
-import { estimateTimings } from './estimate.ts';
+import { estimateTimings, timingCells } from './estimate.ts';
 import { findRoute, placeKey, portKey, type Place, type Route } from './graph.ts';
 import { passTimes, pathThrough, pickTrain, scaleTimings, shareOf, windowMs } from './sensors.ts';
 import { schedule, type Schedule } from './timing.ts';
@@ -250,5 +250,30 @@ describe('scaleTimings', () => {
 
   it('never goes below 1 ms', () => {
     expect(scaleTimings(timings, ['east'], 0.0001)[0].ms).toBe(1);
+  });
+});
+
+describe('timingCells', () => {
+  const at = (layout: Layout, blockId: string, kind: Timing['kind'], from: string, to: string | null) =>
+    timingCells(layout, { blockId, kind, from, to }).map(({ x, y }) => `${x},${y}`);
+
+  it('gives the cells of each kind of time, in travel order', () => {
+    // North is entered at 1,0 and has its stop point at 2,0.
+    expect(at(oval(), 'north', 'block', '1,0,5', '3,0,3')).toEqual(['1,0', '2,0', '3,0']);
+    expect(at(oval(), 'north', 'stop', '1,0,5', null)).toEqual(['1,0', '2,0']);
+    expect(at(oval(), 'north', 'start', '2,0,2', '3,0,3')).toEqual(['2,0', '3,0']);
+  });
+
+  it('only goes the way of the time at a switch', () => {
+    const cells = at(siding(), 'home', 'block', '6,4,2', '2,1,3');
+    expect(cells[0]).toBe('6,4');
+    expect(cells.at(-1)).toBe('2,1');
+    expect(cells).toHaveLength(10);
+  });
+
+  it('gives the squares it names when the drawing has no such way any more', () => {
+    expect(at(oval(), 'north', 'block', '1,0,5', '1,0,2')).toEqual(['1,0']);
+    expect(at(oval(), 'north', 'block', '9,9,0', '3,0,3')).toEqual(['9,9', '3,0']);
+    expect(at(oval(), 'gone', 'stop', '1,0,5', null)).toEqual(['1,0']);
   });
 });

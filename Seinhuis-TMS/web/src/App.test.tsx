@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SIMULATED_INFO } from '../../server/src/drivers/simulated/info.ts';
 import { App } from './App.tsx';
 import { forgetDraft } from './pages/TrackEditor.tsx';
 
@@ -99,6 +100,49 @@ describe('App with unsaved track changes', () => {
     click('Drawing');
     expect(placed()).toBeNull();
     expect(confirm).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('App from a train to its plan', () => {
+  beforeEach(() => {
+    vi.stubGlobal('WebSocket', MockSocket);
+    vi.stubGlobal('scrollTo', vi.fn());
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('opens the train in Settings at its plan, and Settings itself at the top', () => {
+    const train = (id: string, name: string) => ({
+      id, name, deviceId: 'd1', settings: {}, classSpeeds: { fast: 80, normal: 60, slow: 40, crawl: 25 }, timings: [], timingsStale: false,
+    });
+    const state = {
+      config: {
+        version: 5, devices: [{ id: 'd1', name: 'Hub', driver: 'simulated', settings: {} }], drivers: {}, switches: [],
+        trains: [train('t1', 'Red'), train('t2', 'Blue')], lights: [], sensors: [], signals: [],
+        plans: [{ trainId: 't2', steps: [{ kind: 'wait', seconds: 5 }], repeat: false }], engine: { marginMs: 2000 }, hasPin: false,
+      },
+      layout: { version: 0, width: 8, height: 6, cells: [], blocks: [], lamps: [], signals: [], sensors: [] },
+      drivers: [SIMULATED_INFO], devices: { d1: { ready: true, status: 'online' } }, found: {}, secretsSet: {}, speeds: {},
+      switchPositions: {}, lights: [], signals: [], busy: [], sensorHits: {}, engine: { trains: {}, reserved: {} }, errors: [],
+      simulation: null,
+    };
+    render(<App />);
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'state', state }) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit plan for Blue' }));
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Blue');
+    const plan = screen.getByRole('form', { name: 'Plan for Blue' });
+    expect(document.activeElement!.contains(plan)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    // The tree is unfolded to the train.
+    expect(document.querySelector('.tree [aria-current="page"]')!.textContent).toBe('Blue');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Drive' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Hardware');
   });
 });
 
