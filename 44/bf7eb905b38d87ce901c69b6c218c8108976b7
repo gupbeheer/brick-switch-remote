@@ -1,0 +1,49 @@
+Seinhuis-TMS/docs/user-guide.md
+  s_c8ab9e278bd0a1::t_3f2403aedf42be 510-513,572-577,624-625
+Seinhuis-TMS/server/src/engine/estimate.ts
+  s_c8ab9e278bd0a1::t_4b66f07d261fa7 15-21,28,31,34-36,44,93-121
+Seinhuis-TMS/server/src/engine/sensors.test.ts
+  s_c8ab9e278bd0a1::t_02f5074ebfffdb 4,255-279
+Seinhuis-TMS/web/src/App.test.tsx
+  s_c8ab9e278bd0a1::t_475269dd2ae370 3,106-148
+Seinhuis-TMS/web/src/App.tsx
+  s_c8ab9e278bd0a1::t_fed033bc17a16c 34-35,75,132-141,143
+Seinhuis-TMS/web/src/header.ts
+  s_c8ab9e278bd0a1::t_f48885ac284fd3 1-2
+Seinhuis-TMS/web/src/i18n/en.json
+  s_c8ab9e278bd0a1::t_4cc65a6b8a658c 30-33
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_c8ab9e278bd0a1::t_6ee66f82be806f 30-33
+Seinhuis-TMS/web/src/pages/Drive.test.tsx
+  s_c8ab9e278bd0a1::t_78128f3607c322 267-382,392-426
+Seinhuis-TMS/web/src/pages/Drive.tsx
+  s_c8ab9e278bd0a1::t_350a843cc68ca5 1,3,6,70-77,83,114-143,157-159,166-172,175-176,178,181,186-194,210,292-298,303-304,358,429-453,460-461,464-466,468-470,506-514,536-538
+Seinhuis-TMS/web/src/pages/Settings.tsx
+  s_c8ab9e278bd0a1::t_7ff6870fff1cc7 3,18-19,49,52-53,58,69-76
+Seinhuis-TMS/web/src/settings/SettingsTree.tsx
+  s_c8ab9e278bd0a1::t_3227a0183a737e 56-57
+Seinhuis-TMS/web/src/settings/panels.tsx
+  s_c8ab9e278bd0a1::t_ba0cefddd384e4 72-77
+Seinhuis-TMS/web/src/track/DriveTrack.test.tsx
+  s_c8ab9e278bd0a1::t_1b9ef500acc67e 213-227
+Seinhuis-TMS/web/src/track/DriveTrack.tsx
+  s_c8ab9e278bd0a1::t_84b820568a7e12 10,14,73-109,119-123,126,141-155,325-327,348-350,353-379
+Seinhuis-TMS/web/src/track/TrackDrawing.tsx
+  s_c8ab9e278bd0a1::t_06e590f5cbed74 57-60,110-111,382,409,432,440-442
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "44bf7eb905b38d87ce901c69b6c218c8108976b7",
+  "prompts": {},
+  "sessions": {
+    "s_c8ab9e278bd0a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ca59a889-1ac1-4d67-a419-a7b18c913a0e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
