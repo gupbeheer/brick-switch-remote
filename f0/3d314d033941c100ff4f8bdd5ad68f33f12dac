@@ -1,0 +1,39 @@
+Seinhuis-TMS/docs/user-guide.md
+  s_c8ab9e278bd0a1::t_d7e230b1e17a76 139-141,505-509,811-813,825
+Seinhuis-TMS/web/index.html
+  s_c8ab9e278bd0a1::t_e18a645397fac5 12-13,17-25
+Seinhuis-TMS/web/src/App.test.tsx
+  s_c8ab9e278bd0a1::t_c625b912eabced 28-33,49,95,99,101,103,105,150-151,171,179,202-212,216-284
+Seinhuis-TMS/web/src/App.tsx
+  s_c8ab9e278bd0a1::t_517383fd2a8d0c 4-5,35,56-64,69,74-94,117
+Seinhuis-TMS/web/src/components/PageMenu.tsx
+  s_c8ab9e278bd0a1::t_0f1049f29b4e74 1-55
+Seinhuis-TMS/web/src/i18n/en.json
+  s_c8ab9e278bd0a1::t_1016dd2f34c7e3 41,49
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_c8ab9e278bd0a1::t_6e6745d15d07d2 41,49
+Seinhuis-TMS/web/src/track/DriveTrack.test.tsx
+  s_c8ab9e278bd0a1::t_d1124f33271890 294-295,315-316,325-356
+Seinhuis-TMS/web/src/track/DriveTrack.tsx
+  s_c8ab9e278bd0a1::t_7c26315a690af2 16,35-36,39-45,48-56,58,86-87,105-109,145,159,161-167,169-176,354-359,385-423,425-442,444,446-447
+Seinhuis-TMS/web/src/track/zoom.test.ts
+  s_c8ab9e278bd0a1::t_c47dd74ecc4100 2,64-72
+Seinhuis-TMS/web/src/track/zoom.ts
+  s_c8ab9e278bd0a1::t_d025123d155f10 24-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f03d314d033941c100ff4f8bdd5ad68f33f12dac",
+  "prompts": {},
+  "sessions": {
+    "s_c8ab9e278bd0a1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ca59a889-1ac1-4d67-a419-a7b18c913a0e",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
