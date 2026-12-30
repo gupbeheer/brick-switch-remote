@@ -13,7 +13,7 @@ part "Holder" {
   param foot_t: length = 6.4 mm "Foot, 3 plates above the ground"
   param lip_t: length = 5 mm "Foot next to the rail, below the top of the rail (6.4)"
   param top_z: length = 32 mm "Top of the block, 11 plates above the ground"
-  param stud_d: length = 4.8 mm "Studs on top"
+  param stud_d: length = 5.05 mm "Studs on top, 4.8 prints too thin"
   param stud_hole: length = 5.3 mm "Hole over a LEGO stud"
   param stud_grip: length = 4.7 mm "Width between the grip ribs"
 

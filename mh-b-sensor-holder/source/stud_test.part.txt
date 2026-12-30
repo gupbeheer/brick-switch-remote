@@ -1,0 +1,24 @@
+partdown 3
+part "Stud test" {
+  // Four pairs of studs, from thin to thick. The thin end has the cut corner
+  material "PETG"
+  color "#a3a9ab"
+  made by print(walls: 3, infill: 25)
+
+  param d1: length = 4.9 mm "Studs next to the cut corner"
+  param d2: length = 5 mm "Second pair"
+  param d3: length = 5.1 mm "Third pair"
+  param d4: length = 5.2 mm "Thickest pair"
+
+  sketch plan on xy { outline = polygon([[-11.9 mm, -7.9 mm], [15.9 mm, -7.9 mm], [15.9 mm, 7.9 mm], [-15.9 mm, 7.9 mm], [-15.9 mm, -3.9 mm]]) }
+  plate = extrude(plan, 2 mm)
+  sketch stud_plan on xy(1.5 mm) {
+    a = repeat(circle(d: d1), at: [[-12 mm, -4 mm], [-12 mm, 4 mm]])
+    b = repeat(circle(d: d2), at: [[-4 mm, -4 mm], [-4 mm, 4 mm]])
+    c = repeat(circle(d: d3), at: [[4 mm, -4 mm], [4 mm, 4 mm]])
+    e = repeat(circle(d: d4), at: [[12 mm, -4 mm], [12 mm, 4 mm]])
+    studs = a + b + c + e
+  }
+  studs = extrude(stud_plan, 2.2 mm)
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
+}

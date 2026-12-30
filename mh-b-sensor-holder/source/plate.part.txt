@@ -7,7 +7,7 @@ part "Plate 2 x 4" {
 
   param stud_hole: length = 5.3 mm "Hole over a stud"
   param stud_grip: length = 4.7 mm "Width between the grip ribs"
-  param stud_d: length = 4.8 mm "Studs on top"
+  param stud_d: length = 5.05 mm "Studs on top, 4.8 prints too thin"
 
   sketch plan on xy(-3.2 mm) { outline = rect(31.8 mm, 15.8 mm, center: [0, 112 mm], corner: 1 mm) }
   plate = extrude(plan, 3.2 mm)

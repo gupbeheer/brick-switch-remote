@@ -13,7 +13,7 @@ fit. Build on top of it, and on the studs in front.
   <img src="images/without-lid.png" alt="The holder without its lid, with the sensor in the tray" width="400">
 </p>
 
-The images are renders, not photos. **This design has not been printed yet.** The size of the
+The images are renders, not photos. **Only the plate and the stud test have been printed so far.** The size of the
 sensor board comes from a seller and the place of its hole is estimated from a photo.
 
 ## Measure first
@@ -34,7 +34,7 @@ After a change, run `./export.sh`; it needs the program described in
 ## Printing
 
 `print-files/mh-b-sensor-holder.3mf` holds all three parts with their settings. PETG, 0.2 mm layers, no
-supports, studs up.
+supports, cross hatch infill (set in the 3MF for Bambu Studio), studs up.
 
 | Part | Walls | Infill | PETG | Size (mm) |
 |---|---|---|---|---|
@@ -42,9 +42,16 @@ supports, studs up.
 | `lid` | 3 | 25% | about 7 g | 31.8 x 63.8 x 4.9 |
 | `plate` | 3 | 25% | about 2 g | 31.8 x 15.8 x 4.9 |
 
-Print the lid in the color of its surroundings, or skip it and use a LEGO plate. To check the
-fit of the studs, print the plate first and try it on LEGO. If they are too tight or too loose,
-change `stud_d` (studs) or `stud_grip` (holes) in all three parts.
+Print the lid in the color of its surroundings, or skip it and use a LEGO plate.
+
+**Fit of the studs.** On a Bambu Lab P2S with PETG the holes grip LEGO well as drawn, and studs of
+5.0 mm fit well (4.8 mm, the size of a LEGO stud, came out too loose). They are drawn at 5.05 mm
+for a little more grip. To take the lid off, push it up from the opening at the back. Another printer or filament can differ:
+- Studs: print `print-files/stud-test.3mf`. It has pairs of 4.9, 5.0, 5.1 and 5.2 mm, starting
+  at the cut corner. Press a LEGO brick 1 x 2 on each pair and set `stud_d` in all three parts to
+  the best one.
+- Holes: print the plate and press it on LEGO. Change `stud_grip` if it is too tight or too loose.
+- PETG can leave strings in the holes. Remove them first; drying the filament helps.
 
 ## Putting it together
 
