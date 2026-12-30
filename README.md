@@ -63,8 +63,8 @@ Work in progress.
 - The app works with a real A Series box. The Powerbox mode has not been
   tried on a real box.
 - The left-hand drive has been printed and throws the switch at 60% and 50 ms.
-  Whether the current lid (rigid, with two hooks) holds over time is not yet
-  known.
+  The lid and the base stay in place; how they hold up after long use is not
+  yet known. The files now hold an improved lid and base, not printed yet.
 - The right-hand version is a mirror image and has never been printed.
 - Strength figures in the design are calculated, not tested.
 

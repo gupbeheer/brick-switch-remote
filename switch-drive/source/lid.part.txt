@@ -10,8 +10,8 @@ part "Lid" {
   param roof: length = 2 mm "Thickness of the roof"
   param over_slider: length = 26.75 mm "Underside above the slider"
   param slip: length = 0.2 mm "Gap beside the lips"
-  param hook_at: length = -22 mm "Middle of the hooks, along the box"
-  param hook_w: length = 16 mm "Width of each hook"
+  param hook_at: length = -24 mm "Middle of the hooks, along the box"
+  param hook_w: length = 20 mm "Width of each hook"
   param hook_t: length = 2.4 mm "Thickness of each hook's arm"
   param reach: length = 1.4 mm "How far each hook goes under the base"
 
@@ -37,7 +37,7 @@ part "Lid" {
 
   // Lips that drop inside the side walls and stiffen the roof
   sketch lip_plan on xy(22 mm) {
-    lip = rect(47.8 mm, 1.6 mm, center: [-36.1 mm, 13.6 mm - slip - 0.8 mm])
+    lip = rect(52.8 mm, 1.6 mm, center: [-38.6 mm, 13.6 mm - slip - 0.8 mm])
     lips = lip + mirror(lip, across: x)
   }
   lips = extrude(lip_plan, 7.4 mm)
@@ -48,17 +48,31 @@ part "Lid" {
   let tip = 16 mm - reach
   // Two arms that hook under the base, each with a ledge to pull it free
   sketch hook_plan on yz(hook_at - hook_w / 2) {
-    arm = polygon([[15 mm, top], [15 mm, rim], [gap, rim], [gap, -0.2 mm], [tip, -0.6 mm], [tip, -0.9 mm], [16.6 mm, -2.8 mm], [17.4 mm, -2.8 mm], [17.4 mm, -1.4 mm], [out, -0.3 mm], [out, 2 mm], [out + 1.6 mm, 3.6 mm], [out + 1.6 mm, 4.4 mm], [out, 6 mm], [out, top - 2 mm], [out - 2 mm, top]])
+    arm = polygon([[15 mm, top], [15 mm, rim], [gap, rim], [gap, 0.15 mm], [gap - 0.3 mm, -0.19 mm], [tip, -0.35 mm], [tip, -0.9 mm], [16.6 mm, -2.8 mm], [17.4 mm, -2.8 mm], [17.4 mm, -1.4 mm], [out, -0.3 mm], [out, 2 mm], [out + 1.6 mm, 3.6 mm], [out + 1.6 mm, 4.4 mm], [out, 6 mm], [out, top - 2 mm], [out - 2 mm, top]])
     arms = arm + mirror(arm, across: y)
   }
   hooks = extrude(hook_plan, hook_w)
 
+  // Ridges that click into the base's notches and keep the rear end down
+  // why: the hooks leave play, and behind them nothing else held the lid.
+  sketch ridge_plan on yz(-63 mm) {
+    ridge = polygon([[13 mm, 24.795 mm], [13.4 mm, 24.795 mm], [14.1 mm, 24.13 mm], [14.1 mm, 23.7 mm], [13.4 mm, 22.9 mm], [13 mm, 22.9 mm]])
+    ridges = ridge + mirror(ridge, across: y)
+  }
+  ridges = extrude(ridge_plan, 10 mm)
+
+  // Stops in front of the base's motor ribs
+  // why: when the slider pushes up, the sloped tongue pushes the lid to the rear
+  sketch stop_plan on xz(-13.4 mm) { stop = polygon([[-18 mm, 22.5 mm], [-22.85 mm, 22.5 mm], [-22.85 mm, 19.5 mm], [-22.5 mm, 18.8 mm], [-18 mm, 18.8 mm]]) }
+  stop = extrude(stop_plan, 1.6 mm)
+  stop_b = mirror(stop, across: xz)
+
   // Tongue that hooks into the end wall
-  // why: its underside slopes, so the lid can hook in at an angle
-  sketch tongue_plan on xz { tongue = polygon([[9 mm, 29.1 mm], [9 mm, 27.7 mm], [9.3 mm, 27.7 mm], [10.8 mm, 28.2 mm], [10.8 mm, 29.1 mm]]) }
+  // why: the lid prints upside down, so the tongue's top slopes. A flat top sagged and jammed in the pocket
+  sketch tongue_plan on xz { tongue = polygon([[9 mm, 29.1 mm], [9 mm, 27.1 mm], [9.3 mm, 27.1 mm], [10.7 mm, 27.25 mm], [10.7 mm, 28.15 mm], [9.5 mm, 29.1 mm]]) }
   tongue = extrude(tongue_plan, 13.5 mm, both: true)
   // Rounded root, so the tongue does not tear off
-  tongue_root = fillet(edges(tongue, cap.side(outline.right), concave), 0.25 mm)
+  tongue_root = fillet(edges(tongue, cap.side(outline.right), concave), 0.15 mm)
 
   // why: longer than the tab, so the lid can hook in at an angle
   // Slot for the yellow thumb tab

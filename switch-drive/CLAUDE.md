@@ -6,9 +6,10 @@
 - Source: https://claude.ai/artifact/Qw5HCWyqgULzcU228AYKFE (private, 3D Builds on claude.ai). This folder was copied from it on 25 December 2026.
 - Set to the **left switch** (`side = 1` in `source/main.asm.txt`). Right is the mirror image; the right-hand files are exported separately.
 
-## Status (25 December 2026)
-- Base and slider have been printed (left). The base fits on the track and the motor fits inside. With a hand on the lid, the motor throws the switch.
-- The third lid (rigid, with hooks) is in this folder. Whether it holds is not yet known.
+## Status (30 December 2026)
+- Base, slider and lid have been printed (left), with the third lid. The base fits on the track and the motor fits inside. The motor throws the switch.
+- That lid and base both stay in place without a hand on them, but the lid's tongue did not fit well in the base.
+- The files now hold the fourth lid with a changed base, **not printed yet**. This lid does not fit the older base, nor the other way around.
 
 ## Folders
 - `source/`: text files of the design in the Partdown CAD language. `main.asm.txt` is the entry point, `*.part.txt` the parts, `*.test.txt` the strength calculations, `*.tab.txt` the Try it and Build it tabs.
@@ -48,7 +49,7 @@ Bambu Lab P2S with AMS 2 Pro, PETG, 0.2 mm layers, no supports. The 3MF holds wa
 | Part | Walls | Infill | PETG | Size on the bed (mm) |
 |---|---|---|---|---|
 | Base | 3 | 25% | about 23 g | 80 x 32 x 31 |
-| Lid | 3 | 25% | about 12 g | 78.8 x 40.3 x 33.8 |
+| Lid | 3 | 25% | about 13 g | 78.7 x 40.3 x 33.8 |
 | Slider (yellow) | 4 | 60% | about 3 g | 33.8 x 20.8 x 14.4 |
 
 - In Bambu Studio, walls and infill are under Objects > Layers > Range. Empty fields on the part itself are normal; don't fill them in.
@@ -79,18 +80,24 @@ The switch snaps over: first a firm push is needed, then it jumps to the other s
 ## Failed prints and what they taught
 1. **First lid, with small snap edges:** came loose. Even a short tap was too long; at the end the gear climbed the teeth and pushed the slider and lid up.
 2. **Second lid, with a spring strip (about 2 N):** stayed on, but the slider ratcheted over the gear before the switch snapped over. The push at the top and the resistance at the bottom tilt the slider up. **So don't make the hold-down springy again without measuring the snap-over force.**
-3. **Third lid, rigid with two hooks under the base (current):** sits 0.15 mm above the slider. The motor now stalls against the end stop; pulses must therefore be short.
+3. **Third lid, rigid with two hooks under the base:** sits 0.15 mm above the slider. The motor now stalls against the end stop; pulses must therefore be short. It holds, but the tongue at the front fits poorly (probably its flat top sagged: the lid prints upside down) and nothing held the rear end down.
 
-The notches for the old snap edges are still in the base. They no longer have a function.
+## Fourth lid and its base (current, not printed)
+- The tongue and the roof of its pocket slope, so neither prints flat over air.
+- The slope pushes the lid to the rear when the slider pushes up. Two stops on the lips, in front of the motor ribs, take that. Don't remove them.
+- Two ridges on the lips click into notches near the rear, to keep the seam shut. The hooks still carry the load.
+- The hooks are 20 mm wide (was 16), with a filled inner corner and less play. Their front edge stays at x = -14: at -12 they touch the track.
+- The base has a 0.25 mm bevel on its bottom edge, so a first layer that spreads does not push the hooks outward.
 
 ## Calculated, not tested
 - Slider blade (`test_blade`): 1.85 times the 27 N push force, required 1.5.
-- Lid (`test_lid`): 2.16 times an estimated 35 N upward, required 1.5. A poor print can break around 25 N.
+- Lid (`test_lid`): 2.24 times an estimated 35 N upward, required 1.5. A poor print can break around 25 N.
+- A stricter trial (hooks only push, no friction; not kept in `source/`) gave 1.82 and 1.9 mm of bending, over the 1 mm limit. The third lid gave at most 1.16 and at least 3.5 mm.
 - Fatigue, heat and wear are not in these calculations.
 
 ## Still to test
-- Do the hooks of the third lid hold, and can it be opened well (pull the ridges outward)?
-- Does the base stay on the track, or was the hand holding it too?
+- Does the fourth lid close well: the tongue at the front, the ridges at the rear?
+- Can the lid be opened well (pull the ridges outward), and do its hooks keep holding after long use?
 - How warm does the motor get after many throws?
 - Can a train pass through the switch from the wrong side? It would have to push the motor back.
 - The right-hand version has never been printed.

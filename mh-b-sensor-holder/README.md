@@ -13,8 +13,9 @@ fit. Build on top of it, and on the studs in front.
   <img src="images/without-lid.png" alt="The holder without its lid, with the sensor in the tray" width="400">
 </p>
 
-The images are renders, not photos. **Only the plate and the stud test have been printed so far.** The size of the
-sensor board comes from a seller and the place of its hole is estimated from a photo.
+The images are renders, not photos. All three parts have been printed and fit well (30 December 2026).
+The size of the sensor board was drawn from a seller's figures and the place of its hole from a
+photo, so another board can differ.
 
 ## Measure first
 

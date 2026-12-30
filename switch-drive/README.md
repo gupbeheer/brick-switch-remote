@@ -23,7 +23,7 @@ orientation set) and as STL. `switch-drive-*.3mf` holds all parts together.
 | Part | Walls | Infill | PETG | Size on the bed (mm) |
 |---|---|---|---|---|
 | `base` | 3 | 25% | about 23 g | 80 x 32 x 31 |
-| `lid` | 3 | 25% | about 12 g | 78.8 x 40.3 x 33.8 |
+| `lid` | 3 | 25% | about 13 g | 78.7 x 40.3 x 33.8 |
 | `slider` (yellow) | 4 | 60% | about 3 g | 33.8 x 20.8 x 14.4 |
 
 PETG, 0.2 mm layers, no supports, cross hatch infill (set in the 3MF for Bambu Studio).
@@ -49,8 +49,10 @@ STEP files for editing in other CAD programs are in [`step/`](step/), with
 
 - The left-hand drive has been printed and throws the switch at 60% power and
   a 50 ms pulse.
-- Whether the current lid (rigid, with two hooks) holds over time is not yet
+- That lid and base stay in place. How they hold up after long use is not yet
   known.
+- The lid and base in these files are newer: they should close better, but have
+  not been printed yet. They do not fit the earlier lid or base.
 - The right-hand version is a mirror image and has never been printed.
 - Strength figures in the design are calculated, not tested.
 

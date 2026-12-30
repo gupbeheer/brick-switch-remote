@@ -23,10 +23,12 @@ part "Base" {
   // Tub, 10 by 4 studs
   sketch tub_plan on xy { outline = rect(length, depth, center: [(x0 + 12 mm) / 2, 0], corner: 2.5 mm) }
   tub = extrude(tub_plan, rim)
+  // why: a first layer that spreads would push the lid's hooks outward
+  foot_bevel = chamfer(edges(tub.start, tub.sides), 0.25 mm)
 
   // Taller end wall that the lid hooks into
-  sketch end_plan on xy { outline = rect(length, depth, center: [(x0 + 12 mm) / 2, 0], corner: 2.5 mm) & rect(wall, depth, center: [12 mm - wall / 2, 0]) }
-  end_wall = extrude(end_plan, top)
+  sketch end_plan on xy(20 mm) { outline = rect(length, depth, center: [(x0 + 12 mm) / 2, 0], corner: 2.5 mm) & rect(wall, depth, center: [12 mm - wall / 2, 0]) }
+  end_wall = extrude(end_plan, top - 20 mm)
 
   // Room for the motor, open at the rear for its cable
   sketch room_plan on xy(rim) { room = rect(length + 10 mm, 2 * inner, center: [(x0 - 10 mm + 12 mm - wall) / 2, 0]) }
@@ -76,21 +78,17 @@ part "Base" {
   }
   sockets = cut(socket_plan, depth: 2.2 mm)
 
-  // Notches that the lid's ridges click into
-  sketch notch_plan on yz(-32 mm) {
-    n1 = polygon([[inner - 0.1 mm, 22.9 mm], [inner + 0.85 mm, 23.8 mm], [inner - 0.1 mm, 24.7 mm]])
-    notches = n1 + mirror(n1, across: y)
+  // Notches that the lid's ridges click into, 0.2 longer than the ridges at each end
+  sketch notch_plan on yz(-63.2 mm) {
+    notch = polygon([[inner - 0.1 mm, 22.9 mm], [inner + 0.85 mm, 23.8 mm], [inner - 0.1 mm, 24.7 mm]])
+    notches = notch + mirror(notch, across: y)
   }
-  notch_a = cut(notch_plan, depth: 12.6 mm, from: -6.3 mm)
-  sketch notch_plan_b on yz(-50 mm) {
-    n1 = polygon([[inner - 0.1 mm, 22.9 mm], [inner + 0.85 mm, 23.8 mm], [inner - 0.1 mm, 24.7 mm]])
-    notches = n1 + mirror(n1, across: y)
-  }
-  notch_b = cut(notch_plan_b, depth: 12.6 mm, from: -6.3 mm)
+  notch_cut = cut(notch_plan, depth: 10.4 mm, from: -10.4 mm)
 
   // Pocket for the lid's tongue
-  sketch tongue_plan on yz(11.1 mm) { pocket = rect(14 mm, 1.7 mm, center: [0, 28.4 mm]) }
-  tongue_pocket = cut(tongue_plan, depth: 1.6 mm)
+  // why: its roof slopes along with the tongue, so it prints without sagging
+  sketch tongue_plan on xz { pocket = polygon([[9.5 mm, 26.95 mm], [11.1 mm, 26.95 mm], [11.1 mm, 28 mm], [9.5 mm, 29.3 mm]]) }
+  tongue_pocket = cut(tongue_plan, depth: 14 mm, both: true)
 
   // Shallow lines along both long sides
   sketch line_plan on xz(half) { lines = repeat(slot(from: [-60 mm, 0], to: [-18 mm, 0], width: 1.4 mm), at: [[0, 9 mm], [0, 12.5 mm], [0, 16 mm]]) }

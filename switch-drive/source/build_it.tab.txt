@@ -146,7 +146,7 @@
   },
   {
    "title": "Click the lid on",
-   "note": "Hook its tongue into the tall end wall first.\nLet the yellow tab come up through the slot, wiggling the slider if it catches.\nSwing the other end down, pulling both side arms slightly outward, until they snap under the base.\nPull the lid up to check that both hooks hold. To open it, pull the ledges on the arms outward.",
+   "note": "Hook its tongue into the tall end wall first.\nLet the yellow tab come up through the slot, wiggling the slider if it catches.\nSwing the other end down, pulling both side arms slightly outward, until they snap under the base.\nPress the rear end down until it clicks.\nPull the lid up to check that both hooks hold. To open it, pull the ledges on the arms outward.",
    "moves": [
     {
      "add": "drive.lid",
