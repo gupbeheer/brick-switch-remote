@@ -1,5 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { TrainMotor } from 'node-poweredup/dist/devices/trainmotor.js';
+import { Hub } from 'node-poweredup/dist/hubs/hub.js';
+import { NobleDevice } from 'node-poweredup/dist/nobleabstraction.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeHubs, PoweredUpHubs } from './hubs.ts';
 
@@ -74,6 +76,23 @@ describe('PoweredUpHubs', () => {
     expect(hubs.list()).toEqual([{ id: 'h1', name: 'Train 1', connected: false, battery: null }]);
     await connect(hubs);
     expect(hubs.list()).toEqual([{ id: 'h1', name: 'Train 1', connected: true, battery: 80 }]);
+  });
+
+  it('reports a hub as found, but not one that is linked or being linked', async () => {
+    const { poweredUp, hubs, hub } = setup();
+    const found = vi.fn();
+    hubs.onFound(found);
+    poweredUp.emit('discover', new FakeHub());
+    expect(found.mock.calls).toEqual([['h1']]);
+    const connecting = hubs.connect('h1');
+    poweredUp.emit('discover', hub);
+    await vi.advanceTimersByTimeAsync(1200);
+    await connecting;
+    poweredUp.emit('discover', new FakeHub());
+    expect(found).toHaveBeenCalledTimes(1);
+    hub.emit('disconnect');
+    poweredUp.emit('discover', new FakeHub());
+    expect(found).toHaveBeenCalledTimes(2);
   });
 
   it('reports a disconnect', async () => {
@@ -410,6 +429,76 @@ describe('PoweredUpHubs re-handled hubs', () => {
     expect(oldConnect).not.toHaveBeenCalled();
     await hubs.setPower('h1', 'A', 30);
     expect(again.motor.powers).toEqual([30]);
+  });
+});
+
+describe('PoweredUpHubs with the hub of the library', () => {
+  /** The library's own hub on a fake peripheral, whose write number `failingWrite` or subscribe fails. */
+  function libraryHub(fails: { write?: number; subscribe?: boolean }) {
+    let writes = 0;
+    const later = (cb: (error?: Error) => void, failed: boolean) =>
+      setTimeout(() => {
+        // Not thrown into the timer: noble's caller is native code, so there it ends the server too.
+        try {
+          cb(failed ? new Error('hub went off') : undefined);
+        } catch (error) {
+          uncaught(error);
+        }
+      }, 10);
+    const characteristic = Object.assign(new EventEmitter(), {
+      uuid: '000016241212efde1623785feabcd123',
+      subscribe: (cb: (error?: Error) => void) => later(cb, fails.subscribe === true),
+      write: (_data: Buffer, _withoutResponse: boolean, cb: (error?: Error) => void) => later(cb, ++writes === fails.write),
+    });
+    const service = { discoverCharacteristics: (_uuids: string[], cb: (error: null, found: unknown[]) => void) => cb(null, [characteristic]) };
+    const peripheral = Object.assign(new EventEmitter(), {
+      uuid: 'h1',
+      advertisement: { localName: 'Train 1' },
+      connect: (cb: () => void) => cb(),
+      disconnect: () => {},
+      discoverServices: (_uuids: string[], cb: (error: null, found: unknown[]) => void) => cb(null, [service]),
+    });
+    return { peripheral, characteristic, hub: new Hub(new NobleDevice(peripheral as never) as never) };
+  }
+  const uncaught = vi.fn();
+  beforeEach(() => {
+    uncaught.mockReset();
+    process.on('unhandledRejection', uncaught);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    process.off('unhandledRejection', uncaught);
+    vi.restoreAllMocks();
+  });
+
+  // Write 1 is awaited by the library, write 2 (asking the firmware version) is not.
+  it.each([{ write: 1 }, { write: 2 }, { subscribe: true }])('survives a hub that goes off while connecting: %o', async (fails) => {
+    const poweredUp = new FakePoweredUp();
+    const hubs = new PoweredUpHubs(poweredUp);
+    const { hub, peripheral } = libraryHub(fails);
+    poweredUp.emit('discover', hub);
+    const outcome = vi.fn();
+    hubs.connect('h1').then(() => outcome('connected'), () => outcome('failed'));
+    await vi.advanceTimersByTimeAsync(1300);
+    peripheral.emit('disconnect');
+    await vi.advanceTimersByTimeAsync(15_000);
+    // Node reports an unhandled rejection only after its own turn of the event loop.
+    vi.useRealTimers();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(uncaught).not.toHaveBeenCalled();
+    expect(outcome.mock.calls).toEqual([['failed']]);
+  });
+
+  it('still passes on what the hub reports', async () => {
+    const poweredUp = new FakePoweredUp();
+    const hubs = new PoweredUpHubs(poweredUp);
+    const { hub, characteristic } = libraryHub({});
+    poweredUp.emit('discover', hub);
+    hubs.connect('h1').catch(() => {});
+    await vi.advanceTimersByTimeAsync(1300);
+    // Battery level 42.
+    characteristic.emit('data', Buffer.from([0x06, 0x00, 0x01, 0x06, 0x06, 42]));
+    expect(hub.batteryLevel).toBe(42);
   });
 });
 

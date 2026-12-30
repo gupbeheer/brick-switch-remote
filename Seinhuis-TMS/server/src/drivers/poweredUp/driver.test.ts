@@ -107,6 +107,59 @@ describe('PoweredUpDriver', () => {
     });
   });
 
+  describe('when the scan finds a hub', () => {
+    const faults = vi.fn();
+    beforeEach(() => {
+      faults.mockReset();
+      driver.onFault(faults);
+    });
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('connects the hub of a device, and stops its trains first', async () => {
+      addHub('AA');
+      hubs.find('AA');
+      await settled();
+      expect(driver.status().devices['hub-1']?.status).toBe('connected');
+      expect([...hubs.power]).toEqual([['AA/B', 0]]);
+      expect(faults).not.toHaveBeenCalled();
+    });
+
+    it('leaves a hub without a device alone', async () => {
+      addHub('BB');
+      hubs.find('BB');
+      await settled();
+      expect(hubs.list()[0]?.connected).toBe(false);
+    });
+
+    it('connects nothing after it was closed', async () => {
+      addHub('AA');
+      await driver.close();
+      hubs.find('AA');
+      await settled();
+      expect(hubs.list()[0]?.connected).toBe(false);
+    });
+
+    it('reports a failed connect once, tries again each time, and reports anew after a success', async () => {
+      addHub('AA');
+      const connect = vi.spyOn(hubs, 'connect').mockRejectedValue(new Error('connect timed out'));
+      for (let i = 0; i < 2; i++) {
+        hubs.find('AA');
+        await settled();
+      }
+      expect(connect).toHaveBeenCalledTimes(2);
+      expect(faults.mock.calls).toEqual([[{ message: 'could not connect hub Hub AA: connect timed out' }]]);
+      connect.mockRestore();
+      hubs.find('AA');
+      await settled();
+      hubs.drop('AA');
+      faults.mockClear();
+      vi.spyOn(hubs, 'connect').mockRejectedValue(new Error('connect timed out'));
+      hubs.find('AA');
+      await settled();
+      expect(faults).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('sets the power of the train port', async () => {
     addHub('AA', true);
     await driver.setSpeed(train, 40);

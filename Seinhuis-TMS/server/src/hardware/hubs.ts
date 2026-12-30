@@ -14,6 +14,8 @@ export interface Hubs {
   connect(id: string): Promise<void>;
   setPower(id: string, port: Port, percent: number): Promise<void>;
   onChange(cb: () => void): void;
+  /** Every time the scan finds a hub that is not linked or being linked. */
+  onFound(cb: (id: string) => void): void;
   onDisconnect(cb: (id: string) => void): void;
 }
 
@@ -23,6 +25,11 @@ interface MotorLike {
   send(data: Buffer): Promise<unknown>;
 }
 
+interface CharacteristicLike {
+  on(event: 'data', listener: (data: Buffer) => void): unknown;
+  subscribe(callback: (error?: Error | null) => void): void;
+}
+
 interface HubLike {
   readonly uuid: string;
   readonly name: string;
@@ -30,6 +37,12 @@ interface HubLike {
   connect(): Promise<unknown>;
   disconnect(): Promise<unknown>;
   waitForDeviceAtPort(port: string): Promise<MotorLike>;
+  /** Internals of the library, for `catchLostErrors`. */
+  send?(message: Buffer, uuid: string): Promise<unknown>;
+  _bleDevice?: {
+    _characteristics: Record<string, CharacteristicLike>;
+    subscribeToCharacteristic(uuid: string, callback: (data: Buffer) => void): void;
+  };
   on(event: 'disconnect' | 'batteryLevel', listener: () => void): unknown;
   on(event: 'detach', listener: (device: { readonly portName: string }) => void): unknown;
 }
@@ -70,9 +83,37 @@ function powerCommand(portId: number, percent: number): Buffer {
   return Buffer.from([0x81, portId, 0x10, 0x51, 0x00, clamp(percent)]);
 }
 
+/**
+ * A hub that goes off while it is being connected makes the library lose two errors: it does not
+ * await the writes that ask for the hub's properties, and it throws from the callback of the
+ * subscribe. Either would end the server. The connect itself then fails on its timeout.
+ */
+function catchLostErrors(hub: HubLike): void {
+  const send = hub.send?.bind(hub);
+  if (send) {
+    hub.send = (message, uuid) => {
+      const sent = send(message, uuid);
+      // Whoever does await it still gets the error.
+      sent.catch(() => {});
+      return sent;
+    };
+  }
+  const device = hub._bleDevice;
+  if (device) {
+    device.subscribeToCharacteristic = (uuid, callback) => {
+      const characteristic = device._characteristics[uuid.replace(/-/g, '')]!;
+      characteristic.on('data', (data) => callback(data));
+      characteristic.subscribe((error) => {
+        if (error) console.error('Bluetooth subscribe failed', error);
+      });
+    };
+  }
+}
+
 class Listeners {
   private changeCallbacks: (() => void)[] = [];
   private disconnectCallbacks: ((id: string) => void)[] = [];
+  private foundCallbacks: ((id: string) => void)[] = [];
 
   onChange(cb: () => void): void {
     this.changeCallbacks.push(cb);
@@ -80,6 +121,14 @@ class Listeners {
 
   onDisconnect(cb: (id: string) => void): void {
     this.disconnectCallbacks.push(cb);
+  }
+
+  onFound(cb: (id: string) => void): void {
+    this.foundCallbacks.push(cb);
+  }
+
+  protected found(id: string): void {
+    for (const cb of this.foundCallbacks) cb(id);
   }
 
   protected changed(): void {
@@ -100,6 +149,11 @@ export class FakeHubs extends Listeners implements Hubs {
   add(info: HubInfo): void {
     this.hubs.set(info.id, { ...info });
     this.changed();
+  }
+
+  /** The scan finds a hub that was added. */
+  find(id: string): void {
+    this.found(id);
   }
 
   drop(id: string): void {
@@ -272,6 +326,7 @@ export class PoweredUpHubs extends Listeners implements Hubs {
   }
 
   private discovered(hub: HubLike): void {
+    catchLostErrors(hub);
     const id = hub.uuid;
     const known = this.hubs.get(id);
     // Replacing a linked hub would lose its state. The library has stripped the old object's link to the
@@ -285,6 +340,7 @@ export class PoweredUpHubs extends Listeners implements Hubs {
     this.hubs.set(id, entry);
     this.watch(id, entry, hub);
     this.changed();
+    this.found(id);
   }
 
   private watch(id: string, entry: Entry, hub: HubLike): void {

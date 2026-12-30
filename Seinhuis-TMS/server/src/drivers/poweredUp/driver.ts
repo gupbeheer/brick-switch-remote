@@ -16,10 +16,14 @@ export class PoweredUpDriver implements Driver {
   #hubs: Hubs;
   #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [], sensors: [] };
 
+  #closed = false;
+  /** Hubs whose last automatic connect failed: reported once, not at every try. */
+  #failed = new Set<string>();
   #faultCallbacks: ((fault: Fault) => void)[] = [];
 
   constructor(hubs: Hubs) {
     this.#hubs = hubs;
+    hubs.onFound((id) => void this.#found(id));
     hubs.onDisconnect((id) => {
       const name = this.#hubName(id);
       // The other trains must not run into the one that was lost.
@@ -31,6 +35,7 @@ export class PoweredUpDriver implements Driver {
   async start(): Promise<void> {}
 
   async close(): Promise<void> {
+    this.#closed = true;
     this.#hubs.stopScan();
   }
 
@@ -54,9 +59,27 @@ export class PoweredUpDriver implements Driver {
 
   async deviceAction(deviceId: string, action: string): Promise<void> {
     if (action !== 'connect') throw new Error(`unknown action: ${action}`);
-    const hubId = String(this.#device(deviceId).settings.hubId);
+    await this.#connect(String(this.#device(deviceId).settings.hubId));
+  }
+
+  /** A hub waits only a while for a connection and then switches itself off, so one of a device is connected at once. */
+  async #found(hubId: string): Promise<void> {
+    if (this.#closed || !this.#config.devices.some((device) => device.settings.hubId === hubId)) return;
+    // Now, as a connect that times out makes the hub unknown.
+    const name = this.#hubName(hubId);
+    try {
+      await this.#connect(hubId);
+    } catch (error) {
+      if (this.#failed.has(hubId)) return;
+      this.#failed.add(hubId);
+      this.#fault({ message: `could not connect hub ${name}: ${(error as Error).message}` });
+    }
+  }
+
+  async #connect(hubId: string): Promise<void> {
     const connected = this.#connected().has(hubId);
     await this.#hubs.connect(hubId);
+    this.#failed.delete(hubId);
     if (connected) return;
     // A motor may still run at the power it had when the link was lost. Nothing is awaited
     // between the connect and these stops, so no other command gets in first.

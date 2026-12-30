@@ -242,7 +242,11 @@ A **device** is a real box, hub or board. A **train**, **switch**, **light** or
 4. Press **Connect** on the new device. It shows **Connected** and the battery
    level.
 
-After a restart of the server, scan and connect again.
+From then on, the hub connects by itself when a scan finds it. A scan goes on until
+the server stops, so a hub you switch on later, or one that was lost, connects too.
+Its trains stay stopped. After a restart of the server, press **Scan for hubs** again.
+
+A hub that is not connected switches itself off after a while. Switch it on again.
 
 ### XP Block hub (JG_JMC)
 
@@ -811,7 +815,8 @@ right and top to bottom, as in the editor. `1, 1` is the top left square.
 | Message | What to do |
 |---|---|
 | *name* is not ready | Connect the hub, pair the box, or check that the board is online. |
-| hub disconnected: *name* | All trains were stopped. Check the hub's battery. Scan and connect again. |
+| hub disconnected: *name* | All trains were stopped. Check the hub's battery and switch it on. A Powered Up hub connects by itself if you scanned before; otherwise scan and connect again. |
+| could not connect hub *name*: … | The scan found the hub, but connecting failed. It is tried again when the scan finds the hub again. If not, switch the hub off and on. |
 | *device*: outputs A and B share one speed, so… | Move one of them to another pair, to E or F, or to another device. |
 | box not paired | Press **Pair** on the box. |
 | stop the A Series (or Xinlijie) trains first | Stop them, then pair. |

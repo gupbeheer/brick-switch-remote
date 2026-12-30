@@ -204,6 +204,8 @@ Messages (all need the PIN, as before):
 
 Roles: train. Device fields: `hubId` (`found`). Train fields: `port` (`choice` A, B;
 default A). Device action: `connect`. Driver action: `scan`. Found: the scanned hubs.
+When the scan finds the hub of a device, it is connected as if `connect` was pressed
+(added 30 December 2026); a failure is reported once until a connect succeeds.
 Status: `connected` (ready) or `disconnected`, with battery. Behaviour as in part 1.
 A hub that disconnects: the driver stops its own trains and reports
 `{ message: "hub disconnected: <name>", stopAll: true }`. `stopAll` skips a train whose
