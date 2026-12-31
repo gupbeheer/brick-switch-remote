@@ -1,0 +1,47 @@
+CLAUDE.md
+  s_fac63315d79674::t_e04e511ce54d44 6,18
+README.md
+  s_fac63315d79674::t_b4e8348872e0d5 79,86
+d1-mini-housing/LICENSE
+  s_fac63315d79674::t_b21a6600f9e371 1-15
+d1-mini-housing/README.md
+  s_fac63315d79674::t_978945a1d35759 1-88
+d1-mini-housing/export.sh
+  s_fac63315d79674::t_19667b580b9c45 1-51
+d1-mini-housing/source/board.part.txt
+  s_fac63315d79674::t_2465b4a8f507d3 1-27
+d1-mini-housing/source/housing.part.txt
+  s_fac63315d79674::t_78065405d3cfde 1-113
+d1-mini-housing/source/lid.part.txt
+  s_fac63315d79674::t_590ecfced15693 1-32
+d1-mini-housing/source/main.asm.txt
+  s_fac63315d79674::t_484aad2d91e6e3 1-9
+d1-mini-housing/source/manifest.txt
+  s_fac63315d79674::t_fdb131d62b9e45 1
+d1-mini-housing/source/plates.txt
+  s_fac63315d79674::t_2a2d673b4e2c3d 1
+d1-mini-housing/source/printer.txt
+  s_fac63315d79674::t_65cfdac25f121e 1
+d1-mini-housing/step/housing.step
+  s_fac63315d79674::t_be4aa9fb8ceb72 1-5810
+d1-mini-housing/step/lid.step
+  s_fac63315d79674::t_9e343c9d2888db 1-4045
+sensor-board/README.md
+  s_fac63315d79674::t_f8ee4b183fd72e 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b10e6ac366966e4e9e2b6c3524b3a190e3a7cb71",
+  "prompts": {},
+  "sessions": {
+    "s_fac63315d79674": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "af560900-5fb9-460c-b05c-a02ce7a46e5d",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
