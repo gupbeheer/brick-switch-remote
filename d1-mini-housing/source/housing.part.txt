@@ -1,0 +1,113 @@
+partdown 3
+part "Housing" {
+  // 6 by 8 studs, 4 bricks high. z = 0 is the ground, the USB plug goes in at the -y end
+  material "PETG"
+  color "#5b6468"
+  made by print(walls: 3, infill: 15)
+
+  param board_l: length = 34.2 mm "Board, length"
+  param board_w: length = 25.6 mm "Board, width"
+  param board_t: length = 1 mm "Board, thickness"
+  param board_z: length = 14 mm "Height of the underside of the board"
+  param usb_x: length = 1 mm "USB socket, distance from the middle of the board towards the reset button"
+  param plug_w: length = 13 mm "Opening for the USB plug, width"
+  param plug_h: length = 10 mm "Opening for the USB plug, height"
+  param cable_w: length = 14 mm "Opening for the sensor cables, width"
+  param floor_t: length = 4 mm "Floor"
+  param top_z: length = 38.4 mm "Top of the walls, 4 bricks above the ground"
+  param stud_d: length = 5.05 mm "Studs on top, 4.8 prints too thin"
+  param stud_hole: length = 5.3 mm "Hole over a LEGO stud"
+  param stud_grip: length = 4.7 mm "Width between the grip ribs"
+  param stud_free: length = 5.6 mm "Hole over a stud that should not grip"
+
+  let usb_end = -23 mm
+  let antenna_end = usb_end + board_l
+  let board_top = board_z + board_t
+  let side = board_w / 2 + 0.3 mm
+  let stop = antenna_end + 0.3 mm
+
+  // Walls one stud thick around a room of 4 by 6 studs
+  sketch block_plan on xy { block = rect(47.8 mm, 63.8 mm, corner: 1 mm) }
+  block = extrude(block_plan, top_z)
+  sketch room_plan on xy(top_z) { room = rect(32 mm, 48 mm) }
+  room = cut(room_plan, depth: top_z - floor_t)
+
+  // Openings: the whole USB plug at the front, the sensor cables at the back
+  sketch usb_plan on xz(32 mm) { usb = rect(plug_w, plug_h, center: [usb_x, board_top + 1.35 mm], corner: 1 mm) }
+  usb_opening = cut(usb_plan, depth: 8.2 mm)
+  sketch cable_plan on xz(-23.8 mm) { cable = rect(cable_w, 9 mm, center: [0, floor_t + 8.9 mm], corner: 1 mm) }
+  cable_opening = cut(cable_plan, depth: 8.3 mm)
+
+  // The board lies with its wifi module down and rests on its four corners. Nothing touches the module,
+  // so its thickness does not matter. The stops at the USB end take the pull of the plug
+  sketch rest_plan on xy(floor_t - 0.5 mm) {
+    usb_left = rect(6 mm, 7.5 mm, center: [-9.2 mm, usb_end + 2.25 mm])
+    usb_right = rect(2.8 mm, 3.4 mm, center: [7.6 mm, usb_end + 0.7 mm])
+    antenna_rests = repeat(rect(7.6 mm, 7.4 mm, center: [0, antenna_end - 1.9 mm]), at: [[-12.7 mm, 0], [12.7 mm, 0]])
+    rests = usb_left + usb_right + antenna_rests
+  }
+  rests = extrude(rest_plan, board_z - floor_t + 0.5 mm)
+  sketch stop_plan on xy(floor_t - 0.5 mm) {
+    stop_left = rect(6 mm, 1.3 mm, center: [-9.2 mm, usb_end - 0.85 mm])
+    stop_right = rect(2.8 mm, 1.3 mm, center: [9.2 mm, usb_end - 0.85 mm])
+    stops = stop_left + stop_right
+  }
+  stops = extrude(stop_plan, board_top - floor_t + 1 mm)
+  sketch end_stop_plan on xy(floor_t - 0.5 mm) { end_stops = repeat(rect(7.6 mm, 1.5 mm, center: [0, stop + 0.75 mm]), at: [[-12.7 mm, 0], [12.7 mm, 0]]) }
+  end_stops = extrude(end_stop_plan, board_top - floor_t + 0.5 mm)
+
+  // Guides beside the board, 2 mm higher than its top. Clear of the reset button
+  sketch guide_plan on xy(floor_t - 0.5 mm) {
+    right = rect(16.5 mm - side, 24 mm, center: [(16.5 mm + side) / 2, 1 mm])
+    left = rect(16.5 mm - side, 18 mm, center: [-(16.5 mm + side) / 2, 4 mm])
+    guides = right + left
+  }
+  guides = extrude(guide_plan, board_top - floor_t + 2.5 mm)
+
+  // Lip over the antenna end. Its slope needs no support. The wifi module sticks out about 0.7 mm past
+  // the board there, so the foot of the lip stands well back
+  sketch lip_plan on yz(-10.4 mm) { lip = polygon([[antenna_end + 1.6 mm, floor_t - 0.5 mm], [antenna_end + 1.6 mm, board_top - 1.3 mm], [antenna_end - 1.6 mm, board_top + 1.9 mm], [antenna_end - 1.6 mm, board_top + 2.9 mm], [antenna_end + 3.8 mm, board_top + 2.9 mm], [antenna_end + 3.8 mm, floor_t - 0.5 mm]]) }
+  lip = extrude(lip_plan, 20.8 mm)
+
+  // Springy finger that clicks over the edge, on the side without the button
+  sketch finger_plan on xz(16.4 mm) { finger = polygon([[-side, floor_t - 0.5 mm], [-side, board_top - 0.1 mm], [-side + 1.1 mm, board_top + 0.7 mm], [-side + 1.1 mm, board_top + 1.2 mm], [-side - 0.4 mm, board_top + 4 mm], [-side - 1.2 mm, board_top + 4 mm], [-side - 1.2 mm, floor_t - 0.5 mm]]) }
+  finger = extrude(finger_plan, 5.4 mm)
+
+  // Bridge for a cable tie, in front of the opening for the cables
+  sketch bridge_plan on xy(floor_t - 0.5 mm) { bridge = rect(cable_w + 2 mm, 11.5 mm, center: [0, 18.75 mm]) }
+  bridge = extrude(bridge_plan, 4.9 mm)
+  sketch tunnel_plan on yz(9 mm) { tunnel = rect(5 mm, 2.4 mm, center: [19.3 mm, floor_t + 1.2 mm]) }
+  tunnel = cut(tunnel_plan, depth: 18 mm)
+
+  // Holes over the studs of a baseplate. Only 12 grip, or it would never come off
+  sketch grip_plan on xy(2.1 mm) {
+    ribs3 = spin(circle(d: 1 mm, center: [stud_grip / 2 + 0.5 mm, 0]), count: 3)
+    socket = circle(d: stud_hole) - ribs3
+    sockets = repeat(socket, at: [[-20 mm, -28 mm], [-12 mm, -28 mm], [12 mm, -28 mm], [20 mm, -28 mm], [-20 mm, 28 mm], [-12 mm, 28 mm], [12 mm, 28 mm], [20 mm, 28 mm], [-20 mm, -4 mm], [-20 mm, 4 mm], [20 mm, -4 mm], [20 mm, 4 mm]])
+  }
+  grip_holes = cut(grip_plan, depth: 2.2 mm)
+  sketch free_plan on xy(2.1 mm) {
+    middle = repeat(circle(d: stud_free), at: grid(count: [4, 6], step: [8 mm, 8 mm]))
+    ends = repeat(circle(d: stud_free), at: [[-4 mm, -28 mm], [4 mm, -28 mm], [-4 mm, 28 mm], [4 mm, 28 mm]])
+    sides = repeat(circle(d: stud_free), at: [[-20 mm, -20 mm], [-20 mm, -12 mm], [-20 mm, 12 mm], [-20 mm, 20 mm], [20 mm, -20 mm], [20 mm, -12 mm], [20 mm, 12 mm], [20 mm, 20 mm]])
+    free = middle + ends + sides
+  }
+  free_holes = cut(free_plan, depth: 2.2 mm)
+
+  // Notches to pry the lid off
+  sketch pry_plan on xy(top_z) { notches = repeat(rect(2.4 mm, 10 mm), at: [[-23.9 mm, 0], [23.9 mm, 0]]) }
+  pry_notches = cut(pry_plan, depth: 1.6 mm)
+
+  // Studs on the walls, for the lid or for bricks
+  sketch stud_plan on xy(top_z - 0.5 mm) {
+    long_rows = repeat(circle(d: stud_d), at: grid(count: [2, 8], step: [40 mm, 8 mm]))
+    short_rows = repeat(circle(d: stud_d), at: grid(count: [4, 2], step: [8 mm, 56 mm]))
+    studs = long_rows + short_rows
+  }
+  studs = extrude(stud_plan, 2.2 mm)
+  // TEST-CUT: export.sh puts the cut for the board test here
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
+  frame board = place(origin: [0, usb_end, board_z], z: [0, 0, 1], x: [1, 0, 0])
+  frame top = place(origin: [0, 0, top_z], z: [0, 0, 1], x: [1, 0, 0])
+}

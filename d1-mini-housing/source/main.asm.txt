@@ -1,0 +1,9 @@
+partdown 3
+assembly "D1 mini housing" {
+  use housing = part("housing.part")
+  use lid = part("lid.part")
+  use board = part("board.part")
+
+  joint lid_seat = fixed(housing.top, lid.seat, same_way: true)
+  joint board_seat = fixed(housing.board, board.seat, same_way: true)
+}

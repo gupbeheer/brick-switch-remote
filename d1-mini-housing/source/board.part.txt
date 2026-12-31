@@ -1,0 +1,27 @@
+partdown 3
+part "D1 mini" {
+  // Outline from the shop, thicknesses measured (board 1, with antenna 2, with the metal can 5 mm), the rest read
+  // from photos of the real board. Lies with the wifi module down
+  // The origin is the middle of the USB end, at the underside of the board
+  material "FR4"
+  color "#2456a6"
+  mass 10 g
+  bought
+  designation "WeMos D1 mini, ESP8266, micro-USB, CH340"
+  sketch plan on xy { outline = polygon([[-12.1 mm, 0], [10.9 mm, 0], [10.9 mm, 6.5 mm], [12.8 mm, 6.5 mm], [12.8 mm, 32.2 mm], [10.8 mm, 34.2 mm], [-10.8 mm, 34.2 mm], [-12.8 mm, 32.2 mm], [-12.8 mm, 0.7 mm]]) }
+  board = extrude(plan, 1 mm)
+  sketch module_plan on xy(-1 mm) { module = rect(16 mm, 24.2 mm, center: [0, 22.8 mm]) }
+  module = extrude(module_plan, 1.1 mm)
+  sketch can_plan on xy(-4 mm) { can = rect(12 mm, 15 mm, center: [0, 19.9 mm]) }
+  can = extrude(can_plan, 3.1 mm)
+  sketch usb_plan on xy(0.9 mm) { usb = rect(7.5 mm, 5.6 mm, center: [1 mm, 2.8 mm]) }
+  usb = extrude(usb_plan, 2.8 mm)
+  sketch button_plan on xy(0.9 mm) { button = rect(2.7 mm, 4.6 mm, center: [9.4 mm, 3.7 mm]) + rect(2 mm, 1.8 mm, center: [11.1 mm, 3.7 mm]) }
+  button = extrude(button_plan, 2 mm)
+  sketch joint_plan on xy(-1.8 mm) { joints = repeat(circle(d: 1.9 mm), at: grid(center: [0, 17.4 mm], count: [2, 8], step: [22.86 mm, 2.54 mm])) }
+  joints = extrude(joint_plan, 1.9 mm)
+  // Pin headers with plugs on them, 14 mm long
+  sketch plug_plan on xy(0.9 mm) { plugs = repeat(rect(2.54 mm, 20.32 mm, center: [0, 17.4 mm]), at: [[-11.43 mm, 0], [11.43 mm, 0]]) }
+  plugs = extrude(plug_plan, 16.6 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

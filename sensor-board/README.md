@@ -14,6 +14,7 @@ small layout; use a second board for a part that is far away.
 Per board:
 - An ESP32 board (ESP32-WROOM-32 "DevKit"; an ESP32-C3 or -S3 also works, with other pins),
   or an ESP8266 board such as a NodeMCU or Wemos D1 mini. An ESP-01 has too few pins.
+  There is a printed [housing](../d1-mini-housing/README.md) for a D1 mini.
 - A 5 V USB power supply and cable.
 
 Per sensor:

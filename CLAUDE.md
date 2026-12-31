@@ -3,7 +3,7 @@
 Throw LEGO track switches with a motor, controlled from an iPhone or iPad. Public on GitHub as `gupbeheer/brick-switch-remote`.
 
 ## License and trademarks
-- Code (app and scripts): MIT, see `LICENSE`. 3D designs in `switch-drive/` and `mh-b-sensor-holder/`: CC BY 4.0, see `switch-drive/LICENSE`.
+- Code (app and scripts): MIT, see `LICENSE`. 3D designs in `switch-drive/`, `mh-b-sensor-holder/` and `d1-mini-housing/`: CC BY 4.0, see `switch-drive/LICENSE`.
 - Don't use "LEGO" in names of the repo, the app or files. In text it may be used descriptively, with the trademark notice from `README.md`.
 
 ## Language
@@ -15,6 +15,7 @@ Throw LEGO track switches with a motor, controlled from an iPhone or iPad. Publi
 - `Seinhuis-TMS/`: Seinhuis TMS, a Node server and web page that drives trains and switches. See `Seinhuis-TMS/CLAUDE.md`.
 - `switch-drive/`: the 3D-printed housing with motor that throws the switch. See `switch-drive/CLAUDE.md`.
 - `mh-b-sensor-holder/`: 3D-printed holder for an MH-B infrared sensor beside the track. Edit `source/`, then run `export.sh`; it uses the CAD program in `switch-drive/`.
+- `d1-mini-housing/`: 3D-printed housing for a D1 mini (ESP8266), 6 x 8 studs, to build on. The board test of the current version was printed and passed; the whole housing and the lid are not printed yet. Same way of working as `mh-b-sensor-holder/`; `export.sh` also cuts the board test out of the housing.
 - `sensor-board/`: ESP32 and ESP8266 firmware (Arduino) that reports hall sensors to Seinhuis TMS over MQTT. `config.h` holds wifi and board passwords and is not committed; `sh sensor-board/test/run.sh` tests the pure logic in `sensor_logic.h`.
 
 ## How they fit together
