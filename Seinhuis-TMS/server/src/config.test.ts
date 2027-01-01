@@ -225,7 +225,6 @@ describe('parseConfig lights', () => {
 
   it.each([
     [{ deviceId: 'hub1' }, 'lights[0].deviceId: driver poweredUp has no lights'],
-    [{ deviceId: 'esp1' }, 'lights[0].deviceId: driver mqtt has no lights'],
     [{ deviceId: 'nope' }, 'lights[0].deviceId: no such device'],
     [{ id: '' }, 'lights[0].id'],
     [{ name: 5 }, 'lights[0].name'],

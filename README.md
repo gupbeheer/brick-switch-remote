@@ -59,7 +59,7 @@ Trains and switches each use a driver: Powered Up hubs, XP Block hubs
 The A Series and Xinlijie boxes work on real hardware; the rest is not confirmed there yet. Setup: [`Seinhuis-TMS/`](Seinhuis-TMS/README.md).
 Step by step: [user guide](Seinhuis-TMS/docs/user-guide.md).
 
-- Lights and signals on XP Block, A Series or Xinlijie outputs: by hand, from the drawing, or following a switch or train.
+- Lights and signals on XP Block, A Series or Xinlijie outputs, or LEDs on an ESP32 or ESP8266: by hand, from the drawing, or following a switch or train.
 - Plans: trains drive to blocks, wait and reverse on their own, with routes, block reservation and switch setting, positioned by times you measure once per train.
 - Sensors: hall sensors or light gates on ESP32 or ESP8266 boards correct the timings of running trains, stop a train that went missing and suggest new times. Firmware and wiring: [`sensor-board/`](sensor-board/README.md).
 - Test mode: try a track, its switches, signals and plans on simulated hardware before you build it (`npm run simulate`).
@@ -85,13 +85,14 @@ Work in progress.
 | [`switch-drive/`](switch-drive/) | The switch drive: design source, print files, STEP files and export scripts |
 | [`mh-b-sensor-holder/`](mh-b-sensor-holder/) | 3D-printed holder for an infrared sensor beside the track |
 | [`d1-mini-housing/`](d1-mini-housing/) | 3D-printed housing for a D1 mini (ESP8266), with studs to build on |
-| [`sensor-board/`](sensor-board/) | Firmware for an ESP32 or ESP8266 that reports hall sensors to Seinhuis TMS |
+| [`track-signal/`](track-signal/) | 3D-printed signal with three LEDs, after the Dutch ones |
+| [`sensor-board/`](sensor-board/) | Firmware for an ESP32 or ESP8266 that reports track sensors to Seinhuis TMS and switches LEDs |
 | [`docs/`](docs/) | Design notes, including the A Series protocol |
 
 ## Licenses
 
 - Code (the app and the scripts): [MIT](LICENSE)
-- 3D designs in `switch-drive/`, `mh-b-sensor-holder/` and `d1-mini-housing/`: [CC BY 4.0](switch-drive/LICENSE)
+- 3D designs in `switch-drive/`, `mh-b-sensor-holder/`, `d1-mini-housing/` and `track-signal/`: [CC BY 4.0](switch-drive/LICENSE)
 
 ## Credits
 

@@ -243,6 +243,20 @@ describe('engine state for sensors', () => {
     expect(engine.state().trains.t1).toMatchObject({ lost: null, suggestion: null });
   });
 
+  it('never puts a run back when a sensor says the train is late, so a passed signal stays passed', async () => {
+    const ctx = setup();
+    void ctx.engine.drive('t1', 'south');
+    await flush();
+    const { at } = ctx.started[0].passes[0];
+    await ctx.advance(at + 200);
+    expect(ctx.engine.runs()).toMatchObject([{ trainId: 't1', elapsed: at + 200 }]);
+    await ctx.hit('s1', at + 200);
+    expect(ctx.engine.state().trains.t1.travel?.elapsed).toBe(at);
+    expect(ctx.engine.runs()).toMatchObject([{ elapsed: at + 200 }]);
+    await ctx.advance(300);
+    expect(ctx.engine.runs()).toMatchObject([{ elapsed: at + 300 }]);
+  });
+
   it('takes a hit without a leg without failing', () => {
     const { engine, reports } = setup();
     engine.sensorHit('s1', 0);

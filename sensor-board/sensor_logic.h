@@ -94,6 +94,43 @@ inline bool hitTopic(char* out, size_t size, const char* board, int number) {
   return written > 0 && (size_t)written < size;
 }
 
+// Why a light cannot be on this ESP8266 pin, or nullptr if it can.
+inline const char* esp8266LightPinError(int pin) {
+  if (pin == 0 || pin == 2) return "with a LED on pin 0 or 2 the board may not boot";
+  if (pin == 15) return nullptr;  // a LED to ground holds it low, as it should be
+  return esp8266PinError(pin);
+}
+
+// Writes "seinhuis/<board>/light/+/set", for every light of the board. Returns false if it does not fit.
+inline bool lightTopics(char* out, size_t size, const char* board) {
+  int written = snprintf(out, size, "seinhuis/%s/light/+/set", board);
+  return written > 0 && (size_t)written < size;
+}
+
+// Writes "seinhuis/<board>/light/<n>/state". Returns false if it does not fit.
+inline bool lightStateTopic(char* out, size_t size, const char* board, int number) {
+  int written = snprintf(out, size, "seinhuis/%s/light/%d/state", board, number);
+  return written > 0 && (size_t)written < size;
+}
+
+// The light number in "seinhuis/<board>/light/<n>/set", or -1 for any other topic.
+inline int lightNumber(const char* topic, const char* board) {
+  char expected[64];
+  for (int number = 0; number <= 31; number++) {
+    int written = snprintf(expected, sizeof expected, "seinhuis/%s/light/%d/set", board, number);
+    if (written > 0 && (size_t)written < sizeof expected && strcmp(topic, expected) == 0) return number;
+  }
+  return -1;
+}
+
+// Reads "on" or "off" into `on`. Returns false, and leaves `on` alone, for anything else.
+inline bool lightPayload(const char* payload, size_t length, bool& on) {
+  bool isOn = length == 2 && memcmp(payload, "on", 2) == 0;
+  if (!isOn && !(length == 3 && memcmp(payload, "off", 3) == 0)) return false;
+  on = isOn;
+  return true;
+}
+
 // Writes "seinhuis/<board>/status". Returns false if it does not fit.
 inline bool statusTopic(char* out, size_t size, const char* board) {
   int written = snprintf(out, size, "seinhuis/%s/status", board);

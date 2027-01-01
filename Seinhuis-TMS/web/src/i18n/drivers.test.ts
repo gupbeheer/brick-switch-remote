@@ -8,7 +8,7 @@ describe('driver labels', () => {
   it.each([...DRIVER_INFOS, ...driverInfos(true)].map((info) => [info.id, info] as const))('%s has every label in both languages', (id, info) => {
     // A new driver has to list its statuses, or their labels go unchecked.
     expect(info.statuses?.length).toBeGreaterThan(0);
-    const fields = [...info.driverFields, ...info.deviceFields, ...info.trainFields, ...info.switchFields];
+    const fields = [...info.driverFields, ...info.deviceFields, ...info.trainFields, ...info.switchFields, ...info.lightFields];
     const keys = [
       'name',
       ...fields.map((field) => `fields.${field.key}`),

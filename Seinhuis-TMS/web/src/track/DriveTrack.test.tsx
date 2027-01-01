@@ -382,7 +382,7 @@ describe('DriveTrack', () => {
   const mast = () => document.querySelector('[data-signal="g1"]')!;
 
   /** A lamp and a signal on the square of the linked switch. */
-  function symbols(follow: Follow = { kind: 'manual' }, mode: 'manual' | 'auto' = 'manual', on = false, stop = 'r') {
+  function symbols(follow: Follow = { kind: 'manual' }, mode: 'manual' | 'auto' | 'route' = 'manual', on = false, stop = 'r') {
     const base = state();
     const light = { id: 'l1', name: 'Porch', deviceId: 'b', settings: {}, follow };
     const signal = { id: 'g1', name: 'Exit', lights: { stop, go: 'g' }, mode, rules: [] };
@@ -444,8 +444,8 @@ describe('DriveTrack', () => {
     expect(send.mock.calls).toEqual([[{ type: 'setSignal', signalId: 'g1', aspect: 'stop' }]]);
   });
 
-  it('sends nothing for an automatic signal', () => {
-    const { send } = symbols(undefined, 'auto');
+  it.each(['auto', 'route'] as const)('sends nothing for a signal in mode %s', (mode) => {
+    const { send } = symbols(undefined, mode);
     fireEvent.click(mast());
     expect(send).not.toHaveBeenCalled();
   });

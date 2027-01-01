@@ -23,7 +23,6 @@ describe('driver infos', () => {
   it('has light fields only for the light role', () => {
     for (const info of DRIVER_INFOS) expect(info.lightFields.length > 0).toBe(info.roles.includes('light'));
     expect(POWERED_UP_INFO.lightFields).toEqual([]);
-    expect(MQTT_INFO.lightFields).toEqual([]);
   });
 
   it.each([...DRIVER_INFOS, SIMULATED_INFO])('$id has sensor fields only for the sensor role', (info) => {
@@ -74,7 +73,7 @@ describe('driver infos', () => {
         driverActions: [],
       },
       {
-        roles: ['switch', 'sensor'],
+        roles: ['switch', 'light', 'sensor'],
         driver: ['boardPassword'],
         device: ['board', 'answerMs'],
         train: [],
@@ -93,6 +92,7 @@ describe('driver infos', () => {
     expect(defaults(MQTT_INFO.driverFields)).toEqual({ boardPassword: '' });
     expect(defaults(MQTT_INFO.deviceFields)).toEqual({ board: '', answerMs: 2000 });
     expect(defaults(MQTT_INFO.switchFields)).toEqual({ index: 0 });
+    expect(defaults(MQTT_INFO.lightFields)).toEqual({ light: 0 });
     expect(defaults(MQTT_INFO.sensorFields)).toEqual({ index: 0 });
   });
 

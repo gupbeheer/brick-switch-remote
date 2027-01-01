@@ -730,6 +730,8 @@ function RuleFields({ number, rule, state, onChange, onRemove }: RuleProps) {
   );
 }
 
+const SIGNAL_MODES = { manual: 'signalManual', auto: 'signalAuto', route: 'signalRoute' } as const;
+
 const newSignal = (): Omit<SignalConfig, 'id'> => ({ name: '', lights: {}, mode: 'manual', rules: [] });
 
 /** A signal: a light per aspect, and in auto mode the rules that choose the aspect. */
@@ -786,13 +788,14 @@ export function SignalForm({ item, state, send, onCreated }: { item?: SignalConf
         </label>
       ))}
       <div className="row" role="radiogroup" aria-label={t('signal')}>
-        {(['manual', 'auto'] as const).map((mode) => (
+        {(['manual', 'auto', 'route'] as const).map((mode) => (
           <label className="check" key={mode}>
             <input type="radio" name="mode" checked={draft.mode === mode} onChange={() => set({ mode })} />
-            {t(mode === 'manual' ? 'signalManual' : 'signalAuto')}
+            {t(SIGNAL_MODES[mode])}
           </label>
         ))}
       </div>
+      {draft.mode === 'route' && <p>{t('signalRouteHint')}</p>}
       {draft.mode === 'auto' && (
         <fieldset>
           <legend>{t('rules')}</legend>

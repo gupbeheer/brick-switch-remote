@@ -124,7 +124,8 @@ export interface SignalConfig {
   id: string;
   name: string;
   lights: Partial<Record<Aspect, string>>; // light id per aspect
-  mode: 'manual' | 'auto';
+  /** By hand, by its rules, or by the trains that come past its place in the drawing. */
+  mode: 'manual' | 'auto' | 'route';
   rules: Array<{ aspect: Aspect; when: Condition[] }>;
 }
 

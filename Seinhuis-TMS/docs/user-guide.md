@@ -28,7 +28,7 @@ Both need Node 24 or newer. Check with `node --version`.
 | XP Block hub, named `JG_JMC-…`, such as the XC-5 (outputs A to F, or A to D) | yes | yes | yes | no |
 | "A Series" box (outputs A to D) | yes | yes | yes | no |
 | Xinlijie box, of the "新立捷" app (outputs A to D) | yes | yes | yes | no |
-| MQTT board, such as an ESP32 (optional) | no | yes | no | yes |
+| MQTT board, such as an ESP32 (optional) | no | yes | yes | yes |
 
 About the A Series boxes: at the moment, every paired box obeys the same
 command. Output A on one box does the same as output A on all other boxes. So
@@ -36,7 +36,7 @@ you have four A Series outputs in total, A to D, however many boxes you own.
 Xinlijie boxes work the same way, also with four outputs in total. You can use both
 kinds together: they do not react to each other.
 
-About the MQTT board: for sensors, this project includes firmware for an ESP32 in
+About the MQTT board: for sensors and lights, this project includes firmware for an ESP32 or ESP8266 in
 [`sensor-board/`](../../sensor-board/README.md). For switches on an MQTT board there is
 no firmware yet: write or find it yourself. See [MQTT boards](#mqtt-boards).
 
@@ -309,18 +309,23 @@ turns. This works, but with trains on both kinds a motor may stutter now and the
 The board connects to the server on port 1883. Its user name is the board name
 and its password is the board password. It shows **Online** when connected.
 
-For firmware writers, with `<board>` the board name and `<n>` the switch or
-sensor number:
+For firmware writers, with `<board>` the board name and `<n>` the switch,
+light or sensor number:
 
 | Topic | Payload | Sent by | Retained |
 |---|---|---|---|
 | `seinhuis/<board>/switch/<n>/set` | `straight` or `turn` | server | no |
 | `seinhuis/<board>/switch/<n>/state` | `straight`, `turn` or `unknown` | board | yes |
+| `seinhuis/<board>/light/<n>/set` | `on` or `off` | server | no |
+| `seinhuis/<board>/light/<n>/state` | `on` or `off`, once it is switched | board | yes |
 | `seinhuis/<board>/sensor/<n>/hit` | `hit` | board | no |
 | `seinhuis/<board>/status` | `online`, or `offline` as last will | board | yes |
 
 Send `hit` once when a train passes: when the magnet passes a hall sensor, or
 when the beam of a light gate breaks. Send it with QoS 0 and not retained.
+
+Start with all lights off, and subscribe to `light/+/set` before you send `online`: the server
+answers that with every light it has set before. Switch the lights off when the server is gone.
 
 ### Switches
 
@@ -452,7 +457,7 @@ Link every motor switch on a route. A train cannot pass an unlinked one.
 
 Lights use an XP Block, A Series or Xinlijie output (or Simulated in test mode). Under **Layout** >
 **Lights** > **New light**, choose a name and a **Device**. For these boxes, also choose
-**Output** and **Power** (default 100%).
+**Output** and **Power** (default 100%). On an MQTT board you choose the **Light number**, 0 to 31, as your board numbers it.
 
 **Follow** decides who switches the light:
 
@@ -468,9 +473,27 @@ A signal is one or more lights that show **Stop**, **Go** or **Caution**.
 2. Choose a light for one or more of **Stop**, **Go** and **Caution**. Only
    lights with **Follow** set to **Manual** that are not in another signal are
    listed. A signal with only a red light is fine.
-3. Choose **Manual** or **Auto** and press **Add**.
+3. Choose **Manual**, **Auto** or **Follows the route** and press **Add**.
 
-A manual signal shows what you tap. An auto signal uses rules.
+A manual signal shows what you tap. An auto signal uses rules. A signal that follows the route goes by the
+trains that come past it.
+
+### A signal that follows the route
+
+Put the signal in the drawing, with the **Direction** it is for (see [below](#putting-them-in-the-drawing)).
+It needs no rules, and works for trains that run a plan:
+
+| The signal shows | When |
+|---|---|
+| **Stop** | No train is on its way past it, or the train has passed. |
+| **Go** | A train has its route and is on its way to the signal. |
+| **Caution** | As **Go**, but the train goes over the turn of a switch, or it stops in the next block and the block after that is held by another train or the track ends there. |
+
+Without a light for **Caution**, it shows **Go** instead.
+
+The signal leaves **Stop** when the train departs, so leave some track between the stop point and the signal: with the
+stop point right at the signal, you see the colour only for a moment. Trains driven by hand or being
+calibrated do not change it. When a train passes is worked out from its times, corrected by the sensors.
 
 ### Signal rules
 
@@ -490,6 +513,25 @@ conditions is always true.
 Example: show **Go** when **Block** "Station" is **Free**.
 
 **A signal does not stop a train.** It only shows a colour.
+
+### A signal with LEDs on a board
+
+For a signal with three LEDs, such as the printed [track signal](../../track-signal/README.md), on an ESP32 or
+ESP8266 with the [sensor board firmware](../../sensor-board/README.md#leds-and-signals):
+
+1. Add the board as a device (see [MQTT boards](#mqtt-boards)), if it is not there yet.
+2. Add three lights on that device, for example "Exit green", "Exit yellow" and "Exit red", with the
+   light numbers from the board's `config.h`. Leave **Follow** on **Manual**.
+3. Add a signal. Choose the green light for **Go**, the yellow one for **Caution** and the red one for **Stop**.
+4. Try it with **Manual** first: tap the signal on the **Drive** page.
+5. Then choose **Follows the route** and put the signal in the drawing.
+
+You can also use **Auto** with a rule, such as **Go** when the next block is **Free**. But a block also counts as
+**Reserved** for the train that is on its way into it. So that signal goes back to **Stop** when the train gets
+its route, not when it passes.
+
+When the board loses the server, it switches its LEDs off. Once it is back, the signal shows the
+right colour again.
 
 ### Putting them in the drawing
 
@@ -855,7 +897,7 @@ right and top to bottom, as in the editor. `1, 1` is the top left square.
 | *device*: outputs A and B share one speed, so… | Move one of them to another pair, to E or F, or to another device. |
 | box not paired | Press **Pair** on the box. |
 | stop the A Series (or Xinlijie) trains first | Stop them, then pair. |
-| *switch* did not answer | The MQTT board did not confirm in time. Check the board, or raise **Answer time**. |
+| *switch* or *light* did not answer | The MQTT board did not confirm in time. For a light, check that its number is in the board's `config.h`. Check the board, or raise **Answer time**. |
 | A Series output A is used by a train and a switch (or similar) | Give one of them another output, or use another kind of device. |
 | device still has trains, switches, lights or sensors | Delete or move those first. |
 

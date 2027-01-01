@@ -519,7 +519,7 @@ describe('Settings lights and signals', () => {
       expect(form(name)).toBeTruthy();
     }
     open('New light');
-    expect(options(form('New light'), 'Device')).toEqual(['Yard box']);
+    expect(options(form('New light'), 'Device')).toEqual(['Yard box', 'Station board']);
     expect(options(form('New light'), 'Output')).toEqual(['A', 'B', 'C', 'D']);
     expect(field('New light', 'Power (%)').value).toBe('100');
     open('Shed');
@@ -624,6 +624,21 @@ describe('Settings lights and signals', () => {
           { aspect: 'stop', when: [] },
         ],
       },
+    }]]);
+  });
+
+  it('adds a signal that follows the route, with a hint and without rules', () => {
+    const send = settings(configured());
+    open('New signal');
+    change(form('New signal'), 'Name', 'Exit');
+    change(form('New signal'), 'Stop', 'l1');
+    fireEvent.click(form('New signal').getByRole('radio', { name: 'Follows the route' }));
+    expect(form('New signal').getByText(/Put this signal in the drawing/)).toBeTruthy();
+    expect(form('New signal').queryByRole('button', { name: 'Add rule' })).toBeNull();
+    submit('New signal');
+    expect(send.mock.calls).toEqual([[{
+      type: 'saveSignal',
+      signal: { id: expect.any(String), name: 'Exit', lights: { stop: 'l1' }, mode: 'route', rules: [] },
     }]]);
   });
 

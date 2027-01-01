@@ -2,7 +2,7 @@ import { createServer, type Server } from 'node:net';
 import { Aedes } from 'aedes';
 import { connectAsync, type MqttClient } from 'mqtt';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DeviceConfig, DriverConfig, SensorConfig, SwitchConfig } from '../types.ts';
+import type { DeviceConfig, DriverConfig, LightConfig, SensorConfig, SwitchConfig } from '../types.ts';
 import { driverContract } from '../contract.ts';
 import { startBroker } from './broker.ts';
 import { createMqtt, MqttDriver } from './driver.ts';
@@ -26,6 +26,7 @@ const device: DeviceConfig = { id: 'd1', name: 'Yard board', driver: 'mqtt', set
 const west: SwitchConfig = { id: 's1', name: 'West switch', deviceId: 'd1', settings: { index: 3 } };
 const config: DriverConfig = { settings: { boardPassword: PASSWORD }, devices: [device], trains: [], switches: [west], lights: [], sensors: [] };
 const gate: SensorConfig = { id: 'g1', name: 'Gate', deviceId: 'd1', settings: { debounceMs: 2000, index: 3 } };
+const red: LightConfig = { id: 'l1', name: 'Red', deviceId: 'd1', settings: { light: 2 }, follow: { kind: 'manual' } };
 const boards = () => ({ names: new Set(['b1']), password: PASSWORD });
 
 let cleanups: (() => Promise<unknown>)[] = [];
@@ -63,13 +64,20 @@ async function board(port: number) {
   });
   cleanups.push(() => client.endAsync(true));
   const sets: { topic: string; payload: string; qos: number; retain: boolean }[] = [];
-  client.on('message', (topic, payload, packet) => sets.push({ topic, payload: String(payload), qos: packet.qos, retain: packet.retain }));
-  await client.subscribeAsync('seinhuis/b1/switch/+/set', { qos: 1 });
+  let answers = true;
+  client.on('message', (topic, payload, packet) => {
+    sets.push({ topic, payload: String(payload), qos: packet.qos, retain: packet.retain });
+    if (answers && topic.includes('/light/')) client.publish(topic.replace(/set$/, 'state'), payload, { qos: 0, retain: true });
+  });
+  await client.subscribeAsync(['seinhuis/b1/switch/+/set', 'seinhuis/b1/light/+/set'], { qos: 1 });
   const publish = (topic: string, payload: string) => client.publishAsync(`seinhuis/b1/${topic}`, payload, { qos: 1, retain: true });
   return {
     sets,
     online: () => publish('status', 'online'),
     state: (index: number, value: string) => publish(`switch/${index}/state`, value),
+    offline: () => publish('status', 'offline'),
+    /** From now on it does not say that it switched a light. */
+    silence: () => (answers = false),
     drop: () => client.stream.destroy(),
   };
 }
@@ -105,8 +113,9 @@ describe('MQTT driver', () => {
     const third = { ...device, id: 'd3', settings: { ...device.settings, board: 'b2' } };
     const made = new MqttDriver(clientOptions(1));
     const sensors = [gate, { ...gate, id: 'g2' }];
-    expect(made.check({ ...config, devices: [device, second, third, { ...third, id: 'd4' }], sensors })).toBe(
-      'board b1 is used twice\nboard b2 is used twice\nboard b1 sensor 3 is used twice',
+    const lights = [red, { ...red, id: 'l2' }];
+    expect(made.check({ ...config, devices: [device, second, third, { ...third, id: 'd4' }], sensors, lights })).toBe(
+      'board b1 is used twice\nboard b2 is used twice\nboard b1 sensor 3 is used twice\nboard b1 light 2 is used twice',
     );
   });
 
@@ -331,6 +340,74 @@ describe('MQTT driver', () => {
     await expect.poll(() => status(made)?.ready, { timeout: 5000 }).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(sets).toBe(1);
+  });
+
+  describe('lights', () => {
+    const lit = { ...config, lights: [red] };
+    const set = (index: number, payload: string) => ({ topic: `seinhuis/b1/light/${index}/set`, payload, qos: 1, retain: false });
+
+    async function readyWithLight() {
+      const made = await ready();
+      made.driver.configure(lit);
+      return made;
+    }
+
+    it('switches a light on and off', async () => {
+      const { driver: made, fake } = await readyWithLight();
+      await made.setLight(red, true);
+      await made.setLight(red, false);
+      await expect.poll(() => fake.sets).toEqual([set(2, 'on'), set(2, 'off')]);
+    });
+
+    it('fails when the board does not say that it switched', async () => {
+      const { driver: made, fake } = await readyWithLight();
+      fake.silence();
+      await expect(made.setLight(red, true)).rejects.toThrow('Red did not answer');
+    });
+
+    it('is not a failure when the board goes away before it answers', async () => {
+      const { driver: made, fake } = await readyWithLight();
+      fake.silence();
+      const switched = made.setLight(red, true);
+      await expect.poll(() => fake.sets).toHaveLength(1);
+      fake.drop();
+      await switched;
+    });
+
+    it('sends the lights again when a board comes back', async () => {
+      const { driver: made, fake } = await readyWithLight();
+      await made.setLight(red, true);
+      await fake.offline();
+      await expect.poll(() => status(made)?.ready).toBe(false);
+      await fake.online();
+      await expect.poll(() => fake.sets).toEqual([set(2, 'on'), set(2, 'on')]);
+    });
+
+    it('sends the lights again when a board restarts before it was seen to be gone', async () => {
+      const { driver: made, fake } = await readyWithLight();
+      await made.setLight(red, true);
+      await fake.online();
+      await expect.poll(() => fake.sets).toEqual([set(2, 'on'), set(2, 'on')]);
+    });
+
+    it('keeps a command for a board that is away until it is back', async () => {
+      const { driver: made, fake } = await readyWithLight();
+      await fake.offline();
+      await expect.poll(() => status(made)?.ready).toBe(false);
+      await made.setLight(red, true);
+      expect(fake.sets).toEqual([]);
+      await fake.online();
+      await expect.poll(() => fake.sets).toEqual([set(2, 'on')]);
+    });
+
+    it('forgets a light that is deleted or gets another number', async () => {
+      const { driver: made, fake } = await readyWithLight();
+      await made.setLight(red, true);
+      made.configure({ ...config, lights: [{ ...red, settings: { light: 5 } }] });
+      await fake.online();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(fake.sets).toEqual([set(2, 'on')]);
+    });
   });
 
   it('refuses to start when the broker cannot be reached', async () => {

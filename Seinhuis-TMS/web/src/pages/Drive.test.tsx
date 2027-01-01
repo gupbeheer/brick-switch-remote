@@ -160,8 +160,8 @@ describe('Drive signals', () => {
     expect(buttons('S1')).toEqual(['Stop', 'Go', 'Caution']);
   });
 
-  it('only shows the aspect of an auto signal', () => {
-    drive(state([], [signal({ mode: 'auto' })]));
+  it.each(['auto', 'route'] as const)('only shows the aspect of a signal in mode %s', (mode) => {
+    drive(state([], [signal({ mode })]));
     expect(row('S1').getByText('Aspect: Stop')).toBeTruthy();
     expect(row('S1').queryByRole('button')).toBeNull();
   });

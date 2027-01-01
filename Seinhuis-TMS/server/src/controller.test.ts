@@ -1550,6 +1550,106 @@ describe('engine', () => {
     expect(aspectOf('g1')).toBe('stop');
   });
 
+  describe('a signal that follows the route', () => {
+    const byRoute = signal({ mode: 'route', lights: { stop: 'red', go: 'green', caution: 'yellow' } });
+    const lamps = [lamp('red'), lamp('green'), lamp('yellow')];
+    const onTrack = (x = 1, y = 1, toward: Point = 2): Layout =>
+      ({ ...siding(), signals: [{ x, y, signalId: 'g1', toward }] });
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+    /** The aspects seen from now until the train stands still, without repeats. */
+    async function ride(): Promise<Aspect[]> {
+      const seen = [aspectOf('g1')!];
+      for (let i = 0; i < 100 && runOf('t1') !== 'idle'; i++) {
+        clock.advance(50);
+        await settle();
+        if (seen.at(-1) !== aspectOf('g1')) seen.push(aspectOf('g1')!);
+      }
+      expect(controller.state().engine.trains.t1!.place?.blockId).not.toBe('home');
+      return seen;
+    }
+    /** As `runPlan`, to the siding: over the turn of s1. */
+    async function toSiding(layout: Layout): Promise<void> {
+      const config = engineConfig(layout, { lights: lamps, signals: [byRoute] });
+      config.trains[0]!.timings = timingsFor(layout, HOME, 'siding');
+      controller = build({ config, layout, clock });
+      controller.placeTrain('t1', 'home', 4, 4, 6);
+      await controller.savePlan({ ...toMain, steps: [{ kind: 'driveTo', blockId: 'siding' }] });
+      for (const id of ['s1', 's2']) controller.setSwitchPosition(id, 'straight');
+      controller.startPlan('t1');
+      await settle();
+    }
+
+    it('shows go from departure until the train passes, and then stop', async () => {
+      buildEngine(onTrack(), { lights: lamps, signals: [byRoute] });
+      await settle();
+      expect(aspectOf('g1')).toBe('stop');
+      controller.placeTrain('t1', 'home', 4, 4, 6);
+      expect(aspectOf('g1')).toBe('stop');
+      await controller.savePlan(toMain);
+      for (const id of ['s1', 's2']) controller.setSwitchPosition(id, 'turn');
+      controller.startPlan('t1');
+      await settle();
+      expect(aspectOf('g1')).toBe('go');
+      expect([lightOf('red').on, lightOf('green').on]).toEqual([false, true]);
+      // It leaves home after 1000 ms; the signal is one cell before the end of it.
+      clock.advance(700);
+      expect(aspectOf('g1')).toBe('go');
+      clock.advance(290);
+      await settle();
+      expect(aspectOf('g1')).toBe('stop');
+      expect([lightOf('red').on, lightOf('green').on]).toEqual([true, false]);
+      expect(await ride()).toEqual(['stop']);
+    });
+
+    it('shows caution when the block after the next one is held', async () => {
+      buildEngine(onTrack(), { lights: lamps, signals: [byRoute] });
+      controller.placeTrain('t2', 'east', 8, 2, 4);
+      await runPlan();
+      expect(aspectOf('g1')).toBe('caution');
+      controller.unplaceTrain('t2');
+      expect(aspectOf('g1')).toBe('go');
+      expect(await ride()).toEqual(['go', 'stop']);
+    });
+
+    it('shows caution over the turn of a switch', async () => {
+      await toSiding(onTrack());
+      expect(await ride()).toEqual(['caution', 'stop']);
+    });
+
+    it('shows go instead of caution without a caution light', async () => {
+      buildEngine(onTrack(), { lights: lamps, signals: [{ ...byRoute, lights: { stop: 'red', go: 'green' } }] });
+      controller.placeTrain('t2', 'east', 8, 2, 4);
+      await runPlan();
+      expect(aspectOf('g1')).toBe('go');
+    });
+
+    it.each([
+      ['for the other direction', onTrack(1, 1, 5)],
+      ['off the route', onTrack(7, 1, 3)],
+      ['where the train stops', onTrack(4, 1, 2)],
+      ['not in the drawing', siding()],
+    ])('stays at stop when it is %s', async (_, layout) => {
+      buildEngine(layout, { lights: lamps, signals: [byRoute] });
+      await runPlan();
+      expect(await ride()).toEqual(['stop']);
+    });
+
+    it('shows stop at once when everything stops', async () => {
+      buildEngine(onTrack(), { lights: lamps, signals: [byRoute] });
+      await runPlan();
+      expect(aspectOf('g1')).not.toBe('stop');
+      await controller.stopAll();
+      expect(aspectOf('g1')).toBe('stop');
+    });
+
+    it('cannot be set by hand', async () => {
+      buildEngine(onTrack(), { lights: lamps, signals: [byRoute] });
+      await controller.setSignal('g1', 'go');
+      expect(controller.state().errors).toContain('signal is automatic');
+      expect(aspectOf('g1')).toBe('stop');
+    });
+  });
+
   it('runs a plan: throws the switches and drives with the class speeds', async () => {
     buildEngine();
     await runPlan();

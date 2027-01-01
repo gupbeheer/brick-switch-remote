@@ -147,7 +147,7 @@ interface SignalConfig {
   name: string;
   /** The light that is on for each aspect. An aspect without a light shows all lights off. */
   lights: Partial<Record<Aspect, string>>;
-  mode: 'manual' | 'auto';
+  mode: 'manual' | 'auto' | 'route'; // route: added 1 January 2027, see below
   /** Auto only: the first rule whose conditions all hold sets the aspect; none holds: stop. */
   rules: Array<{ aspect: Aspect; when: Condition[] }>;
 }
@@ -171,6 +171,20 @@ interface SignalConfig {
 - Channel rules still apply per light: on shared A Series outputs a red-and-green signal
   takes both outputs. On ESP32 boards each LED is its own channel.
 
+### Mode `route`
+
+Added on 1 January 2027. The signal goes by the trains that come past its place in the drawing, in its direction:
+
+- **Stop** without a train on its way to it. It leaves stop when a leg departs: its blocks are reserved and its
+  switches set. A timer on the engine's clock puts it back when the train passes, by its times and sensors. A sensor
+  that puts a train back in time does not open a signal it already passed.
+- **Caution** when the train goes over the turn of a switch, from the signal to the end of the next block or to the next
+  signal; also when it stops in that block and the block after it is held by another train, or the track ends or is not known
+  there. Without a caution light it shows go.
+- **Go** otherwise.
+
+Trains driven by hand, calibration runs and signals not in the drawing leave it at stop. Flashing aspects are not built.
+
 ## Other drivers later
 
 Lights are a role, so a new kind of light is a driver change only:
@@ -184,7 +198,9 @@ Lights are a role, so a new kind of light is a driver change only:
   - `seinhuis/<board>/light/<n>/state`, payload `on` or `off`, retained, sent by the board
     after it switched;
   - `setLight` resolves when the state arrives, within the same timeout the switches use.
-  - The light fields would be `light`: number 0–31, and the same duplicate check as
+  - Built on 1 January 2027, with the firmware in `sensor-board/`. Added to this: a command for a board that is
+    away is kept, and sent when it says `online`; a link that drops is no failure.
+  - The light fields are `light`: number 0–31, and the same duplicate check as
     switch indexes.
 
 ## Config
@@ -253,7 +269,7 @@ New messages, all behind the PIN:
 | Sending fails | `on` unchanged, error in the list |
 | Hand toggle of a light in a signal | refused: `this light belongs to <signal>` |
 | Delete something a signal uses | refused: `signal <name> uses this` |
-| `setSignal` on an auto signal, or caution without a caution light | refused |
+| `setSignal` on an auto or route signal, or caution without a caution light | refused |
 
 ## Testing
 

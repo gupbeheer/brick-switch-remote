@@ -8,6 +8,7 @@ import type {
   PlanConfig, SensorConfig, Settings, SignalConfig, SwitchConfig, Timing, TimingKey, TrainConfig,
 } from './drivers/types.ts';
 import { Engine, type EngineHost, type EngineState } from './engine/engine.ts';
+import { routeView, type RouteView } from './engine/routeSignals.ts';
 import { estimateTimings, timingKey, withEstimate } from './engine/estimate.ts';
 import { systemClock, type Clock } from './engine/positions.ts';
 import { SPEED_UPS, type ScaledClock, type SpeedUp } from './engine/scaledClock.ts';
@@ -34,7 +35,7 @@ export interface State {
   switchPositions: Record<string, Position | null>;
   /** `ready` comes from the light's device. */
   lights: Array<{ id: string; name: string; on: boolean; follow: Follow; ready: boolean }>;
-  signals: Array<{ id: string; name: string; aspect: Aspect; mode: 'manual' | 'auto' }>;
+  signals: Array<{ id: string; name: string; aspect: Aspect; mode: SignalConfig['mode'] }>;
   /** Where trains stand, what they run, and which blocks they hold. */
   engine: EngineState;
   /** Per sensor id, the engine clock's time of its last hit that was passed on; for the flash. */
@@ -214,6 +215,8 @@ export class Controller {
   /** Number of the latest sync per signal; an older one does not switch lights on. */
   #signalRuns = new Map<string, number>();
   #signalJobs = new Map<string, Promise<void>>();
+  /** Fires when a train passes the first signal that follows the route. */
+  #passTimer: unknown;
   /** Set by `lightsOff`: from then on every light stays off. */
   #dark = false;
   #engine: Engine;
@@ -297,6 +300,7 @@ export class Controller {
 
   /** Closes the drivers. Call `stopAll` first: closing stops nothing. */
   async close(): Promise<void> {
+    this.#clock.clearTimeout(this.#passTimer);
     const results = await Promise.allSettled(this.#drivers.map(async (driver) => driver.close()));
     for (const result of results) if (result.status === 'rejected') console.error('Close failed', result.reason);
   }
@@ -467,7 +471,7 @@ export class Controller {
     const item = this.#config.signals.find((s) => s.id === signalId);
     if (!item) return this.report('unknown signal');
     if (!ASPECTS.includes(aspect)) return this.report('invalid aspect');
-    if (item.mode === 'auto') return this.report('signal is automatic');
+    if (item.mode !== 'manual') return this.report('signal is automatic');
     if (aspect === 'caution' && item.lights.caution === undefined) return this.report('signal has no caution light');
     this.#aspects.set(signalId, aspect);
     this.#changed();
@@ -1281,7 +1285,29 @@ export class Controller {
   }
 
   #aspectOf(item: SignalConfig, world: World): Aspect {
-    return item.mode === 'auto' ? signalAspect(item, world) : (this.#aspects.get(item.id) ?? 'stop');
+    if (item.mode === 'auto') return signalAspect(item, world);
+    if (item.mode === 'manual') return this.#aspects.get(item.id) ?? 'stop';
+    const { aspect } = this.#routeView(item, world);
+    // Without a yellow light the train still goes.
+    return aspect === 'caution' && item.lights.caution === undefined ? 'go' : aspect;
+  }
+
+  /** What a signal that follows the route sees; one that is not in the drawing shows stop. */
+  #routeView(item: SignalConfig, world: World): RouteView {
+    const placed = this.#layout.signals.find((s) => s.signalId === item.id);
+    if (!placed) return { aspect: 'stop', passIn: null };
+    return routeView(this.#layout, placed, this.#engine.runs(), world.reserved, world.positions);
+  }
+
+  /** Nothing else happens when a train passes a signal, so a timer puts it back to stop. */
+  #setPassTimer(world: World): void {
+    this.#clock.clearTimeout(this.#passTimer);
+    this.#passTimer = undefined;
+    const times = this.#config.signals.flatMap((item) => {
+      const passIn = item.mode === 'route' ? this.#routeView(item, world).passIn : null;
+      return passIn === null ? [] : [passIn];
+    });
+    if (times.length > 0) this.#passTimer = this.#clock.setTimeout(() => this.#changed(), Math.min(...times));
   }
 
   #followedName(follow: Follow): string {
@@ -1294,6 +1320,7 @@ export class Controller {
   #syncLights(): void {
     if (this.#dark) return;
     const world = this.#world();
+    this.#setPassTimer(world);
     for (const item of this.#config.signals) {
       const run = (this.#signalRuns.get(item.id) ?? 0) + 1;
       this.#signalRuns.set(item.id, run);

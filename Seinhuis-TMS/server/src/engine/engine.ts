@@ -10,6 +10,7 @@ import { systemClock, TimingSource, type Clock, type PositionEvents, type Positi
 import { SENSOR_FIELDS } from '../drivers/fields.ts';
 import { passTimes, pickTrain, windowMs, type SensorPass } from './sensors.ts';
 import { RAMP_MS, RAMP_STEP_MS, schedule, type Arrival, type Schedule } from './timing.ts';
+import type { RouteRun } from './routeSignals.ts';
 import { travelPath, type Travel, type TravelCell } from './travel.ts';
 
 /** What the engine needs from the controller. It never touches drivers itself. */
@@ -135,6 +136,8 @@ interface Leg {
   pending: SensorPass[];
   /** The sum of the shifts of its events, in ms. */
   shift: number;
+  /** The furthest it was by its times when a sensor put it back: a signal it passed stays passed. */
+  reached: number;
   /** The last accepted hit; before it, the departure counts. */
   lastAnchor: { sensorId: string; at: number; pass: SensorPass } | null;
   /** When the train left its start block (its step-0 `left` event); null until then. */
@@ -241,6 +244,15 @@ export class Engine {
         };
     }
     return { trains, reserved: Object.fromEntries(this.reserved) };
+  }
+
+  /** The trains on their way, for the signals that follow the route. */
+  runs(): RouteRun[] {
+    return [...this.trains].flatMap(([trainId, { leg }]) => {
+      if (!leg || leg.done || leg.departedAt === null) return [];
+      const elapsed = Math.max(leg.reached, this.clock.now() - leg.departedAt - leg.shift);
+      return [{ trainId, route: leg.route, path: leg.path, elapsed }];
+    });
   }
 
   private travelOf(leg: Leg | null): { travel?: Travel } {
@@ -407,6 +419,7 @@ export class Engine {
         departedAt: null,
         pending: [],
         shift: 0,
+        reached: 0,
         lastAnchor: null,
         startLeftAt: null,
         windowTimer: undefined,
@@ -1316,6 +1329,7 @@ export class Engine {
     const pass = leg.pending[index];
     const delta = at - (leg.departedAt! + pass.at + leg.shift);
     const previous = leg.lastAnchor;
+    leg.reached = Math.max(leg.reached, at - leg.departedAt! - leg.shift);
     leg.shift += delta;
     leg.pending = leg.pending.slice(index + 1);
     leg.lastAnchor = { sensorId, at, pass };

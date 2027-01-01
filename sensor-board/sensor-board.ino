@@ -1,9 +1,11 @@
 // Seinhuis TMS sensor board: an ESP32 or ESP8266 that reports hall sensors (or light gates) to the
-// Seinhuis TMS server over MQTT. See README.md for parts, wiring and setup.
+// Seinhuis TMS server over MQTT, and switches LEDs, such as those of a signal, for it. See README.md for parts, wiring and setup.
 //
 // Topics (fixed by the server, docs/specs/2026-12-27-seinhuis-tms-part4-sensors-design.md):
 //   seinhuis/<board>/status            "online" / "offline" (last will), QoS 1, retained
 //   seinhuis/<board>/sensor/<n>/hit    "hit", QoS 0, not retained
+//   seinhuis/<board>/light/<n>/set     "on" / "off", from the server, QoS 1, not retained
+//   seinhuis/<board>/light/<n>/state   "on" / "off", once it is switched, QoS 0, retained
 //
 // Needs the ESP32 or ESP8266 Arduino core and the PubSubClient library (by Nick O'Leary).
 
@@ -38,6 +40,17 @@
 #endif
 #endif
 
+// A board can have sensors, lights or both.
+#ifndef SENSORS
+#define SENSORS {}
+#endif
+#ifndef LIGHTS
+#define LIGHTS {}
+#endif
+#ifndef LIGHT_ACTIVE_LOW
+#define LIGHT_ACTIVE_LOW false
+#endif
+
 using sensorboard::PassDetector;
 
 struct SensorPin {
@@ -45,9 +58,18 @@ struct SensorPin {
   int pin;
 };
 
+struct LightPin {
+  int number;
+  int pin;
+};
+
 static const SensorPin sensorPins[] = SENSORS;
 static const size_t sensorCount = sizeof(sensorPins) / sizeof(sensorPins[0]);
 static PassDetector* detectors[sizeof(sensorPins) / sizeof(sensorPins[0])];
+
+static const LightPin lightPins[] = LIGHTS;
+static const size_t lightCount = sizeof(lightPins) / sizeof(lightPins[0]);
+static bool lightsLit = false;  // one or more may be on
 
 static WiFiClient network;
 static PubSubClient mqtt(network);
@@ -88,7 +110,53 @@ static bool checkConfig() {
 #endif
     if (!sensorboard::hitTopic(hitTopics[i], sizeof hitTopics[i], BOARD_NAME, s.number)) fail("BOARD_NAME is too long");
   }
+  for (size_t i = 0; i < lightCount; i++) {
+    const LightPin& l = lightPins[i];
+    if (!sensorboard::validSensorNumber(l.number)) fail("light numbers must be 0 to 31");
+    for (size_t j = 0; j < i; j++) {
+      if (lightPins[j].number == l.number) fail("a light number is used twice");
+      if (lightPins[j].pin == l.pin) fail("a pin is used twice");
+    }
+    for (size_t j = 0; j < sensorCount; j++) {
+      if (sensorPins[j].pin == l.pin) fail("a pin has both a sensor and a light");
+    }
+    if (l.pin == STATUS_LED_PIN) fail("a light is on STATUS_LED_PIN; set that to -1");
+#if defined(ESP8266)
+    if (const char* error = sensorboard::esp8266LightPinError(l.pin)) fail(error);
+#elif CONFIG_IDF_TARGET_ESP32
+    if (l.pin >= 6 && l.pin <= 11) fail("pins 6-11 belong to the flash memory");
+    if (l.pin >= 34 && l.pin <= 39) fail("pins 34-39 are inputs only, so no light");
+#endif
+  }
   return configOk;
+}
+
+static void setLight(const LightPin& light, bool on) {
+  digitalWrite(light.pin, on != LIGHT_ACTIVE_LOW ? HIGH : LOW);
+  if (on) lightsLit = true;
+}
+
+// Without the server nobody keeps the signals right, and a dark signal is safer than an old green
+// one. The server sends every light again once the board is back.
+static void lightsOff() {
+  for (size_t i = 0; i < lightCount; i++) setLight(lightPins[i], false);
+  lightsLit = false;
+}
+
+static void onMessage(char* topic, byte* payload, unsigned int length) {
+  int number = sensorboard::lightNumber(topic, BOARD_NAME);
+  bool on;
+  if (number < 0 || !sensorboard::lightPayload((const char*)payload, length, on)) return;
+  for (size_t i = 0; i < lightCount; i++) {
+    if (lightPins[i].number != number) continue;
+    setLight(lightPins[i], on);
+    // `topic` and `payload` are gone after this: PubSubClient has one buffer for both ways.
+    char state[64];
+    if (sensorboard::lightStateTopic(state, sizeof state, BOARD_NAME, number)) mqtt.publish(state, on ? "on" : "off", true);
+    Serial.printf("Light %d %s\n", number, on ? "on" : "off");
+    return;
+  }
+  Serial.printf("Light %d is not in LIGHTS\n", number);
 }
 
 static void setLed(bool on) {
@@ -134,6 +202,9 @@ static void connectServer() {
   snprintf(clientId, sizeof clientId, "seinhuis-%s", BOARD_NAME);
   // The last will tells the server the board went away when the connection drops.
   if (mqtt.connect(clientId, BOARD_NAME, BOARD_PASSWORD, statusTopic, 1, true, "offline")) {
+    // Before "online": the server answers that with the state of every light.
+    char topics[64];
+    if (lightCount > 0 && sensorboard::lightTopics(topics, sizeof topics, BOARD_NAME)) mqtt.subscribe(topics, 1);
     mqtt.publish(statusTopic, "online", true);
     Serial.printf("Connected to %s as %s\n", MQTT_HOST, BOARD_NAME);
   } else {
@@ -151,6 +222,7 @@ static void startOta() {
   ArduinoOTA.setPassword(OTA_PASSWORD);
   ArduinoOTA.onStart([]() {
     Serial.println("Update over wifi started");
+    if (configOk) lightsOff();
     // The board does not see trains during an update, so tell the server it is away.
     if (mqtt.connected()) {
       mqtt.publish(statusTopic, "offline", true);
@@ -184,6 +256,14 @@ void setup() {
     Serial.printf("Sensor %d on pin %d\n", sensorPins[i].number, sensorPins[i].pin);
   }
 
+  for (size_t i = 0; configOk && i < lightCount; i++) {
+    setLight(lightPins[i], false);  // first, so it does not flash
+    pinMode(lightPins[i].pin, OUTPUT);
+    setLight(lightPins[i], false);
+    Serial.printf("Light %d on pin %d\n", lightPins[i].number, lightPins[i].pin);
+  }
+  mqtt.setCallback(onMessage);
+
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
@@ -215,6 +295,8 @@ void loop() {
     delay(10);
     return;
   }
+  // Before a reconnect, which can take seconds.
+  if (lightsLit && !mqtt.connected()) lightsOff();
   if (WiFi.status() == WL_CONNECTED) {
     if (!mqtt.connected() && now - lastConnectTry >= 2000) {
       lastConnectTry = now;

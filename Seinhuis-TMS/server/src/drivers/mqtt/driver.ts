@@ -24,7 +24,13 @@ interface Waiter {
   done(error?: Error): void;
 }
 
-/** Switches and sensors on boards that speak MQTT. The driver is a client of the built-in or an outside broker. */
+interface LightWaiter {
+  key: string;
+  on: boolean;
+  done(error?: Error): void;
+}
+
+/** Switches, lights and sensors on boards that speak MQTT. The driver is a client of the built-in or an outside broker. */
 export class MqttDriver implements Driver {
   readonly info = MQTT_INFO;
   private readonly options: Options;
@@ -36,6 +42,9 @@ export class MqttDriver implements Driver {
   private readonly online = new Set<string>();
   private readonly states = new Map<string, Position | null>();
   private readonly waiters = new Set<Waiter>();
+  /** The last command per light id, with the board and number it was for: a board that (re)starts is dark. */
+  private readonly lit = new Map<string, { key: string; on: boolean }>();
+  private readonly lightWaiters = new Set<LightWaiter>();
   /** Commands the broker has not acknowledged; mqtt.js would send them again after a reconnect. */
   private readonly unsent = new Set<number>();
   private changed: () => void = () => {};
@@ -63,7 +72,7 @@ export class MqttDriver implements Driver {
       const fail = () => reject(new Error('could not connect to the MQTT broker'));
       client.once('close', fail);
       client.on('connect', () => {
-        const topics = ['seinhuis/+/status', 'seinhuis/+/switch/+/state', 'seinhuis/+/sensor/+/hit'];
+        const topics = ['seinhuis/+/status', 'seinhuis/+/switch/+/state', 'seinhuis/+/light/+/state', 'seinhuis/+/sensor/+/hit'];
         client.subscribe(topics, { qos: 1 }, (error) => {
           if (error) return fail();
           client.off('close', fail);
@@ -76,6 +85,7 @@ export class MqttDriver implements Driver {
   async close(): Promise<void> {
     this.closing = true;
     for (const waiter of this.waiters) waiter.done(new Error('server stopped'));
+    for (const waiter of this.lightWaiters) waiter.done();
     await this.client?.endAsync(true);
     await this.options.broker?.close();
   }
@@ -104,6 +114,13 @@ export class MqttDriver implements Driver {
       if (sensors.has(key)) problems.add(`${key} is used twice`);
       sensors.add(key);
     }
+    const lights = new Set<string>();
+    for (const item of config.lights) {
+      const device = config.devices.find((d) => d.id === item.deviceId);
+      const key = `board ${device?.settings['board']} light ${item.settings['light']}`;
+      if (lights.has(key)) problems.add(`${key} is used twice`);
+      lights.add(key);
+    }
     return [...problems].join('\n') || null;
   }
 
@@ -112,6 +129,10 @@ export class MqttDriver implements Driver {
     this.config = config;
     // A board whose password or name no longer holds must not stay shown as online.
     this.options.broker?.recheck();
+    for (const [id, { key }] of this.lit) {
+      const light = config.lights.find((item) => item.id === id);
+      if (!light || this.lightKey(light) !== key) this.lit.delete(id);
+    }
     for (const item of config.switches) {
       const key = this.keyOf(item);
       const old = before.get(item.id);
@@ -185,8 +206,31 @@ export class MqttDriver implements Driver {
     });
   }
 
-  async setLight(_light: LightConfig, _on: boolean): Promise<void> {
-    throw new Error('unknown role: light');
+  /**
+   * Resolves when the board says it switched. A lost link is no failure: the command is kept, and
+   * sent once the board is (back) online.
+   */
+  async setLight(light: LightConfig, on: boolean): Promise<void> {
+    const key = this.lightKey(light);
+    this.lit.set(light.id, { key, on });
+    const device = this.config.devices.find((d) => d.id === light.deviceId);
+    if (!device || !this.client?.connected || !this.online.has(this.boardOf(light))) return;
+    const answerMs = Number(device.settings['answerMs'] ?? DEFAULT_ANSWER_MS);
+    await new Promise<void>((resolve, reject) => {
+      const waiter: LightWaiter = {
+        key,
+        on,
+        done: (error) => {
+          clearTimeout(timer);
+          this.lightWaiters.delete(waiter);
+          if (error) reject(error);
+          else resolve();
+        },
+      };
+      const timer = setTimeout(() => waiter.done(new Error(`${light.name} did not answer`)), answerMs);
+      this.lightWaiters.add(waiter);
+      this.sendLight(key, on);
+    });
   }
 
   async stopAll(): Promise<void> {
@@ -213,10 +257,30 @@ export class MqttDriver implements Driver {
     return `${this.boardOf(item)}/${item.settings['index']}`;
   }
 
+  private lightKey(light: LightConfig): string {
+    return `${this.boardOf(light)}/${light.settings['light']}`;
+  }
+
+  private sendLight(key: string, on: boolean): void {
+    const client = this.client!;
+    const [board, index] = key.split('/');
+    let id = 0;
+    client.publish(`seinhuis/${board}/light/${index}/set`, on ? 'on' : 'off', { qos: 1, retain: false }, () => {
+      this.unsent.delete(id);
+    });
+    id = client.getLastMessageId();
+    this.unsent.add(id);
+  }
+
   private receive(topic: string, payload: string, retained: boolean): void {
     const [, board = '', kind, index] = topic.split('/');
     if (kind === 'status') {
-      this.setOnline(board, payload === 'online');
+      const online = payload === 'online';
+      // Also from a board that restarted before it was missed, so before `setOnline`.
+      if (online) {
+        for (const { key, on } of this.lit.values()) if (key.startsWith(`${board}/`)) this.sendLight(key, on);
+      }
+      this.setOnline(board, online);
       return;
     }
     if (kind === 'sensor') {
@@ -224,6 +288,14 @@ export class MqttDriver implements Driver {
       if (payload !== 'hit' || retained) return;
       for (const item of this.sensors) {
         if (this.keyOf(item) === `${board}/${index}`) this.sensed(item.id);
+      }
+      return;
+    }
+    if (kind === 'light') {
+      // A retained state is an old one, not the answer to a command.
+      if (retained) return;
+      for (const waiter of this.lightWaiters) {
+        if (waiter.key === `${board}/${index}` && payload === (waiter.on ? 'on' : 'off')) waiter.done();
       }
       return;
     }
@@ -254,6 +326,8 @@ export class MqttDriver implements Driver {
     }
     // What a board said before it went away no longer counts.
     if (!online) {
+      // `lit` holds their commands until it is back.
+      for (const waiter of this.lightWaiters) if (waiter.key.startsWith(`${board}/`)) waiter.done();
       for (const key of this.states.keys()) if (key.startsWith(`${board}/`)) this.states.delete(key);
     }
     this.changed();

@@ -89,14 +89,15 @@ export async function startBroker(options: {
 
     authorizePublish: (client, packet, done) => {
       const board = who(client);
-      const match = /^seinhuis\/([^/]+)\/(?:status|switch\/\d{1,2}\/state|sensor\/\d{1,2}\/hit)$/.exec(packet.topic);
+      const match = /^seinhuis\/([^/]+)\/(?:status|(?:switch|light)\/\d{1,2}\/state|sensor\/\d{1,2}\/hit)$/.exec(packet.topic);
       if (board === null || (board !== undefined && match?.[1] === board)) done(null);
       else done(new Error(`not allowed to publish ${packet.topic}`));
     },
 
     authorizeSubscribe: (client, subscription, done) => {
       const board = who(client);
-      const allowed = board === null || (board !== undefined && subscription.topic === `seinhuis/${board}/switch/+/set`);
+      const own = [`seinhuis/${board}/switch/+/set`, `seinhuis/${board}/light/+/set`];
+      const allowed = board === null || (board !== undefined && own.includes(subscription.topic));
       done(null, allowed ? subscription : null);
     },
 

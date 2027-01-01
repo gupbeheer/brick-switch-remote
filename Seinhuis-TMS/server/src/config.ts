@@ -206,7 +206,7 @@ function parseSignals(value: unknown, lights: readonly LightConfig[], targets: T
       id: signalId,
       name: signalName,
       lights: aspects,
-      mode: oneOf(signal.mode, ['manual', 'auto'], `${at}.mode`),
+      mode: oneOf(signal.mode, ['manual', 'auto', 'route'], `${at}.mode`),
       rules: parseRules(signal.rules, `${at}.rules`, targets),
     };
   });

@@ -346,7 +346,7 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, 
     if (!item) return { label: t('signal'), title: t('signal') };
     const { aspect } = aspects[signalId];
     const label = `${item.name || t('signal')}, ${t(`aspect.${aspect}`)}`;
-    if (item.mode === 'auto') return { label, title: label };
+    if (item.mode !== 'manual') return { label, title: label };
     return { label, title: label, onTap: sendNow({ type: 'setSignal', signalId, aspect: nextAspect(item, aspect) }) };
   }
 

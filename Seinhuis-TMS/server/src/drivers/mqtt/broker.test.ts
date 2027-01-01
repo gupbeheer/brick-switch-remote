@@ -150,18 +150,19 @@ describe('MQTT broker connections that fail after the password check', () => {
 });
 
 describe('MQTT broker topic rules', () => {
-  it('passes a board its own status, switch state and sensor hits', async () => {
+  it('passes a board its own status, switch and light state and sensor hits', async () => {
     const { got } = await listen();
     const board = await connect(BOARD);
     await board.publishAsync('seinhuis/b1/status', 'online', { qos: 1, retain: true });
     await board.publishAsync('seinhuis/b1/switch/3/state', 'turn', { qos: 1, retain: true });
+    await board.publishAsync('seinhuis/b1/light/3/state', 'on', { qos: 1, retain: true });
     await board.publishAsync('seinhuis/b1/sensor/3/hit', 'hit', { qos: 0 });
     await expect
       .poll(() => got)
-      .toEqual(['seinhuis/b1/status online', 'seinhuis/b1/switch/3/state turn', 'seinhuis/b1/sensor/3/hit hit']);
+      .toEqual(['seinhuis/b1/status online', 'seinhuis/b1/switch/3/state turn', 'seinhuis/b1/light/3/state on', 'seinhuis/b1/sensor/3/hit hit']);
   });
 
-  it.each(['seinhuis/b2/status', 'seinhuis/b1/switch/3/set', 'seinhuis/b2/switch/3/state', 'seinhuis/b2/sensor/3/hit', 'other/topic'])(
+  it.each(['seinhuis/b2/status', 'seinhuis/b1/switch/3/set', 'seinhuis/b1/light/3/set', 'seinhuis/b2/switch/3/state', 'seinhuis/b2/sensor/3/hit', 'other/topic'])(
     'drops a board publishing %s',
     async (topic) => {
       const { got } = await listen();
@@ -182,10 +183,12 @@ describe('MQTT broker topic rules', () => {
 
   it('lets a board subscribe only to its own set topics', async () => {
     const board = await connect(BOARD);
-    for (const topic of ['seinhuis/#', 'seinhuis/b2/switch/+/set', 'seinhuis/b1/switch/+/state']) {
+    for (const topic of ['seinhuis/#', 'seinhuis/b2/switch/+/set', 'seinhuis/b2/light/+/set', 'seinhuis/b1/switch/+/state']) {
       const granted = await board.subscribeAsync(topic, { qos: 1 }).then((g) => g[0]!.qos, () => 128);
       expect(granted, topic).toBe(128);
     }
+    const lights = await board.subscribeAsync('seinhuis/b1/light/+/set', { qos: 1 });
+    expect(lights[0]!.qos).toBe(1);
     const granted = await board.subscribeAsync('seinhuis/b1/switch/+/set', { qos: 1 });
     expect(granted[0]!.qos).toBe(1);
   });

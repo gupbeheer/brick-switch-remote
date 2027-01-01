@@ -132,6 +132,38 @@ static void esp8266Pins() {
   }
 }
 
+static void lightTopics() {
+  char out[64];
+  CHECK(sensorboard::lightTopics(out, sizeof out, "yard"));
+  CHECK(strcmp(out, "seinhuis/yard/light/+/set") == 0);
+  CHECK(!sensorboard::lightTopics(out, 10, "yard"));
+  CHECK(sensorboard::lightStateTopic(out, sizeof out, "yard", 7));
+  CHECK(strcmp(out, "seinhuis/yard/light/7/state") == 0);
+  CHECK(!sensorboard::lightStateTopic(out, 10, "yard", 7));
+  CHECK(sensorboard::lightNumber("seinhuis/yard/light/0/set", "yard") == 0);
+  CHECK(sensorboard::lightNumber("seinhuis/yard/light/31/set", "yard") == 31);
+  for (const char* topic : {"seinhuis/yard/light/32/set", "seinhuis/yard/light//set", "seinhuis/yard/light/1x/set",
+                            "seinhuis/yard/light/001/set", "seinhuis/yard/light/1/state", "seinhuis/yard/light/1",
+                            "seinhuis/yard/switch/1/set", "seinhuis/yard2/light/1/set", "seinhuis/yar/light/1/set", ""}) {
+    CHECK(sensorboard::lightNumber(topic, "yard") == -1);
+  }
+}
+
+static void lightPayloads() {
+  bool on = false;
+  CHECK(sensorboard::lightPayload("on", 2, on) && on);
+  CHECK(sensorboard::lightPayload("off", 3, on) && !on);
+  // A payload has no end mark: only its length counts.
+  CHECK(sensorboard::lightPayload("onward", 2, on) && on);
+  CHECK(!sensorboard::lightPayload("one", 3, on) && on);
+  CHECK(!sensorboard::lightPayload("", 0, on) && on);
+}
+
+static void esp8266LightPins() {
+  for (int pin : {3, 4, 5, 12, 13, 14, 15, 16}) CHECK(sensorboard::esp8266LightPinError(pin) == nullptr);
+  for (int pin : {-1, 0, 1, 2, 6, 7, 8, 9, 10, 11, 17}) CHECK(sensorboard::esp8266LightPinError(pin) != nullptr);
+}
+
 int main() {
   onePassGivesOneHit();
   theHitComesWhenTheLevelHasHeld();
@@ -146,6 +178,9 @@ int main() {
   mdnsNames();
   otaPasswords();
   esp8266Pins();
+  lightTopics();
+  lightPayloads();
+  esp8266LightPins();
   if (failures > 0) {
     printf("%d check(s) failed\n", failures);
     return 1;

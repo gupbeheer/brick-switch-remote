@@ -35,6 +35,16 @@
 #define SENSORS { {0, 13}, {1, 14}, {2, 25}, {3, 26}, {4, 27}, {5, 32}, {6, 33} }
 #endif
 
+// LEDs that Seinhuis TMS switches, such as those of a signal: { light number, GPIO pin }. The light
+// number (0 to 31) is the "Light number" of that light in Settings; it has nothing to do with
+// the sensor numbers. Each LED needs its own resistor (220 ohm), from the pin to its long leg, and its short leg
+// to ground. A board may have sensors, lights or both: leave out the line it does not need.
+// Example for a D1 mini, a signal on D1 (green), D2 (yellow) and D0 (red), with the sensors on D5,
+// D6 and D7: SENSORS { {0, 14}, {1, 12}, {2, 13} } above, and
+// #define LIGHTS { {0, 5}, {1, 4}, {2, 16} }
+// Only if your LEDs are between 3.3 V and the pin, so that they are on when the pin is low:
+// #define LIGHT_ACTIVE_LOW true
+
 // true for hall sensors that pull the line to ground when a magnet is there (open collector,
 // like the A1120 and A3144). false for a sensor that drives the line high.
 #define SENSOR_ACTIVE_LOW true

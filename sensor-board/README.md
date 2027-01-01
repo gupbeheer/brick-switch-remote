@@ -4,6 +4,7 @@ Firmware for an ESP32 or ESP8266 that reports track sensors to Seinhuis TMS. Eac
 sensor under or between the rails; a small magnet under the train makes it switch as the
 train passes. The board sends a `hit` over MQTT, and the server uses it to correct the
 timings of the running train (see the user guide, [Sensors](../Seinhuis-TMS/docs/user-guide.md#9-sensors)).
+It can also switch LEDs, such as those of a [signal](../track-signal/README.md): see [LEDs and signals](#leds-and-signals).
 
 An ESP32 takes up to 32 sensors, as far as it has pins; an ESP8266 takes 5, or 6 with a
 resistor (see [ESP8266 pins](#esp8266-pins)). With wires of a few metres, one board can serve a whole
@@ -219,6 +220,36 @@ which passes the USB supply through.
   low as it can go without touching the track or a switch. A
   train that reverses passes its sensors a train length later: check on your layout that
   it still falls within the server's window (a hand check in the sensors spec).
+
+## LEDs and signals
+
+A free pin can switch a LED for Seinhuis TMS. A board may have sensors, LEDs or both. Wire each LED
+with its own resistor: pin, 220 Ω, long leg; short leg to ground. That gives about 4 to 6 mA with a
+red, yellow or green LED of 2 to 2.2 V. Connect nothing heavier than a LED to a pin.
+
+On a D1 mini with three sensors, one signal still fits:
+
+| D1 mini | GPIO | For |
+|---|---|---|
+| D5, D6, D7 | 14, 12, 13 | sensors 0, 1, 2 |
+| D1 | 5 | light 0, green |
+| D2 | 4 | light 1, yellow |
+| D0 | 16 | light 2, red |
+
+```cpp
+#define SENSORS { {0, 14}, {1, 12}, {2, 13} }
+#define LIGHTS { {0, 5}, {1, 4}, {2, 16} }
+```
+
+A board with only LEDs leaves `SENSORS` out. A D1 mini then has room for two signals: D1, D2, D0 and D5,
+D6, D7. Not for LEDs: D3, D4 and TX. On D3 or D4 a LED can keep the board from booting. On an ESP32, pins 34
+to 39 are inputs only.
+
+In Seinhuis TMS, add each LED under **Layout** > **Lights** with its **Light number**, and then a signal
+([user guide](../Seinhuis-TMS/docs/user-guide.md#a-signal-with-leds-on-a-board)).
+
+The LEDs are off until the server has set them, and go off when the board loses the server: a dark signal
+is better than an old green one. This part has not been tried on a real board yet.
 
 ## Setting up
 

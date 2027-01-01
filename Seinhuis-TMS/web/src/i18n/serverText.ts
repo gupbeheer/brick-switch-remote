@@ -110,6 +110,7 @@ const DUTCH: ReadonlyArray<readonly [string, string]> = [
   ['a light and a switch', 'een lamp en een wissel'],
   ['board name {board} is reserved', 'bordnaam {board} is gereserveerd'],
   ['board {board} switch {index} is used twice', 'bord {board}, wissel {index} wordt twee keer gebruikt'],
+  ['board {board} light {index} is used twice', 'bord {board}, lamp {index} wordt twee keer gebruikt'],
   ['board {board} sensor {index} is used twice', 'bord {board}, sensor {index} wordt twee keer gebruikt'],
   ['{item*} is used twice', '{item} wordt twee keer gebruikt'],
   ['board {board}', 'bord {board}'],
