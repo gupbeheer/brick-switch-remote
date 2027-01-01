@@ -1,0 +1,65 @@
+Seinhuis/CLAUDE.md
+  s_419f0b89866b80::t_f1f6f25129389d 3,12-13,15,31,38-42,44
+Seinhuis/README.md
+  s_419f0b89866b80::t_7c3a7574cfe5d0 3-5,9-10,29-31,67-71,75-76,81-95,114
+Seinhuis/Seinhuis.xcodeproj/project.pbxproj
+  s_419f0b89866b80::t_7403340fa6f415 291,321
+Seinhuis/Seinhuis/BoxSettings.swift
+  s_419f0b89866b80::t_8ecf273b19959d 1-81
+Seinhuis/Seinhuis/Boxes.swift
+  s_419f0b89866b80::t_6141acb941f3d1 1-90
+Seinhuis/Seinhuis/InfoPlist.xcstrings
+  s_419f0b89866b80::t_64f30e1cf31f7c 34,40
+Seinhuis/Seinhuis/Localizable.xcstrings
+  s_419f0b89866b80::t_1cd26b0640e3d8 15,20-50,65-74,85,90,105-114,185-194,205,210,215,220,235-244,285-294,350,360,365,370,375,380-390,495-504,525-544,555-564,625-645,650,665,670
+Seinhuis/Seinhuis/MainScreen.swift
+  s_419f0b89866b80::t_289d3c93d46eb7 3-9,11,15,18-35,42-56,58-59,76,95-96,102,106,114,121-123,130-131,140,144,147,158-163,175-200,202-226,228-229,236-238,241-242,250
+Seinhuis/Seinhuis/MotorBox.swift
+  s_419f0b89866b80::t_6a943b32ffdc79 23-30,36-37,48-61,63-76,79-80,83-85,87-88,90-91,94-95,97-98,115-123,127-130,134-138,144,152,157,177,183,186,194,202,207,212,222,262-279,300,372,389,426,446-447,495,550
+Seinhuis/Seinhuis/SeinhuisApp.swift
+  s_419f0b89866b80::t_13d0263c0a8a78 5,11,15,17
+Seinhuis/Seinhuis/SettingsScreen.swift
+  s_419f0b89866b80::t_d28c581d4b2761 3,5,11-15,17-19,24-30,40-125
+Seinhuis/Seinhuis/SharedAdvertiser.swift
+  s_419f0b89866b80::t_d36a94a7623ce6 1-167
+Seinhuis/Seinhuis/TrackSwitch.swift
+  s_419f0b89866b80::t_c4eb784461ddad 7,33,38,41
+Seinhuis/Seinhuis/Train.swift
+  s_419f0b89866b80::t_f9e0c26692bcd9 1-30
+Seinhuis/SeinhuisTests/BoxesTests.swift
+  s_419f0b89866b80::t_c431f12a48b4b9 1-196
+Seinhuis/SeinhuisTests/LocalizationTests.swift
+  s_419f0b89866b80::t_8b87fbb4aa0128 52-53
+Seinhuis/SeinhuisTests/MotorBoxASeriesTests.swift
+  s_419f0b89866b80::t_159c5db08a7252 35-41,49,201
+Seinhuis/SeinhuisTests/MotorBoxTests.swift
+  s_419f0b89866b80::t_30533f4502e127 10-11,14-15,28,38,94
+Seinhuis/SeinhuisTests/SearchTests.swift
+  s_419f0b89866b80::t_66b9ad0f900999 35-49
+Seinhuis/SeinhuisTests/SharedAdvertiserTests.swift
+  s_419f0b89866b80::t_ede854516f18c6 1-163
+Seinhuis/SeinhuisTests/TrackSwitchTests.swift
+  s_419f0b89866b80::t_8586f61b304811 6,50
+Seinhuis/SeinhuisTests/TrainTests.swift
+  s_419f0b89866b80::t_243f0ad6bb466c 1-126
+Seinhuis/SeinhuisTests/XinlijieTests.swift
+  s_419f0b89866b80::t_573b839479f187 52
+docs/specs/2027-01-01-seinhuis-boxes-trains-design.md
+  s_419f0b89866b80::t_8090d280aba021 1-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "938c278632658dc4d23f5dc2565ef2e1a80f3a03",
+  "prompts": {},
+  "sessions": {
+    "s_419f0b89866b80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d8c2ca7-3fa8-40a9-a93c-26c42eaefe53",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
