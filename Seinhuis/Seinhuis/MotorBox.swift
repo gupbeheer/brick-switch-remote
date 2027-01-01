@@ -241,6 +241,21 @@ final class MotorBox: NSObject, ObservableObject {
 
     // MARK: Switches
 
+    /// Whether the main screen first asks how the switch is now, instead of throwing it.
+    func asksPosition(_ output: Int) -> Bool {
+        switches[output].position == nil && speeds[output] == 0
+    }
+
+    /// A tap on the main screen. While the position is unknown it only records how the switch is
+    /// now: pushing a switch to where it already is can break a gear.
+    func tap(_ output: Int, _ position: Position) {
+        if asksPosition(output) {
+            switches[output].position = position
+        } else if switches[output].position != nil, switches[output].canChange(to: position) {
+            set(output, to: position)
+        }
+    }
+
     /// Runs the motor briefly and then stops it by itself.
     /// The pulse only starts counting once the start message has really been sent.
     func set(_ output: Int, to position: Position) {

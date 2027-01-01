@@ -18,4 +18,12 @@ extension Position {
         case .diverging: return "Diverging"
         }
     }
+
+    /// Button text while the position is unknown: a tap records it.
+    var nowTitle: LocalizedStringKey {
+        switch self {
+        case .straight: return "Now straight"
+        case .diverging: return "Now diverging"
+        }
+    }
 }

@@ -69,6 +69,32 @@ struct TrackSwitchTests {
         #expect(back.position == .diverging)
     }
 
+    @Test func onlyTheOtherWayCanBeChosen() {
+        var s = TrackSwitch.defaults[0]
+        s.position = .straight
+        #expect(!s.canChange(to: .straight))
+        #expect(s.canChange(to: .diverging))
+        s.position = .diverging
+        #expect(s.canChange(to: .straight))
+        #expect(!s.canChange(to: .diverging))
+    }
+
+    @Test func bothWaysCanBeChosenWhileThePositionIsUnknown() {
+        let s = TrackSwitch.defaults[0]
+        #expect(s.canChange(to: .straight))
+        #expect(s.canChange(to: .diverging))
+    }
+
+    /// The motor went the other way than the app thought, so the switch may not be where it says.
+    @Test func reversingForgetsThePosition() {
+        var s = TrackSwitch.defaults[0]
+        s.position = .straight
+        s.reversed = false
+        #expect(s.position == .straight)
+        s.reversed = true
+        #expect(s.position == nil)
+    }
+
     @Test func withoutPositionLoadsAsNil() throws {
         let s = TrackSwitch.defaults[0]
         let back = try JSONDecoder().decode(TrackSwitch.self, from: JSONEncoder().encode(s))

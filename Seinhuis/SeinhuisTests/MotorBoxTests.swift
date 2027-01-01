@@ -83,6 +83,31 @@ struct MotorBoxTests {
         #expect(box.switches[0].position == nil)
     }
 
+    // MARK: Tapping on the main screen
+
+    @Test func firstTapOnlyRecordsThePosition() {
+        let (box, _) = newBox()
+        box.tap(0, .diverging)
+        #expect(box.switches[0].position == .diverging)
+        #expect(box.speeds == [0, 0, 0, 0])
+    }
+
+    @Test func firstTapDoesNotRunTheMotorWhenReady() {
+        let box = demoBox()
+        box.tap(0, .straight)
+        #expect(box.switches[0].position == .straight)
+        #expect(box.speeds == [0, 0, 0, 0])
+    }
+
+    @Test func tapThrowsAKnownSwitchTheOtherWayOnly() {
+        let box = demoBox()
+        box.switches[0].position = .straight
+        box.tap(0, .straight)
+        #expect(box.speeds == [0, 0, 0, 0])
+        box.tap(0, .diverging)
+        #expect(box.speeds == [-60, 0, 0, 0])
+    }
+
     // MARK: Pulses
 
     @Test func straightRunsForwardAtTheSetPower() {

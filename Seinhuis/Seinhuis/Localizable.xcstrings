@@ -142,6 +142,16 @@
         }
       }
     },
+    "How is the switch now? The motor does not run.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoe staat de wissel nu? De motor draait niet."
+          }
+        }
+      }
+    },
     "In use": {
       "localizations": {
         "nl": {
@@ -198,6 +208,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niet gestart"
+          }
+        }
+      }
+    },
+    "Now diverging": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu afbuigen"
+          }
+        }
+      }
+    },
+    "Now straight": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nu rechtdoor"
           }
         }
       }

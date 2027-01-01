@@ -167,6 +167,12 @@ struct SwitchPanel: View {
                 button(.straight)
                 button(.diverging)
             }
+            // Below the buttons, so that they stay in place when it goes.
+            if box.asksPosition(trackSwitch.id) {
+                Text("How is the switch now? The motor does not run.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding()
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
@@ -174,10 +180,13 @@ struct SwitchPanel: View {
 
     private func button(_ position: Position) -> some View {
         let selected = trackSwitch.position == position
+        let asking = box.asksPosition(trackSwitch.id)
+        // Recording how it is now needs no box.
+        let enabled = asking || (box.canSend && trackSwitch.position != nil)
         return Button {
-            box.set(trackSwitch.id, to: position)
+            box.tap(trackSwitch.id, position)
         } label: {
-            Text(position.title)
+            Text(asking ? position.nowTitle : position.title)
                 .font(large ? .title3.bold() : .headline)
                 .frame(maxWidth: .infinity, minHeight: large ? 76 : 52)
                 .foregroundStyle(selected ? Theme.background : Color.white)
@@ -185,8 +194,9 @@ struct SwitchPanel: View {
                             in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
-        .disabled(!box.canSend)
-        .opacity(box.canSend ? 1 : 0.5)
+        // The test buttons in the settings throw it either way.
+        .disabled(!enabled || !trackSwitch.canChange(to: position))
+        .opacity(enabled ? 1 : 0.5)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

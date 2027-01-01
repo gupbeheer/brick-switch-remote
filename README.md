@@ -22,7 +22,15 @@ motor pulse over Bluetooth, and the motor stops by itself.
    switch snaps over.
 
 The motor does not report its position. Only pulse length and power can be set,
-per output.
+per output. The main screen only lets you tap the other direction than the one
+chosen last; the test buttons in the settings throw the switch either way.
+
+> **Warning: a motor that pushes a switch to where it already is, pushes against the end
+> stop. A LEGO gear has already broken from that.** While the app does not know the
+> position, such as on first use, it asks how the switch is **now**. Look at the switch and tap
+> **Now straight** or **Now diverging**: this only records the position, the motor does not
+> run. The test buttons in the settings always run the motor. Keep the power and run time
+> as low as still throws the switch.
 
 ## What you need
 

@@ -73,7 +73,8 @@ This mode has not yet been tried on a real box.
 Open the settings (sliders icon, top right) and choose your box. For each
 output in use, set a name, the pulse length (*Run time*, in steps of 10 ms) and
 the power. Use **Test straight** and **Test diverging** to try it, and
-**Reverse direction** if a switch goes the wrong way.
+**Reverse direction** if a switch goes the wrong way; the app then asks again how
+the switch is now.
 
 An A Series box has eight speed steps per direction, so the power is rounded to
 a step; the settings show it, for example "60% (step 4)".
@@ -82,6 +83,13 @@ Start with the default, 50 ms and 60%: that works with the left drive on an A
 Series box. If the switch does not snap over, raise the power in steps of 10%
 first, then the time in steps of 20 ms. Keep pulses short: for the rest of the
 pulse the motor stalls against the end stop and gets warm.
+
+> **Warning: a motor that pushes a switch to where it already is, pushes against the end
+> stop. A LEGO gear has already broken from that.** While the app does not know the
+> position, such as on first use, it asks how the switch is **now**. Look at the switch and tap
+> **Now straight** or **Now diverging**: this only records the position, the motor does not
+> run. The test buttons in the settings always run the motor. Keep the power and run time
+> as low as still throws the switch.
 
 **STOP** at the bottom stops all motors at once.
 

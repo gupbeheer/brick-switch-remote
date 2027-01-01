@@ -37,7 +37,10 @@ struct TrackSwitch: Codable, Identifiable {
     var power: Double = 60
     /// Pulse length in seconds
     var duration: Double = 0.05
-    var reversed = false
+    /// Changing it forgets the position: the last throw went the other way than the app thought.
+    var reversed = false {
+        didSet { if reversed != oldValue { position = nil } }
+    }
     /// Last chosen position. The box does not report the real one.
     var position: Position?
 
@@ -48,6 +51,9 @@ struct TrackSwitch: Codable, Identifiable {
     var displayName: String {
         name.trimmingCharacters(in: .whitespaces).isEmpty ? defaultName : name
     }
+
+    /// Whether the main screen may throw the switch this way: not when it is already there.
+    func canChange(to target: Position) -> Bool { position != target }
 
     init(id: Int, name: String, inUse: Bool) {
         self.id = id
