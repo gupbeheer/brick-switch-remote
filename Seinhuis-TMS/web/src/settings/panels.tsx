@@ -1,6 +1,7 @@
 // What the right side of Settings shows for each row of the tree.
 import type { State } from '../../../server/src/controller.ts';
 import type { TrainConfig } from '../../../server/src/drivers/types.ts';
+import { isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
 import { TrackEditor } from '../pages/TrackEditor.tsx';
 import type { Send } from '../useServer.ts';
@@ -45,6 +46,29 @@ function Links({ rows, onSelect }: { rows: Row[]; onSelect: (id: Selection) => v
 const ROLES: Record<string, ItemRole> = { switch: 'switch', light: 'light', sensor: 'sensor', train: 'train' };
 const NEW_ROLES: Record<string, ItemRole> = { newSwitch: 'switch', newLight: 'light', newSensor: 'sensor', newTrain: 'train' };
 
+/** Throws a switch either way, also to where it should already be: the Drive page only offers the other way. */
+function SwitchTest({ id, state, send }: { id: string; state: State; send: Send }) {
+  const item = state.config.switches.find((other) => other.id === id)!;
+  const disabled = !isReady(state, item.deviceId) || state.busy.includes(id);
+  return (
+    <div className="card">
+      <p>{t('testSwitchHelp')}</p>
+      <div className="row">
+        {(['straight', 'turn'] as const).map((position) => (
+          <button
+            key={position}
+            type="button"
+            disabled={disabled}
+            onClick={() => send({ type: 'throwSwitch', switchId: id, position })}
+          >
+            {t(position === 'straight' ? 'testStraight' : 'testTurn')}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Item({ role, id, state, send }: { role: ItemRole; id: string; state: State; send: Send }) {
   const item = (state.config[ITEMS[role].list] as { id: string }[]).find((other) => other.id === id) as
     | Parameters<typeof formKey>[0]
@@ -69,6 +93,7 @@ function Item({ role, id, state, send }: { role: ItemRole; id: string; state: St
           )
           : undefined}
       />
+      {role === 'switch' && <SwitchTest id={id} state={state} send={send} />}
       {train && (
         // The Drive page links to it.
         <div data-plan={train.id} tabIndex={-1}>

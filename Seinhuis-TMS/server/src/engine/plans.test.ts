@@ -978,3 +978,45 @@ describe('stuckGroups', () => {
     expect(stuckGroups(['a', 'b', 'c'], graph({ a: ['b'], b: ['c'] }), null)).toEqual([]);
   });
 });
+
+describe('a switch whose position is unknown', () => {
+  const toMain: PlanConfig = { trainId: 't1', steps: [{ kind: 'driveTo', blockId: 'main' }], repeat: false };
+
+  async function started(positions: Record<string, Position | null>) {
+    const layout = siding();
+    const ctx = setup(layout, [train('t1', 'Red', timingsFor(layout, HOME, 'main'))], [toMain], positions);
+    ctx.config.switches = [{ id: 'w1', name: 'Points 1', deviceId: 'd', settings: {} }];
+    ctx.engine.place('t1', 'home', 4, 4, 6);
+    ctx.engine.startPlan('t1');
+    await flush();
+    return ctx;
+  }
+  const waiting = (ctx: Awaited<ReturnType<typeof started>>) => ctx.engine.state().trains.t1!.waiting;
+
+  it('keeps the train waiting, without running the motor', async () => {
+    const ctx = await started({ w1: null });
+    expect(waiting(ctx)).toBe('waiting for the position of Points 1');
+    expect(ctx.positions.w1).toBeNull();
+    expect(ctx.drives.filter(({ percent }) => percent > 0)).toEqual([]);
+  });
+
+  it.each(['straight', 'turn'] as const)('goes on by itself once it is known to be %s', async (position) => {
+    const ctx = await started({ w1: null });
+    ctx.positions.w1 = position;
+    ctx.engine.switchPositionsChanged();
+    await flush();
+    expect(waiting(ctx)).toBeNull();
+    expect(ctx.positions.w1).toBe('straight');
+    expect(ctx.drives.some(({ percent }) => percent > 0)).toBe(true);
+  });
+
+  it('can be stopped while it waits', async () => {
+    const ctx = await started({ w1: null });
+    await ctx.engine.stopPlan('t1');
+    expect(ctx.engine.state().trains.t1!.run).toBe('idle');
+    ctx.positions.w1 = 'turn';
+    ctx.engine.switchPositionsChanged();
+    await flush();
+    expect(ctx.positions.w1).toBe('turn');
+  });
+});

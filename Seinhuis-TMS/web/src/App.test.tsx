@@ -53,6 +53,15 @@ describe('App on the PIN screen', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('shows an error of the server in Dutch when the browser is', () => {
+    const language = vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
+    render(<App />);
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'authRequired' }) }));
+    act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'error', message: 'wrong PIN' }) }));
+    expect(screen.getByText('Fout: verkeerde pincode')).toBeTruthy();
+    language.mockRestore();
+  });
+
   it('says that the PIN was changed', () => {
     render(<App />);
     act(() => MockSocket.last.onmessage!({ data: JSON.stringify({ type: 'authRequired' }) }));

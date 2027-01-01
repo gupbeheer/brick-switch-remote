@@ -13,6 +13,7 @@ import { ASPECTS } from '../../../server/src/lights.ts';
 import { DeviceActions, DeviceStatusLine, fittingActions } from '../components/Device.tsx';
 import { FieldsForm } from '../components/FieldsForm.tsx';
 import { t } from '../i18n/i18n.ts';
+import { serverText } from '../i18n/serverText.ts';
 import { newId } from '../pages/TrackEditor.tsx';
 import type { Send } from '../useServer.ts';
 import { driverName } from './tree.ts';
@@ -37,7 +38,7 @@ function useRefusal() {
   const [mine, setMine] = useState<number | null>(null);
   const refusal = mine === commands && serverError !== null && (
     <p className="alert" role="alert">
-      {t('serverError', { message: serverError })}
+      {t('serverError', { message: serverText(serverError) })}
     </p>
   );
   /** To be called along with the send. */

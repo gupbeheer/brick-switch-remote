@@ -413,6 +413,20 @@ export class Controller {
     }
   }
 
+  /**
+   * Records how a motor switch is now, without running its motor: pushing it to where it already is
+   * can break a gear. Only while that is unknown, so a late tap does not undo what is known.
+   */
+  setSwitchPosition(switchId: string, position: Position): void {
+    if (!this.#config.switches.some((s) => s.id === switchId)) return this.report('unknown switch');
+    if (position !== 'straight' && position !== 'turn') return this.report('invalid position');
+    const busy = [...this.#busy].some(({ id }) => id === switchId);
+    if (busy || (this.#positions.get(switchId) ?? null) !== null) return;
+    this.#positions.set(switchId, position);
+    this.#changed();
+    this.#engine.switchPositionsChanged();
+  }
+
   /** Throws the switch and rejects when that fails. */
   async #throw(item: SwitchConfig, driver: Driver, position: Position): Promise<void> {
     // Unknown until the driver says the switch is there.
@@ -429,6 +443,7 @@ export class Controller {
     } finally {
       this.#busy.delete(job);
       this.#changed();
+      this.#engine.switchPositionsChanged();
     }
   }
 
@@ -1203,6 +1218,7 @@ export class Controller {
     if (!item || this.#deviceOf(this.#config, item.deviceId)?.driver !== driver) return;
     this.#positions.set(switchId, position);
     this.#changed();
+    this.#engine.switchPositionsChanged();
   }
 
   #deviceOf(config: Config, deviceId: string): { device: DeviceConfig; driver: Driver } | undefined {

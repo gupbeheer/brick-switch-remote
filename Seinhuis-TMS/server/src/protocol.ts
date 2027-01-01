@@ -15,6 +15,7 @@ export type ClientMessage =
   | { type: 'setSpeed'; trainId: string; percent: number }
   | { type: 'stopAll' }
   | { type: 'throwSwitch'; switchId: string; position: Position }
+  | { type: 'setSwitchPosition'; switchId: string; position: Position }
   | { type: 'deviceAction'; deviceId: string; action: string }
   | { type: 'driverAction'; driver: string; action: string }
   | { type: 'saveTrain'; train: TrainConfig }
@@ -88,6 +89,7 @@ const fields: Record<ClientMessage['type'], Record<string, Check>> = {
   setSpeed: { trainId: string, percent: number },
   stopAll: {},
   throwSwitch: { switchId: string, position },
+  setSwitchPosition: { switchId: string, position },
   deviceAction: { deviceId: string, action: string },
   driverAction: { driver: string, action: string },
   saveTrain: { train: item },

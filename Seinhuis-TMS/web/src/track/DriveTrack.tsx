@@ -1,4 +1,5 @@
-// The drawing on the Drive page: tap a switch to throw it, or to record one thrown by hand,
+// The drawing on the Drive page: tap a switch to throw it, or to record one thrown by hand
+// or whose position is unknown,
 // a manual lamp to switch it and a manual signal to step through its aspects. It also shows the
 // reserved blocks, the trains and the switches they wait for, and while a train is being placed a tap only places it.
 // A sensor flashes on a hit.
@@ -214,7 +215,8 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, 
     if (cell.kind === 'manualSwitch') return cell;
     const item = switchOf(cell);
     if (!item || busy.includes(item.id)) return null;
-    if (unready(cell)) {
+    // Recording how it is now needs no device.
+    if (positionOf(cell) !== null && unready(cell)) {
       setRefused({ x, y });
       return null;
     }
@@ -294,7 +296,10 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, 
   function choose(position: Position): void {
     const cell = target(asked!.x, asked!.y);
     // The layout may have changed while the choice was open.
-    if (cell && cell.switchId === asked!.switchId) set(cell, position);
+    if (!cell || cell.switchId !== asked!.switchId || positionOf(cell) !== null) return;
+    // Only recorded: pushing a switch to where it already is can break a gear.
+    if (cell.kind === 'switch') send({ type: 'setSwitchPosition', switchId: cell.switchId!, position });
+    else set(cell, position);
   }
 
   /** Sends the message of a tap on a lamp or signal, if it can be sent now. */
@@ -429,19 +434,24 @@ export function DriveTrack({ state, send, receivedAt, placing = null, onPlaced, 
               {t('drive.deviceNotReady', { name: deviceName(refusedDevice) })}
             </p>
           )}
-          {placing === null && askedCell && (
+          {placing === null && askedCell && positionOf(askedCell) === null && (
             <div className="card" role="group" aria-label={labelOf(askedCell)}>
               <h3>{labelOf(askedCell)}</h3>
               <div className="row">
                 {(['straight', 'turn'] as const).map((position) => (
-                  <button key={position} type="button" onClick={() => choose(position)}>
-                    {t(position)}
+                  <button
+                    key={position}
+                    type="button"
+                    onClick={() => choose(position)}
+                  >
+                    {t(askedCell.kind === 'switch' ? `drive.now.${position}` : position)}
                   </button>
                 ))}
                 <button type="button" onClick={() => setAsked(null)}>
                   {t('dismiss')}
                 </button>
               </div>
+              {askedCell.kind === 'switch' && <p>{t('drive.howIsItNow')}</p>}
             </div>
           )}
         </div>

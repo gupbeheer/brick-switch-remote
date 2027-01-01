@@ -60,6 +60,36 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('Drive switches', () => {
+  const shown = (position: 'straight' | 'turn' | null): State => ({
+    ...state([]), devices: { d1: { ready: true, status: 'paired' } }, switchPositions: { s1: position },
+  });
+  const button = (name: string) => row('Switch 3').getByRole('button', { name }) as HTMLButtonElement;
+
+  it.each([
+    ['straight', 'Straight', 'Turn', 'turn'],
+    ['turn', 'Turn', 'Straight', 'straight'],
+  ] as const)('only throws a switch that is %s the other way', (position, same, other, target) => {
+    const send = drive(shown(position));
+    expect(button(same).disabled).toBe(true);
+    fireEvent.click(button(same));
+    fireEvent.click(button(other));
+    expect(send.mock.calls).toEqual([[{ type: 'throwSwitch', switchId: 's1', position: target }]]);
+  });
+
+  it('only records how a switch is now while its position is unknown, also with its device not ready', () => {
+    const send = drive({ ...shown(null), devices: {} });
+    expect(row('Switch 3').getByText('How is the switch now? The motor does not run.')).toBeTruthy();
+    fireEvent.click(button('Now turn'));
+    expect(send.mock.calls).toEqual([[{ type: 'setSwitchPosition', switchId: 's1', position: 'turn' }]]);
+  });
+
+  it('records nothing while the switch is being thrown', () => {
+    drive({ ...shown(null), busy: ['s1'] });
+    expect([button('Straight').disabled, button('Turn').disabled]).toEqual([true, true]);
+  });
+});
+
 describe('Drive lights', () => {
   it('switches a manual light to the opposite of what it is', () => {
     const send = drive(state([light('l1', 'Lamp A'), light('l2', 'Lamp B')], [], { on: ['l2'] }));
@@ -490,6 +520,15 @@ describe('Drive train plans and calibration', () => {
     expect(screen.getByText('waiting for Yard (Blue)')).toBeTruthy();
     update(shownTrain({ place, run: 'paused', step: 2 }));
     expect(screen.getByText('Step 3: reverse')).toBeTruthy();
+  });
+
+  it.each([
+    ['en', 'waiting for the position of Points 1'],
+    ['nl', 'wacht tot je de stand van Points 1 aangeeft'],
+  ])('says what a train waits for in the language of the page (%s)', (language, text) => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
+    rendered(shownTrain({ place, run: 'plan', waiting: 'waiting for the position of Points 1' }));
+    expect(screen.getByText(text)).toBeTruthy();
   });
 
   it('asks for a manual switch to be thrown and confirms it', () => {

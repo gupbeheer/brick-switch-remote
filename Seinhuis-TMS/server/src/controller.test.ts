@@ -332,6 +332,40 @@ describe('setSpeed', () => {
   });
 });
 
+describe('setSwitchPosition', () => {
+  it('records an unknown position without running the motor, also while the device is not ready', () => {
+    const changes = vi.fn();
+    controller.onChange(changes);
+    boxes.notReady.add('b1');
+    controller.setSwitchPosition('s1', 'turn');
+    expect((changes.mock.lastCall![0] as State).switchPositions.s1).toBe('turn');
+    expect(boxes.commands).toEqual([]);
+    expect(controller.state().errors).toEqual([]);
+  });
+
+  it('leaves a known position alone', () => {
+    boards.positioned('s2', 'straight');
+    controller.setSwitchPosition('s2', 'turn');
+    expect(controller.state().switchPositions.s2).toBe('straight');
+  });
+
+  it('records nothing while the switch is being thrown', async () => {
+    let finish = () => {};
+    boards.onThrow = () => new Promise<void>((resolve) => (finish = resolve));
+    const throwing = controller.throwSwitch('s2', 'turn');
+    controller.setSwitchPosition('s2', 'straight');
+    expect(controller.state().switchPositions.s2).toBeNull();
+    finish();
+    await throwing;
+  });
+
+  it('refuses an unknown switch and an unknown position', () => {
+    controller.setSwitchPosition('nope', 'turn');
+    controller.setSwitchPosition('s1', 'left' as 'turn');
+    expect(controller.state().errors).toEqual(['unknown switch', 'invalid position']);
+  });
+});
+
 describe('throwSwitch', () => {
   it('is unknown while the driver throws and the position once it is done', async () => {
     boards.positioned('s2', 'straight');
@@ -1461,6 +1495,7 @@ describe('engine', () => {
   async function runPlan(): Promise<void> {
     controller.placeTrain('t1', 'home', 4, 4, 6);
     await controller.savePlan(toMain);
+    for (const id of ['s1', 's2']) controller.setSwitchPosition(id, 'turn');
     controller.startPlan('t1');
     await vi.advanceTimersByTimeAsync(0);
   }
@@ -1624,6 +1659,27 @@ describe('engine', () => {
     await controller.confirmManualSwitch('t1');
     expect(controller.state().layout.cells.find((c) => c.x === 2 && c.y === 1)!.manualPosition).toBe('straight');
     expect(controller.state().engine.trains.t1!.manualSwitch).toBeNull();
+  });
+
+  it.each([
+    ['recorded', () => controller.setSwitchPosition('s1', 'turn')],
+    ['reported by its driver', () => boxes.positioned('s1', 'turn')],
+    ['thrown by hand', () => controller.throwSwitch('s1', 'straight')],
+  ])('runs no motor for a plan until the position of the switch is %s', async (_, know) => {
+    buildEngine();
+    controller.placeTrain('t1', 'home', 4, 4, 6);
+    await controller.savePlan(toMain);
+    controller.startPlan('t1');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().engine.trains.t1!.waiting).toBe('waiting for the position of Yard');
+    expect(boxes.commands.filter(([name]) => name === 'throwSwitch')).toEqual([]);
+    await know();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().engine.trains.t1!.waiting).toBeNull();
+    expect(boxes.commands.filter(([name]) => name === 'throwSwitch')).toEqual([['throwSwitch', 's1', 'straight']]);
+    clock.advance(10_000);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(controller.state().engine.trains.t1!.place?.blockId).toBe('main');
   });
 
   it('throws a switch on the route of a train to the position the route needs', async () => {
@@ -2540,6 +2596,7 @@ describe('sensors', () => {
       const departed = vi.spyOn(SensorSimulation.prototype, 'departed');
       controller.placeTrain('t1', 'home', 4, 4, 6);
       await controller.savePlan(toMain);
+      for (const id of ['s1', 's2']) controller.setSwitchPosition(id, 'turn');
       controller.startPlan('t1');
       await vi.advanceTimersByTimeAsync(0);
       expect(departed).toHaveBeenCalledOnce();
@@ -2607,6 +2664,7 @@ describe('sensors', () => {
         controller.unplaceTrain('t1');
         controller.placeTrain('t1', 'home', 4, 4, 6);
         await controller.savePlan(toEast);
+        for (const id of ['s1', 's2']) controller.setSwitchPosition(id, 'turn');
         controller.startPlan('t1');
         for (let i = 0; i < 100; i++) {
           await vi.advanceTimersByTimeAsync(0);

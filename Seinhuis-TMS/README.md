@@ -56,6 +56,11 @@ Then one of:
 
 The server prints the addresses to open, such as `http://<hostname>.local:8080`.
 
+> **Warning:** a motor that pushes a switch to where it already is can break a gear; this
+> has happened. After a restart the server does not know how the motor switches are, so
+> first tell it: the page asks for it and does not run the motor. See
+> [Using the Drive page](docs/user-guide.md#using-the-drive-page).
+
 ## More
 
 - [User guide](docs/user-guide.md): step by step, from installing to plans and sensors.

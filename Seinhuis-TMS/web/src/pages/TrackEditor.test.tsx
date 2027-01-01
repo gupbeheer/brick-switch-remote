@@ -81,7 +81,7 @@ describe('TrackEditor', () => {
 
   it.each([
     ['en', ['Track', 'Blocks', 'Stop points', 'Links', 'Trackside']],
-    ['nl', ['Spoor', 'Blokken', 'Stoppunten', 'Wissels toewijzen', 'Baangebonden']],
+    ['nl', ['Spoor', 'Blokken', 'Stoppunten', 'Wissels toewijzen', 'Langs het spoor']],
   ])('has five modes in %s, the current one pressed', (language, names) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     editor();
@@ -413,9 +413,9 @@ describe('TrackEditor', () => {
   it('shows missing switches in Dutch', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl');
     editor(layout([broken]));
-    expect(cell(2, 1).getAttribute('aria-label')).toContain('Gekoppelde wissel bestaat niet meer');
+    expect(cell(2, 1).getAttribute('aria-label')).toContain('De toegewezen wissel bestaat niet meer');
     expect(screen.getByText('Ontbrekende wissels: 1')).toBeTruthy();
-    expect(screen.getByText('Ontkoppel of koppel eerst de ontbrekende wissels')).toBeTruthy();
+    expect(screen.getByText('Wijs eerst een andere wissel of ‘Geen’ toe aan de ontbrekende wissels')).toBeTruthy();
   });
 
   const group = (name: string) => within(screen.getByRole('group', { name }));

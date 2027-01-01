@@ -265,6 +265,14 @@ describe('the board password', () => {
   });
 });
 
+it('records the position of a switch', async () => {
+  await start();
+  const client = await connect();
+  await client.next();
+  client.send({ type: 'setSwitchPosition', switchId: 's1', position: 'turn' });
+  await vi.waitFor(() => expect(controller.state().switchPositions.s1).toBe('turn'));
+});
+
 describe('with a PIN', () => {
   it('asks for the PIN and refuses every command but the emergency stop', async () => {
     await start('1234');
@@ -273,6 +281,7 @@ describe('with a PIN', () => {
     for (const message of [
       { type: 'setSpeed', trainId: 't1', percent: 30 },
       { type: 'throwSwitch', switchId: 's1', position: 'turn' },
+      { type: 'setSwitchPosition', switchId: 's1', position: 'turn' },
       { type: 'setPin', pin: null },
       { type: 'saveLayout', layout: emptyLayout(), baseVersion: 0 },
       { type: 'setManualSwitch', x: 0, y: 0, position: 'turn' },

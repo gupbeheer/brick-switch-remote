@@ -121,7 +121,7 @@ interface Leg {
   ramp: unknown[];
   /** Blocks taken over from a release margin still running, with the time it ends. */
   takenOver: Map<string, number>;
-  /** Retries the reservation; set while waiting for blocks. */
+  /** Tries again; set while waiting for blocks or at a switch. */
   wake: (() => void) | null;
   /** Goes on after a manual switch is confirmed. */
   resume: (() => void) | null;
@@ -463,6 +463,11 @@ export class Engine {
     if (resumes.length === 0) return;
     this.notify();
     for (const resume of resumes) resume?.();
+  }
+
+  /** The position of a motor switch may be known now: a train waiting for that goes on. */
+  switchPositionsChanged(): void {
+    this.wakeWaiting();
   }
 
   /** Stops every train that is moving or waiting to depart. */
@@ -915,9 +920,13 @@ export class Engine {
       // A calibrating train may be driving over it: wait, as for a reserved block.
       for (;;) {
         const holder = this.holdersOf(needed.x, needed.y).find((h) => h.trainId !== trainId)?.trainId;
-        if (holder === undefined) break;
-        this.waitFor(trainId, record, `waiting for ${this.switchName(needed)} (${this.trainName(holder)})`,
-          { x: needed.x, y: needed.y });
+        // Pushing a switch to where it already is can break a gear: the user first says how it is.
+        const unknown = needed.switchId !== null && (this.host.positions()[needed.switchId] ?? null) === null;
+        if (holder === undefined && !unknown) break;
+        const text = holder === undefined
+          ? `waiting for the position of ${this.switchName(needed)}`
+          : `waiting for ${this.switchName(needed)} (${this.trainName(holder)})`;
+        this.waitFor(trainId, record, text, { x: needed.x, y: needed.y });
         await new Promise<void>((wake) => (leg.wake = wake));
         if (leg.done) return;
       }
@@ -1542,6 +1551,10 @@ export class Engine {
   /** Tells the host, and lets waiting trains try again. */
   private reservationsChanged(): void {
     this.notify();
+    this.wakeWaiting();
+  }
+
+  private wakeWaiting(): void {
     for (const { leg } of this.trains.values()) {
       const wake = leg?.wake;
       if (!leg || !wake) continue;

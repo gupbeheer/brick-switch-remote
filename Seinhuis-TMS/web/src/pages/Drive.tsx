@@ -8,6 +8,7 @@ import { cellLabel } from '../../../server/src/layout/geometry.ts';
 import { ASPECTS } from '../../../server/src/lights.ts';
 import { deviceName, findDevice, isReady } from '../device.ts';
 import { t } from '../i18n/i18n.ts';
+import { serverText } from '../i18n/serverText.ts';
 import { DriveTrack } from '../track/DriveTrack.tsx';
 import { TRAIN_COLORS } from '../track/TrackDrawing.tsx';
 import type { Send } from '../useServer.ts';
@@ -251,7 +252,7 @@ function EngineControls({ train, state, send, placing, keys, onPlace, onPlan, li
         </>
       )}
       {step && <p>{step}</p>}
-      {engine.waiting && <p>{engine.waiting}</p>}
+      {engine.waiting && <p>{serverText(engine.waiting)}</p>}
       {manualSwitch && (
         <>
           <p>
@@ -546,7 +547,11 @@ export function Drive({ state, send, stops, receivedAt, onPlan }: DriveProps) {
       {switches.length === 0 && <p>{t('noSwitches')}</p>}
       {unlinked.map((item) => {
         const name = item.name || t('switch');
-        const disabled = !isReady(state, item.deviceId) || state.busy.includes(item.id);
+        const now = state.switchPositions[item.id] ?? null;
+        const busy = state.busy.includes(item.id);
+        // Pushing a switch to where it already is can break a gear, so first ask how it is now.
+        const asking = now === null && !busy;
+        const disabled = busy || (!asking && !isReady(state, item.deviceId));
         return (
           <div className="card" key={item.id} role="group" aria-label={name}>
             <h3>{name}</h3>
@@ -555,14 +560,17 @@ export function Drive({ state, send, stops, receivedAt, onPlan }: DriveProps) {
                 <button
                   key={position}
                   type="button"
-                  aria-pressed={state.switchPositions[item.id] === position}
-                  disabled={disabled}
-                  onClick={() => send({ type: 'throwSwitch', switchId: item.id, position })}
+                  aria-pressed={now === position}
+                  // Settings has buttons that throw it either way.
+                  disabled={disabled || now === position}
+                  onClick={() => send({ type: asking ? 'setSwitchPosition' : 'throwSwitch', switchId: item.id, position })}
                 >
-                  {t(position)}
+                  {t(asking ? `drive.now.${position}` : position)}
                 </button>
               ))}
             </div>
+            {/* Below the buttons, so that they stay in place when it goes. */}
+            {asking && <p>{t('drive.howIsItNow')}</p>}
           </div>
         );
       })}

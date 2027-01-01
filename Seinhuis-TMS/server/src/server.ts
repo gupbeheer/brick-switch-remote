@@ -51,6 +51,8 @@ async function run(controller: Controller, message: Command): Promise<void> {
       return controller.stopAll();
     case 'throwSwitch':
       return controller.throwSwitch(message.switchId, message.position);
+    case 'setSwitchPosition':
+      return controller.setSwitchPosition(message.switchId, message.position);
     case 'deviceAction':
       return controller.deviceAction(message.deviceId, message.action);
     case 'driverAction':

@@ -7,6 +7,7 @@ const messages = [
   { type: 'setSpeed', trainId: 't1', percent: -40 },
   { type: 'stopAll' },
   { type: 'throwSwitch', switchId: 's1', position: 'turn' },
+  { type: 'setSwitchPosition', switchId: 's1', position: 'turn' },
   { type: 'saveTrain', train: { id: 't1', name: 'Red', deviceId: 'd1', settings: { port: 'A' } } },
   { type: 'deleteTrain', id: 't1' },
   { type: 'saveSwitch', switch: { id: 's1', name: 'Yard', deviceId: 'b1', settings: { index: 0 } } },

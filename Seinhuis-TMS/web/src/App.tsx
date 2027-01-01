@@ -4,6 +4,7 @@ import { EmergencyStop } from './components/EmergencyStop.tsx';
 import { PageMenu } from './components/PageMenu.tsx';
 import type { Page } from './components/PageMenu.tsx';
 import { t } from './i18n/i18n.ts';
+import { serverText } from './i18n/serverText.ts';
 import { Drive } from './pages/Drive.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { mayLeaveEditor } from './pages/TrackEditor.tsx';
@@ -76,13 +77,13 @@ export function App() {
         <div className="notices">
           {stopNotSent && <Alert text={t('stopNotSent')} />}
           {status === 'closed' && <Alert text={t('statusClosed')} />}
-          {error !== null && <Alert text={t('serverError', { message: error })} onDismiss={clearError} />}
+          {error !== null && <Alert text={t('serverError', { message: serverText(error) })} onDismiss={clearError} />}
           {status !== 'authRequired' &&
             state?.errors.map((message, index) => (
               <Alert
                 key={`${index}:${message}`}
                 // What the server says last, in `shutdown.ts`.
-                text={message === 'shutdown' ? t('serverStopped') : message}
+                text={message === 'shutdown' ? t('serverStopped') : serverText(message)}
                 // Only the server can drop its messages.
                 onDismiss={status === 'open' ? () => send({ type: 'dismissError', index }) : undefined}
               />

@@ -258,6 +258,27 @@ describe('Settings hardware', () => {
     ]);
   });
 
+  it.each(['straight', 'turn'] as const)('tests a switch both ways, whatever its position (%s)', (position) => {
+    const send = settings({ switchPositions: { s1: position } });
+    open('Yard entry');
+    fireEvent.click(screen.getByRole('button', { name: 'Test straight' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test turn' }));
+    expect(send.mock.calls).toEqual([
+      [{ type: 'throwSwitch', switchId: 's1', position: 'straight' }],
+      [{ type: 'throwSwitch', switchId: 's1', position: 'turn' }],
+    ]);
+  });
+
+  it.each([
+    ['its device is not ready', { devices: {} }],
+    ['it is being thrown', { busy: ['s1'] }],
+  ] as const)('tests no switch while %s', (_, changes) => {
+    settings(changes as Partial<State>);
+    open('Yard entry');
+    for (const name of ['Test straight', 'Test turn'])
+      expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('keeps the settings of a switch that moves to a device of the same driver', () => {
     const second = { ...box, id: 'd4', name: 'Second box' };
     const send = settings({ config: { ...state().config, devices: [box, second] } });

@@ -8,7 +8,8 @@ network can open the page.
 real hardware. Keep your hand near the trains the first time.
 
 The page is in English, or in Dutch when your browser is set to Dutch. This
-guide uses the English names.
+guide uses the English names. Messages of the server are translated too, except the
+ones that come from the computer itself, such as a network error.
 
 ## 1. What you need
 
@@ -342,6 +343,11 @@ fill in the fields and press **Add**.
 If an A Series or Xinlijie switch does not snap over, raise the power in steps of 10%
 first. Then raise the run time in steps of 20 ms.
 
+**Test straight** and **Test turn** below a saved switch throw it with its saved
+settings, also if it is already in that position. Use them to try the settings, or
+when the switch is not where the page says it is. Look at the switch first: pushing
+towards the side it is already on can break a gear.
+
 ### Trains
 
 Choose **Trains** > **New train**. Type a name, choose the **Device** and fill in the fields.
@@ -508,14 +514,25 @@ drawing takes at most half the height of the window; **Fit** makes all of it fit
 that. In a very low window, such as a phone on its side, it scrolls along with the
 page.
 
-- Tap a switch in the drawing to throw it. If its position is unknown, choose
-  **Straight** or **Turn**. After a restart, all motor switches are unknown.
+- Tap a switch in the drawing to throw it. If its position is unknown, the page first asks
+  how it is now: choose **Now straight** or **Now turn**. This only records the position; the motor
+  does not run. After a restart, all motor switches are unknown.
+- A switch that is not in the drawing has two buttons. Only the one for the other
+  position works. To throw a switch to the position it already has, use the test
+  buttons in **Settings**, but read the warning below first.
 - Tap a manual switch after you threw it by hand, so the page knows.
 - Each train has a speed slider and a **Stop** button.
 - **Grid** shows the lines of the grid, with the column numbers above the drawing
   and the row numbers to its left.
 - **Edit plan for** a train opens its plan in **Settings**. A train without one has
   **New plan for** instead.
+
+> **Warning: a motor that pushes a switch to where it already is, pushes against the end
+> stop. A LEGO gear has already broken from that.** So look at the switch and record the
+> position it really has. The test buttons in **Settings** always run the motor. A
+> **plan** waits until you have recorded the position of every motor switch on its route.
+>
+> Keep the power and run time as low as still throws the switch.
 
 ### Placing a train
 
@@ -670,6 +687,7 @@ A waiting train shows why.
 |---|---|---|
 | waiting for Station (Blue) | Another train holds a block on the route. | Wait. It goes on by itself. |
 | waiting for Points 1 (Blue) | Another train holds a switch on the route. | Wait. |
+| waiting for the position of Points 1 | The server does not know how this switch is, such as after a restart. | Look at the switch and record its position: tap it in the drawing. The train then goes on by itself. |
 | Red and Blue are waiting for each other | The trains block each other. Nobody can go. | See below. |
 
 **When trains are waiting for each other**
@@ -850,7 +868,7 @@ right and top to bottom, as in the editor. `1, 1` is the top left square.
 | *train*: *block* has no stop point in this direction | Add a stop point there, or use a **Reverse** step. |
 | *train*: track at 4, 2 is in no block | Add that square to a block. |
 | *train*: switch at 4, 2 has no motor linked | Link it under **Links**, or draw a manual switch. |
-| *train*: switch at 4, 2 has no known position | Throw it once from the drawing before calibrating. |
+| *train*: switch at 4, 2 has no known position | Record its position in the drawing before calibrating. |
 | *train*: track ends at 4, 2 | The track stops there. Fix the drawing if that is wrong. |
 | *train*: route needs switch at 4, 2 both ways | The route passes this switch twice. Split the drive into two **Drive to** steps, with a block in between. |
 | cannot turn round at 4, 2 | **Reverse** is not possible on this square, for example on a buffer. Change where the train stops. |

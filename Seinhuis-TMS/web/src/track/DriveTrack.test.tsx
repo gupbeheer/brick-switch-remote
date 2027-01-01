@@ -115,8 +115,8 @@ describe('DriveTrack', () => {
   });
 
   it.each([
-    ['en', 'Straight', 'Turn'],
-    ['nl', 'Rechtdoor', 'Afbuigen'],
+    ['en', 'Now straight', 'Now turn'],
+    ['nl', 'Nu rechtdoor', 'Nu afbuigen'],
   ])('asks for the position when it is unknown (%s)', (language, straightName, turnName) => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue(language);
     const { send } = drawing(undefined, { switchPositions: {} });
@@ -124,15 +124,30 @@ describe('DriveTrack', () => {
     expect(send).not.toHaveBeenCalled();
     expect(button(straightName)).toBeTruthy();
     click(turnName);
-    expect(send.mock.calls).toEqual([[{ type: 'throwSwitch', switchId: 's1', position: 'turn' }]]);
+    expect(send.mock.calls).toEqual([[{ type: 'setSwitchPosition', switchId: 's1', position: 'turn' }]]);
     expect(screen.queryByRole('button', { name: turnName })).toBeNull();
+  });
+
+  it('stops asking once the position becomes known', () => {
+    const { send, rerender } = drawing(undefined, { switchPositions: {} });
+    tap(1, 1);
+    rerender(<DriveTrack state={state(undefined, { switchPositions: { s1: 'turn' } })} send={send} receivedAt={0} />);
+    expect(screen.queryByRole('button', { name: 'Now turn' })).toBeNull();
+  });
+
+  it('asks for the position too while the device is not ready', () => {
+    const { send } = drawing(undefined, { ...unready, switchPositions: {} });
+    tap(1, 1);
+    expect(screen.queryByRole('alert')).toBeNull();
+    click('Now straight');
+    expect(send.mock.calls).toEqual([[{ type: 'setSwitchPosition', switchId: 's1', position: 'straight' }]]);
   });
 
   it('sends nothing when the choice is closed', () => {
     const { send } = drawing(undefined, { switchPositions: {} });
     tap(1, 1);
     click('Dismiss');
-    expect(screen.queryByRole('button', { name: 'Turn' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Now turn' })).toBeNull();
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -191,7 +206,7 @@ describe('DriveTrack', () => {
   ])('pairs a box from the Drive page (ready %s, %s)', (ready, status, name, busy) => {
     const send = vi.fn();
     const devices = { b: { ready, status: ready ? 'paired' : 'notPaired' } };
-    render(<Drive state={state(undefined, { devices, busy })} send={send} stops={0} receivedAt={0} />);
+    render(<Drive state={state(undefined, { devices, busy, switchPositions: { s2: 'turn' } })} send={send} stops={0} receivedAt={0} />);
     const card = within(screen.getByRole('group', { name: 'Yard box' }));
     expect(card.getByText(status)).toBeTruthy();
     fireEvent.click(card.getByRole('button', { name }));
@@ -237,7 +252,7 @@ describe('DriveTrack', () => {
     expect(cell(1, 1).querySelector('[data-outline]')).toBeNull();
     tap(1, 1);
     expect(send).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Turn' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Now turn' })).toBeNull();
   });
 
   it('records a manual switch, labelled as by hand', () => {
@@ -704,9 +719,9 @@ describe('DriveTrack', () => {
       const current = state(undefined, { ...railway(), switchPositions: {} });
       const { rerender } = render(<DriveTrack state={current} send={send} receivedAt={0} />);
       tap(1, 1);
-      expect(button('Turn')).toBeTruthy();
+      expect(button('Now turn')).toBeTruthy();
       rerender(<DriveTrack state={current} send={send} placing="t2" onPlaced={vi.fn()} receivedAt={0} />);
-      expect(screen.queryByRole('button', { name: 'Turn' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Now turn' })).toBeNull();
     });
 
     it('places nothing while not connected', () => {
