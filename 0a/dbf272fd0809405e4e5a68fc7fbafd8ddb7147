@@ -1,0 +1,19 @@
+switch-drive/.gitignore
+  s_61743cd71f6a4c::t_6918935ba1d7a1 9-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0adbf272fd0809405e4e5a68fc7fbafd8ddb7147",
+  "prompts": {},
+  "sessions": {
+    "s_61743cd71f6a4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a2da495-222a-45f0-b4bc-825cddfbe897",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
