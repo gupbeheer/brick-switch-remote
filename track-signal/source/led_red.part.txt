@@ -1,0 +1,16 @@
+partdown 3
+part "Red LED" {
+  // The usual size of a 3 mm LED, not measured. The origin is the front of its rim
+  material "ABS"
+  color "#d62828"
+  mass 0.2 g
+  bought
+  designation "LED 3 mm, red, diffused"
+  sketch rim_plan on xy(-1 mm) { rim = circle(d: 3.8 mm) }
+  rim = extrude(rim_plan, 1 mm)
+  sketch body_plan on xy(-0.5 mm) { body = circle(d: 3 mm) }
+  body = extrude(body_plan, 4.8 mm)
+  sketch leg_plan on xy(-3 mm) { legs = repeat(circle(d: 0.5 mm), at: [[-1.27 mm, 0], [1.27 mm, 0]]) }
+  legs = extrude(leg_plan, 2.5 mm)
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

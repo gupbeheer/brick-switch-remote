@@ -1,0 +1,37 @@
+partdown 3
+part "Mast" {
+  // Lies on its front: x is the width, y goes up, the open side with the wires is the back.
+  // y = 0 is the top of the foot
+  material "PETG"
+  color "#9aa1a4"
+  made by print(walls: 4, infill: 40)
+
+  param mast_h: length = 68 mm "From the foot to the head"
+  param foot_l: length = 5.6 mm "Part inside the foot"
+  param rib_out: length = 0.15 mm "How far the grip ribs stick out"
+
+  // Post, with a shoulder at both ends that stops it in the foot and the head
+  sketch plan on xy {
+    post = rect(7 mm, mast_h + foot_l + 10 mm, center: [0, (mast_h + 10 mm - foot_l) / 2])
+    shoulders = repeat(rect(11 mm, 3 mm, corner: 0.6 mm), at: [[0, 1.5 mm], [0, mast_h - 1.5 mm]])
+    low_ribs = repeat(circle(d: 1 mm), at: [[-3 mm - rib_out, -3 mm], [3 mm + rib_out, -3 mm]])
+    high_ribs = repeat(circle(d: 1 mm), at: [[-3 mm - rib_out, mast_h + 5 mm], [3 mm + rib_out, mast_h + 5 mm]])
+    outline = post + shoulders + low_ribs + high_ribs
+  }
+  post = extrude(plan, 6 mm)
+
+  // Channel for four wires
+  sketch channel_plan on xy(6 mm) { channel = rect(4.2 mm, mast_h + 40 mm, center: [0, mast_h / 2]) }
+  channel = cut(channel_plan, depth: 4.6 mm)
+
+  // Lips that keep the wires in
+  sketch lip_plan on xy(5 mm) {
+    pair = rect(5 mm, 5 mm) - rect(2.6 mm, 6 mm)
+    lips = repeat(pair, at: [[0, 12 mm], [0, mast_h / 2], [0, mast_h - 12 mm]])
+  }
+  lips = extrude(lip_plan, 1 mm)
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
+  frame bottom = place(origin: [0, 0, 3 mm], z: [0, 1, 0], x: [0, 0, -1])
+  frame top = place(origin: [0, mast_h, 3 mm], z: [0, 1, 0], x: [0, 0, -1])
+}

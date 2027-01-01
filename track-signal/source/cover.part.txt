@@ -1,0 +1,17 @@
+partdown 3
+part "Cover" {
+  // Closes the back of the head. Prints with the outside down
+  material "PETG"
+  color "#1c1f21"
+  made by print(walls: 3, infill: 25)
+
+  param plug_w: length = 7.1 mm "Width of the plug, the pocket is 7.2"
+
+  sketch plan on xy { plate = rect(10.1 mm, 31.7 mm, corner: 1 mm) }
+  plate = extrude(plan, 1.3 mm)
+  sketch plug_plan on xy(1 mm) { plug = rect(plug_w, 22 mm, center: [0, 2 mm]) - rect(4.7 mm, 30 mm, center: [0, 0]) }
+  plug = extrude(plug_plan, 2.3 mm)
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+}

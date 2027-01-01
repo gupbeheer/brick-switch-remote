@@ -1,0 +1,44 @@
+partdown 3
+part "Foot" {
+  // x runs along the track, y away from it (0 is the middle of the track), z = 0 is the top of the ties.
+  // Prints upside down, on its flat top
+  material "PETG"
+  color "#8b9194"
+  made by print(walls: 3, infill: 25)
+
+  param top_z: length = 5 mm "Top, below the top of the rail (6.4)"
+  param ground: length = -3.2 mm "Underside, the ground below the track"
+  param stud_hole: length = 5.3 mm "Hole over a LEGO stud"
+  param stud_grip: length = 4.7 mm "Width between the grip ribs"
+  param fit: length = 0.2 mm "Play around the mast"
+
+  // Block of 4 by 4 studs beside the track, and a lip over one tie
+  sketch block_plan on xy(ground) { block = rect(31.8 mm, 31.5 mm, center: [0, 48.15 mm], corner: 1 mm) }
+  block = extrude(block_plan, top_z - ground)
+  sketch lip_plan on xy(0.1 mm) { lip = rect(15.8 mm, 12 mm, center: [0, 30.2 mm], corner: 1 mm) }
+  lip = extrude(lip_plan, top_z - 0.1 mm)
+
+  // Hole for the mast, and room below it for the wires (and for the studs of a baseplate)
+  sketch mast_plan on xy(top_z + 1 mm) { hole = rect(6 mm + fit, 7 mm + fit, center: [0, 48 mm]) }
+  mast_hole = cut(mast_plan, depth: 12 mm)
+  sketch wire_plan on xy(ground + 2.4 mm) { room = rect(14 mm, 30 mm, center: [0, 55.5 mm]) }
+  wire_room = cut(wire_plan, depth: 4 mm)
+
+  // Holes over the two studs of a tie, and over the studs of a baseplate
+  sketch tie_sockets on xy(2.1 mm) {
+    ribs3 = spin(circle(d: 1 mm, center: [stud_grip / 2 + 0.5 mm, 0]), count: 3)
+    socket = circle(d: stud_hole) - ribs3
+    sockets = repeat(socket, at: [[-4 mm, 28 mm], [4 mm, 28 mm]])
+  }
+  tie_holes = cut(tie_sockets, depth: 2.2 mm)
+  sketch ground_sockets on xy(ground + 2.1 mm) {
+    ribs3 = spin(circle(d: 1 mm, center: [stud_grip / 2 + 0.5 mm, 0]), count: 3)
+    socket = circle(d: stud_hole) - ribs3
+    sockets = repeat(socket, at: [[-4 mm, 36 mm], [4 mm, 36 mm], [-12 mm, 36 mm], [12 mm, 36 mm], [-12 mm, 44 mm], [12 mm, 44 mm], [-12 mm, 52 mm], [12 mm, 52 mm], [-12 mm, 60 mm], [12 mm, 60 mm]])
+  }
+  ground_holes = cut(ground_sockets, depth: 2.2 mm)
+
+  frame print_bed = place(origin: [0, 48 mm, top_z], z: [0, 0, 1])
+  frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame socket = place(origin: [0, 48 mm, top_z], z: [0, 0, 1], x: [1, 0, 0])
+}

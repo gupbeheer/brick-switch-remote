@@ -1,0 +1,53 @@
+partdown 3
+part "Head" {
+  // x is the width, y goes up, z points at the train. z = 0 is the back, and lies on the print bed
+  material "PETG"
+  color "#1c1f21"
+  made by print(walls: 3, infill: 25)
+
+  param led_d: length = 3.2 mm "Hole for a 3 mm LED"
+  param led_rim: length = 4.3 mm "Hole for the rim of the LED"
+  param led_step: length = 9 mm "From one LED to the next"
+  param fit: length = 0.2 mm "Play around the mast"
+
+  let depth = 11 mm
+  let middle = 28 mm
+
+  // Shield, and the neck that the mast goes into
+  sketch shield_plan on xy { shield = rect(16 mm, 36 mm, center: [0, middle], corner: 5 mm) }
+  shield = extrude(shield_plan, depth)
+  sketch neck_plan on xy { neck = rect(11 mm, 14 mm, center: [0, 7 mm], corner: 1 mm) }
+  neck = extrude(neck_plan, 9 mm)
+
+  // Raised edge around the shield, and a hood over each LED
+  sketch edge_plan on xy(depth - 0.5 mm) { edge = rect(16 mm, 36 mm, center: [0, middle], corner: 5 mm) - rect(13.6 mm, 33.6 mm, center: [0, middle], corner: 3.8 mm) }
+  edge = extrude(edge_plan, 1.1 mm)
+  sketch hood_plan on xy(depth - 0.5 mm) {
+    hood = circle(d: 7 mm) - circle(d: 4.8 mm) - rect(8 mm, 4 mm, center: [0, -2.5 mm])
+    hoods = repeat(hood, at: [[0, middle - led_step], [0, middle], [0, middle + led_step]])
+  }
+  hoods = extrude(hood_plan, 4.5 mm)
+
+  // Tunnel for the top of the mast
+  sketch tunnel_plan on xz(1 mm) { tunnel = rect(7 mm + fit, 6 mm + fit, center: [0, 4.5 mm]) }
+  tunnel = cut(tunnel_plan, depth: 15 mm)
+
+  // Room for the wires, closed by the cover
+  sketch pocket_plan on xy(6 mm) { pocket = rect(7.2 mm, 29 mm, center: [0, 27.5 mm]) }
+  pocket = cut(pocket_plan, depth: 7 mm)
+  sketch recess_plan on xy(1.4 mm) { recess = rect(10.4 mm, 32 mm, center: [0, middle], corner: 1 mm) }
+  recess = cut(recess_plan, depth: 2 mm)
+
+  // The LEDs go in from behind, up to their rim
+  sketch rim_plan on xy(8.5 mm) { rims = repeat(circle(d: led_rim), at: [[0, middle - led_step], [0, middle], [0, middle + led_step]]) }
+  rims = cut(rim_plan, depth: 4 mm)
+  sketch led_plan on xy(depth + 1 mm) { leds = repeat(circle(d: led_d), at: [[0, middle - led_step], [0, middle], [0, middle + led_step]]) }
+  leds = cut(led_plan, depth: 5 mm)
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
+  frame neck_end = place(origin: [0, 0, 4.5 mm], z: [0, 1, 0], x: [0, 0, 1])
+  frame back = place(origin: [0, middle, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame led_low = place(origin: [0, middle - led_step, 8.5 mm], z: [0, 0, 1], x: [1, 0, 0])
+  frame led_mid = place(origin: [0, middle, 8.5 mm], z: [0, 0, 1], x: [1, 0, 0])
+  frame led_high = place(origin: [0, middle + led_step, 8.5 mm], z: [0, 0, 1], x: [1, 0, 0])
+}

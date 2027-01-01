@@ -1,0 +1,19 @@
+partdown 3
+assembly "Track signal" {
+  use foot = part("foot.part")
+  use mast = part("mast.part")
+  use head = part("head.part")
+  use cover = part("cover.part")
+  use red = part("led_red.part")
+  use yellow = part("led_yellow.part")
+  use green = part("led_green.part")
+  use track = part("track.part")
+
+  joint track_seat = fixed(foot.seat, track.seat, same_way: true)
+  joint mast_seat = fixed(foot.socket, mast.bottom, same_way: true)
+  joint head_seat = fixed(mast.top, head.neck_end, same_way: true)
+  joint cover_seat = fixed(head.back, cover.seat, same_way: true)
+  joint red_seat = fixed(head.led_low, red.seat, same_way: true)
+  joint yellow_seat = fixed(head.led_mid, yellow.seat, same_way: true)
+  joint green_seat = fixed(head.led_high, green.seat, same_way: true)
+}
