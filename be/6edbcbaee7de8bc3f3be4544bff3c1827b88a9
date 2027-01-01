@@ -1,0 +1,93 @@
+CLAUDE.md
+  s_816e9d2899f66e::t_ab230e3a382e4f 6,19-20
+README.md
+  s_816e9d2899f66e::t_f7315b054b4561 62,88-89,95
+Seinhuis-TMS/CLAUDE.md
+  s_816e9d2899f66e::t_3d6be3bee1f812 33
+Seinhuis-TMS/README.md
+  s_816e9d2899f66e::t_45050bac02a899 35
+Seinhuis-TMS/docs/user-guide.md
+  s_816e9d2899f66e::t_62f658b2fdffd3 31,39,312-313,319-320,327-329,460,476-490,492-496,517-535,900
+Seinhuis-TMS/server/src/config.ts
+  s_816e9d2899f66e::t_28b51e67161e9e 209
+Seinhuis-TMS/server/src/controller.test.ts
+  s_419f0b89866b80::t_5611a0902b8c7d 1553-1652
+Seinhuis-TMS/server/src/controller.ts
+  s_816e9d2899f66e::t_f7727f25c0472c 11,38,218-219,303,474,1288-1310,1323
+Seinhuis-TMS/server/src/drivers/info.test.ts
+  s_816e9d2899f66e::t_305d8fc9d4bcd5 76,95
+Seinhuis-TMS/server/src/drivers/mqtt/broker.test.ts
+  s_816e9d2899f66e::t_ab3766baf8d75b 153,158,162,165,186,190-191
+Seinhuis-TMS/server/src/drivers/mqtt/broker.ts
+  s_816e9d2899f66e::t_fde7752134adcd 92,99-100
+Seinhuis-TMS/server/src/drivers/mqtt/driver.test.ts
+  s_816e9d2899f66e::t_f508da71beaa5b 5,29,67-72,78-80,116-118,345-412
+Seinhuis-TMS/server/src/drivers/mqtt/driver.ts
+  s_816e9d2899f66e::t_e6ea05ee580c62 27-33,45-47,75,88,117-123,132-135,209-233,260-274,278-283,294-301,329-330
+Seinhuis-TMS/server/src/drivers/mqtt/info.ts
+  s_816e9d2899f66e::t_7a43643cabe4ca 3,6,14-15
+Seinhuis-TMS/server/src/drivers/mqtt/signal.test.ts
+  s_816e9d2899f66e::t_001839b9b41cd8 1-95
+Seinhuis-TMS/server/src/drivers/types.ts
+  s_816e9d2899f66e::t_7ab9fe7cde30f1 127-128
+Seinhuis-TMS/server/src/engine/engine.ts
+  s_816e9d2899f66e::t_0ca55b5ac85af2 13,139-140,249-257,422,1332
+Seinhuis-TMS/server/src/engine/routeSignals.ts
+  s_816e9d2899f66e::t_9b021a50675325 1-74
+Seinhuis-TMS/server/src/engine/sensorHits.test.ts
+  s_816e9d2899f66e::t_833bfb8075c51c 246-259
+Seinhuis-TMS/web/src/i18n/drivers.test.ts
+  s_816e9d2899f66e::t_c41a730e5a8bad 11
+Seinhuis-TMS/web/src/i18n/en.json
+  s_816e9d2899f66e::t_0eaec9040c7611 220-221,325
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_816e9d2899f66e::t_3b32f9f8506612 220-221,325
+Seinhuis-TMS/web/src/i18n/serverText.ts
+  s_816e9d2899f66e::t_304528c3743da2 113
+Seinhuis-TMS/web/src/pages/Drive.test.tsx
+  s_816e9d2899f66e::t_9d2a3ec68f272f 163-164
+Seinhuis-TMS/web/src/pages/Settings.test.tsx
+  s_816e9d2899f66e::t_aa3cec15328bce 522,630-644
+Seinhuis-TMS/web/src/settings/forms.tsx
+  s_816e9d2899f66e::t_2f8606d5281d43 733-734,791,794,798
+Seinhuis-TMS/web/src/track/DriveTrack.test.tsx
+  s_816e9d2899f66e::t_b4fb4bf10c0c93 385,447-448
+Seinhuis-TMS/web/src/track/DriveTrack.tsx
+  s_816e9d2899f66e::t_745acce7985091 349
+docs/specs/2026-12-26-seinhuis-tms-lights-design.md
+  s_816e9d2899f66e::t_2490ee9f48aa6c 150,174-187,201-203,272
+sensor-board/README.md
+  s_816e9d2899f66e::t_2adc7cbfc81076 7,224-253
+sensor-board/config.example.h
+  s_816e9d2899f66e::t_56ac310fa84cdf 38-47
+sensor-board/sensor-board.ino
+  s_816e9d2899f66e::t_4072138116bebf 2,7-8,43-53,61-65,70-73,113-130,134-161,205-207,225,259-266,298-299
+sensor-board/sensor_logic.h
+  s_816e9d2899f66e::t_6125f0f157e260 97-133
+sensor-board/test/logic_test.cpp
+  s_816e9d2899f66e::t_3d526b70b9b9fa 135-166,181-183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "be6edbcbaee7de8bc3f3be4544bff3c1827b88a9",
+  "prompts": {},
+  "sessions": {
+    "s_419f0b89866b80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d8c2ca7-3fa8-40a9-a93c-26c42eaefe53",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    },
+    "s_816e9d2899f66e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5afff53-0728-4b73-8e06-fc62e892f88f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
