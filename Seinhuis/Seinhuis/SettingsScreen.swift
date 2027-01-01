@@ -1,50 +1,33 @@
 import SwiftUI
 
+/// The list of boxes.
 struct SettingsScreen: View {
-    @EnvironmentObject private var box: MotorBox
+    @EnvironmentObject private var boxes: Boxes
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    Picker("Box", selection: $box.boxKind) {
-                        Text("A Series (no connection)").tag(BoxKind.aSeries)
-                        Text("Xinlijie (no connection)").tag(BoxKind.xinlijie)
-                        Text("Powerbox (connection)").tag(BoxKind.powerbox)
-                    }
-                }
-                ForEach($box.switches) { $trackSwitch in
-                    if trackSwitch.id < box.availableSwitches.count {
-                    Section("Output \(trackSwitch.output)") {
-                        Toggle("In use", isOn: $trackSwitch.inUse)
-                        if trackSwitch.inUse {
-                            TextField(trackSwitch.defaultName, text: $trackSwitch.name)
+                Section("Boxes") {
+                    ForEach(boxes.all) { box in
+                        NavigationLink {
+                            BoxSettingsScreen(box: box)
+                        } label: {
                             VStack(alignment: .leading) {
-                                Stepper(value: $trackSwitch.duration, in: 0.02...1.5, step: 0.01) {
-                                    Text("Run time: \(Int((trackSwitch.duration * 1000).rounded())) ms")
+                                Text(box.displayName)
+                                if box.displayName != box.kind.name {
+                                    Text(box.kind.name).font(.footnote).foregroundStyle(.secondary)
                                 }
-                                Slider(value: $trackSwitch.duration, in: 0.02...1.5, step: 0.01)
                             }
-                            VStack(alignment: .leading) {
-                                if box.boxKind == .aSeries {
-                                    Text("Power: \(Int(trackSwitch.power))% (step \(BoxProtocol.ASeries.step(percent: Int(trackSwitch.power))))")
-                                } else {
-                                    Text("Power: \(Int(trackSwitch.power))%")
-                                }
-                                Slider(value: $trackSwitch.power, in: 20...100, step: 5)
-                            }
-                            Toggle("Reverse direction", isOn: $trackSwitch.reversed)
-                            HStack {
-                                Button("Test straight") { box.set(trackSwitch.id, to: .straight) }
-                                Spacer()
-                                Button("Test diverging") { box.set(trackSwitch.id, to: .diverging) }
-                            }
-                            .buttonStyle(.borderless)
-                            .disabled(!box.canSend)
                         }
                     }
-                    }
+                }
+                Section {
+                    addButton(.aSeries, "Add A Series (no connection)")
+                    addButton(.xinlijie, "Add Xinlijie (no connection)")
+                    addButton(.powerbox, "Add Powerbox (connection)")
+                } footer: {
+                    Text("You can add one A Series and one Xinlijie: a second one would do the same as the first.")
                 }
             }
             .navigationTitle("Settings")
@@ -53,5 +36,91 @@ struct SettingsScreen: View {
                 Button("Done") { dismiss() }
             }
         }
+    }
+
+    @ViewBuilder private func addButton(_ kind: BoxKind, _ title: LocalizedStringKey) -> some View {
+        if boxes.canAdd(kind) {
+            Button { boxes.add(kind) } label: { Label(title, systemImage: "plus") }
+        }
+    }
+}
+
+/// The settings of one box and its outputs.
+struct BoxSettingsScreen: View {
+    @EnvironmentObject private var boxes: Boxes
+    @ObservedObject var box: MotorBox
+    @Environment(\.dismiss) private var dismiss
+    @State private var asksRemove = false
+
+    var body: some View {
+        Form {
+            Section("Name") {
+                TextField(box.kind.name, text: $box.name)
+            }
+            ForEach(0..<4, id: \.self) { output in
+                Section("Output \(outputLetter(output))") {
+                    Picker("Drives", selection: Binding { box.uses[output] } set: { box.setUse($0, of: output) }) {
+                        Text("Nothing").tag(OutputUse.off)
+                        Text("Switch").tag(OutputUse.trackSwitch)
+                        Text("Train").tag(OutputUse.train)
+                    }
+                    switch box.uses[output] {
+                    case .off: EmptyView()
+                    case .trackSwitch: SwitchFields(box: box, trackSwitch: $box.switches[output])
+                    case .train: TrainFields(train: $box.trains[output])
+                    }
+                }
+            }
+            Section {
+                Button("Remove box", role: .destructive) { asksRemove = true }
+            }
+        }
+        .navigationTitle(box.displayName)
+        .confirmationDialog("Remove this box and its settings?", isPresented: $asksRemove, titleVisibility: .visible) {
+            Button("Remove box", role: .destructive) {
+                dismiss()
+                boxes.remove(box)
+            }
+        }
+    }
+}
+
+private struct TrainFields: View {
+    @Binding var train: Train
+
+    var body: some View {
+        TextField(train.defaultName, text: $train.name)
+        Toggle("Reverse direction", isOn: $train.reversed)
+    }
+}
+
+private struct SwitchFields: View {
+    @ObservedObject var box: MotorBox
+    @Binding var trackSwitch: TrackSwitch
+
+    var body: some View {
+        TextField(trackSwitch.defaultName, text: $trackSwitch.name)
+        VStack(alignment: .leading) {
+            Stepper(value: $trackSwitch.duration, in: 0.02...1.5, step: 0.01) {
+                Text("Run time: \(Int((trackSwitch.duration * 1000).rounded())) ms")
+            }
+            Slider(value: $trackSwitch.duration, in: 0.02...1.5, step: 0.01)
+        }
+        VStack(alignment: .leading) {
+            if box.kind == .aSeries {
+                Text("Power: \(Int(trackSwitch.power))% (step \(BoxProtocol.ASeries.step(percent: Int(trackSwitch.power))))")
+            } else {
+                Text("Power: \(Int(trackSwitch.power))%")
+            }
+            Slider(value: $trackSwitch.power, in: 20...100, step: 5)
+        }
+        Toggle("Reverse direction", isOn: $trackSwitch.reversed)
+        HStack {
+            Button("Test straight") { box.set(trackSwitch.id, to: .straight) }
+            Spacer()
+            Button("Test diverging") { box.set(trackSwitch.id, to: .diverging) }
+        }
+        .buttonStyle(.borderless)
+        .disabled(!box.canSend)
     }
 }

@@ -7,24 +7,12 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct MotorBoxTests {
-    /// A separate store, emptied for each test, so the app's own settings don't change.
-    private func emptyStore() -> UserDefaults {
-        let name = "nl.gupbeheer.seinhuis.tests"
-        let store = UserDefaults(suiteName: name)!
-        store.removePersistentDomain(forName: name)
-        return store
+    private func newBox(_ kind: BoxKind = .aSeries) -> MotorBox {
+        MotorBox(settings: allSwitches(kind), advertiser: FakeAdvertiser())
     }
 
-    private func newBox(_ saved: [TrackSwitch]? = nil) -> (MotorBox, UserDefaults) {
-        let store = emptyStore()
-        if let saved {
-            store.set(try! JSONEncoder().encode(saved), forKey: "switches")
-        }
-        return (MotorBox(store: store), store)
-    }
-
-    private func demoBox() -> MotorBox {
-        let (box, _) = newBox()
+    private func demoBox(_ kind: BoxKind = .aSeries) -> MotorBox {
+        let box = newBox(kind)
         box.startDemo()
         return box
     }
@@ -34,49 +22,10 @@ struct MotorBoxTests {
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
     }
 
-    // MARK: Saving
-
-    @Test func withoutSavedSettingsTheDefaults() {
-        let (box, _) = newBox()
-        #expect(box.switches.map(\.name) == TrackSwitch.defaults.map(\.name))
-    }
-
-    @Test func savedSettingsAreLoaded() {
-        var own = TrackSwitch.defaults
-        own[2].name = "Siding"
-        own[2].inUse = true
-        own[2].duration = 0.25
-        let (box, _) = newBox(own)
-        #expect(box.switches[2].name == "Siding")
-        #expect(box.switches[2].inUse)
-        #expect(box.switches[2].duration == 0.25)
-    }
-
-    @Test func wrongNumberOfSavedSwitchesGivesTheDefaults() {
-        let (box, _) = newBox(Array(TrackSwitch.defaults.prefix(3)))
-        #expect(box.switches.count == 4)
-        #expect(box.switches[3].name == TrackSwitch.defaults[3].name)
-    }
-
-    @Test func unreadableStoreGivesTheDefaults() {
-        let store = emptyStore()
-        store.set(Data("not json".utf8), forKey: "switches")
-        let box = MotorBox(store: store)
-        #expect(box.switches.map(\.name) == TrackSwitch.defaults.map(\.name))
-    }
-
-    @Test func changeIsSavedInItsOwnStore() throws {
-        let (box, store) = newBox()
-        box.switches[1].name = "Harbour"
-        let data = try #require(store.data(forKey: "switches"))
-        let back = try JSONDecoder().decode([TrackSwitch].self, from: data)
-        #expect(back[1].name == "Harbour")
-    }
-
     // MARK: Not connected
 
     @Test func nothingHappensWithoutAConnection() {
-        let (box, _) = newBox()
+        let box = newBox()
         #expect(!box.canSend)
         box.set(0, to: .diverging)
         #expect(box.speeds == [0, 0, 0, 0])
@@ -86,7 +35,7 @@ struct MotorBoxTests {
     // MARK: Tapping on the main screen
 
     @Test func firstTapOnlyRecordsThePosition() {
-        let (box, _) = newBox()
+        let box = newBox()
         box.tap(0, .diverging)
         #expect(box.switches[0].position == .diverging)
         #expect(box.speeds == [0, 0, 0, 0])
@@ -142,9 +91,7 @@ struct MotorBoxTests {
 
     @Test(arguments: BoxKind.allCases)
     func everyKindHasOutputD(kind: BoxKind) {
-        let box = demoBox()
-        box.boxKind = kind
-        box.startDemo()
+        let box = demoBox(kind)
         box.set(3, to: .straight)
         #expect(box.speeds == [0, 0, 0, 60])
     }

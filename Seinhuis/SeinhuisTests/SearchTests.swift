@@ -32,4 +32,19 @@ struct SearchTests {
     @Test func ownNameIsKept() {
         #expect(FoundBox.displayName(name: "powerbox", id: UUID()) == "powerbox")
     }
+
+    /// A JG_JMC hub fills its name up with spaces, which pushed it out of line in the list.
+    @Test(arguments: ["JG_JMC-B034                   ", "  JG_JMC-B034", "JG_JMC-B034\0\0"])
+    func paddingIsTakenOffTheName(sent: String) {
+        #expect(FoundBox.cleanName(advertised: sent, known: nil) == "JG_JMC-B034")
+    }
+
+    @Test func spacesInsideTheNameStay() {
+        #expect(FoundBox.cleanName(advertised: "Power Box 2 ", known: nil) == "Power Box 2")
+    }
+
+    @Test func blankAdvertisedNameGivesWayToTheKnownOne() {
+        #expect(FoundBox.cleanName(advertised: "   ", known: "powerbox ") == "powerbox")
+        #expect(FoundBox.cleanName(advertised: nil, known: nil) == "")
+    }
 }

@@ -1,6 +1,6 @@
 # Seinhuis
 
-iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that throws LEGO track switches with a Bluetooth motor box. Public, under the MIT license (`../LICENSE`).
+iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that drives LEGO trains and throws track switches with Bluetooth motor boxes. Public, under the MIT license (`../LICENSE`).
 
 ## Goal
 - A motor runs briefly (a pulse) to throw a switch and stops by itself. No back and forth.
@@ -9,9 +9,10 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that throws LEGO track switche
 
 ## Status (25 December 2026)
 - Builds with Xcode 27.3; tests pass on the iPhone 17 Pro simulator.
-- Three box kinds, chosen in settings (default A Series). Tested on a real A Series box: pairing and both directions work. The scanner showed iOS keeps the order of the service UUIDs.
+- Several boxes and trains (1 January 2027, [spec](../docs/specs/2027-01-01-seinhuis-boxes-trains-design.md)): work on the real A Series and Xinlijie boxes, also both at once (user, 1 January 2027). Powered Up and XP Block hubs are the next steps.
+- Three box kinds (default A Series). Tested on a real A Series box: pairing and both directions work. The scanner showed iOS keeps the order of the service UUIDs.
 - The Xinlijie mode works on the real box (25 December 2026). The motor used there needed a longer run time than the 50 ms default; the value was not recorded.
-- The Powerbox connect mode has never been tried on a real box. The iPad layout is unchecked.
+- The Powerbox connect mode has never been tried on a real box. The iPad layout was only looked at in the simulator.
 - While pairing or ready the app keeps the screen on (`MotorBox.keepsScreenOn`): with the screen locked iOS stops advertising and the box switches itself off.
 - The real pulse on the air is somewhat longer than set: switching advertisements takes time. The scanner (about 300 ms resolution) can't measure it.
 - Tested setting on the A Series box with the left drive: 60% power and 50 ms run time throws the switch.
@@ -27,17 +28,20 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that throws LEGO track switche
 - Mac advertiser (Swift, sends exactly what the app sends, built with `Seinhuis/BoxProtocol.swift`): `tools/advertiser/build.sh`, then the user runs `tools/advertiser/advertiser box [aseries|xinlijie] [A-D] [percent] [ms]` in Terminal. Works on the real A Series box; a switch costs about 1 ms.
 
 ## Rules
-- Tests create `MotorBox(store:advertiser:pairingTime:)` with their own `UserDefaults` and a `FakeAdvertiser`; never `.standard` in tests.
+- Tests create `Boxes(store:advertiser:pairingTime:)` with `emptyStore()`, or one `MotorBox(settings:advertiser:pairingTime:)`, always with a `FakeAdvertiser`; never `.standard` in tests.
 - UI text is English in the code; every new text needs a Dutch translation in `Localizable.xcstrings`.
 - The simulator has no Bluetooth; use demo mode ("View without a box") there. The user picks their own team under Signing & Capabilities to install on a device.
 
 ## Files
 - `BoxProtocol.swift`: Powerbox message, `BoxProtocol.ASeries` and `BoxProtocol.Xinlijie` packets
 - `Advertiser.swift`: Bluetooth advertising for the A Series and Xinlijie
-- `MotorBox.swift`: state, pulses, stop, all box kinds
-- `TrackSwitch.swift`: settings per output, `Position`, `BoxKind`
+- `SharedAdvertiser.swift`: lets the broadcast boxes take turns on the one advertisement
+- `Boxes.swift`: the list of boxes, saving, and what concerns all of them (STOP, demo, background)
+- `MotorBox.swift`: one box: connection, speeds, pulses, stop, all box kinds
+- `BoxSettings.swift`: what is saved of a box, `BoxKind`, `OutputUse`, and taking over the settings of the version with one box
+- `TrackSwitch.swift`, `Train.swift`: settings of what an output drives
 - `Theme.swift`: colors and button titles
-- `MainScreen.swift`, `SettingsScreen.swift`: screens (on iPad the switches sit in a grid, with larger drawings and buttons)
+- `MainScreen.swift`, `SettingsScreen.swift`: screens (on iPad the trains and switches sit in a grid, with larger drawings and buttons)
 
 ## Protocol: A Series ("A Serial" in the Power Box app)
 Reverse-engineered from the Power Box app with `tools/scanner`; details in `../docs/specs/2026-12-25-english-i18n-a-series-design.md`.

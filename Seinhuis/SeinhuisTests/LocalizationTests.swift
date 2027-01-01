@@ -49,7 +49,7 @@ struct LocalizationTests {
                                              inDirectory: nil, forLocalization: language))
             return (NSDictionary(contentsOfFile: path) as? [String: String])?["NSBluetoothAlwaysUsageDescription"]
         }
-        #expect(try text("en") == "Needed to control the motor box of the track switches.")
-        #expect(try text("nl") == "Nodig om de motorkast van de wissels te bedienen.")
+        #expect(try text("en") == "Needed to control the motor boxes of your trains and switches.")
+        #expect(try text("nl") == "Nodig om de motorkasten van je treinen en wissels te bedienen.")
     }
 }

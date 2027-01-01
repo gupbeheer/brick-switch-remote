@@ -32,21 +32,21 @@ final class FakeAdvertiser: Advertiser {
     }
 }
 
+/// A switch on every output.
+func allSwitches(_ kind: BoxKind = .aSeries) -> BoxSettings {
+    var settings = BoxSettings(kind: kind)
+    settings.uses = Array(repeating: .trackSwitch, count: 4)
+    return settings
+}
+
 @MainActor
 @Suite(.serialized)
 struct MotorBoxASeriesTests {
     private let stop = BoxProtocol.ASeries.packet(speeds: [0, 0, 0, 0])
 
-    private func emptyStore() -> UserDefaults {
-        let name = "nl.gupbeheer.seinhuis.tests"
-        let store = UserDefaults(suiteName: name)!
-        store.removePersistentDomain(forName: name)
-        return store
-    }
-
     private func newBox() -> (MotorBox, FakeAdvertiser) {
         let fake = FakeAdvertiser()
-        let box = MotorBox(store: emptyStore(), advertiser: fake, pairingTime: 0.05)
+        let box = MotorBox(settings: allSwitches(), advertiser: fake, pairingTime: 0.05)
         return (box, fake)
     }
 
@@ -60,19 +60,6 @@ struct MotorBoxASeriesTests {
 
     private func wait(_ seconds: Double) async throws {
         try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-    }
-
-    @Test func defaultKindIsASeries() {
-        let (box, _) = newBox()
-        #expect(box.boxKind == .aSeries)
-    }
-
-    @Test func kindIsSaved() {
-        let store = emptyStore()
-        let box = MotorBox(store: store, advertiser: FakeAdvertiser(), pairingTime: 0.05)
-        box.boxKind = .powerbox
-        let again = MotorBox(store: store, advertiser: FakeAdvertiser(), pairingTime: 0.05)
-        #expect(again.boxKind == .powerbox)
     }
 
     @Test func startPairsThenReady() async throws {
@@ -133,7 +120,6 @@ struct MotorBoxASeriesTests {
 
     @Test func twoOutputsShareOnePacket() async throws {
         let (box, fake) = try await readyBox()
-        box.switches[1].inUse = true
         box.switches[1].duration = 1.0
         box.set(0, to: .straight)
         box.set(1, to: .diverging)
@@ -172,14 +158,6 @@ struct MotorBoxASeriesTests {
         #expect(box.status == .disconnected)
     }
 
-    @Test func switchingKindStops() async throws {
-        let (box, fake) = try await readyBox()
-        box.boxKind = .powerbox
-        #expect(!fake.isAdvertising)
-        #expect(!box.canSend)
-        #expect(box.status != .pairing)
-    }
-
     @Test func bluetoothOffWhileReady() async throws {
         let (box, fake) = try await readyBox()
         box.switches[0].duration = 1.0
@@ -193,8 +171,6 @@ struct MotorBoxASeriesTests {
 
     @Test func fourOutputsInASeries() async throws {
         let (box, fake) = try await readyBox()
-        box.switches[2].inUse = true
-        #expect(box.availableSwitches.map(\.id) == [0, 1, 2, 3])
         box.set(2, to: .straight)
         #expect(fake.advertised.last == BoxProtocol.ASeries.packet(speeds: [0, 0, 60, 0]))
     }
@@ -222,11 +198,9 @@ struct MotorBoxASeriesTests {
         #expect(!box.keepsScreenOn)
     }
 
-    @Test func screenMayLockInDemoAndWithPowerbox() {
+    @Test func screenMayLockInDemo() {
         let (box, _) = newBox()
         box.startDemo()
-        #expect(!box.keepsScreenOn)
-        box.boxKind = .powerbox
         #expect(!box.keepsScreenOn)
     }
 

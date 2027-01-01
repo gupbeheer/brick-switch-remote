@@ -1,31 +1,62 @@
 import SwiftUI
 
+/// One output of one box, for the lists on the main screen.
+private struct Output: Identifiable {
+    let box: MotorBox
+    let output: Int
+    var id: String { "\(box.id) \(output)" }
+}
+
 struct MainScreen: View {
-    @EnvironmentObject private var box: MotorBox
+    @EnvironmentObject private var boxes: Boxes
     @Environment(\.horizontalSizeClass) private var widthClass
     @State private var showSettings = false
 
-    /// iPad at (nearly) full screen: switches side by side and everything larger.
+    /// iPad at (nearly) full screen: panels side by side and everything larger.
     private var large: Bool { widthClass == .regular }
 
-    private var columns: [GridItem] {
-        // One switch fills the width; with more switches, two sit side by side.
-        let count = box.availableSwitches.filter { $0.inUse }.count
-        return Array(repeating: GridItem(.flexible(), spacing: 20), count: large && count > 1 ? 2 : 1)
+    private func outputs(_ use: OutputUse) -> [Output] {
+        boxes.all.flatMap { box in
+            box.uses.indices.filter { box.uses[$0] == use }.map { Output(box: box, output: $0) }
+        }
+    }
+
+    /// Where a train or switch is connected; with several boxes also to which one.
+    private func place(_ item: Output) -> String {
+        boxes.all.count == 1 ? String(localized: "Output \(outputLetter(item.output))")
+            : "\(item.box.displayName) · \(outputLetter(item.output))"
+    }
+
+    private func grid(_ items: [Output], @ViewBuilder panel: @escaping (Output) -> some View) -> some View {
+        // One panel fills the width; with more, two sit side by side.
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: large && items.count > 1 ? 2 : 1),
+                  spacing: large ? 20 : 16) {
+            ForEach(items, content: panel)
+        }
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    ConnectionPanel()
-                    LazyVGrid(columns: columns, spacing: large ? 20 : 16) {
-                        ForEach(box.availableSwitches.filter { $0.inUse }) { trackSwitch in
-                            SwitchPanel(trackSwitch: trackSwitch, large: large)
-                        }
+                    ForEach(boxes.all) { ConnectionPanel(box: $0) }
+                    if boxes.all.isEmpty {
+                        Text("Add a box in the settings.")
+                            .foregroundStyle(.secondary)
+                    } else if !boxes.canSend {
+                        Button("View without a box") { boxes.startDemo() }
+                            .font(.subheadline)
                     }
-                    if !box.availableSwitches.contains(where: { $0.inUse }) {
-                        Text("Turn on a switch in the settings.")
+                    let trains = outputs(.train)
+                    let switches = outputs(.trackSwitch)
+                    if !trains.isEmpty {
+                        grid(trains) { TrainPanel(box: $0.box, output: $0.output, place: place($0), large: large) }
+                    }
+                    if !switches.isEmpty {
+                        grid(switches) { SwitchPanel(box: $0.box, output: $0.output, place: place($0), large: large) }
+                    }
+                    if !boxes.all.isEmpty && trains.isEmpty && switches.isEmpty {
+                        Text("Choose in the settings what the outputs drive.")
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -42,7 +73,7 @@ struct MainScreen: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    box.stopAll()
+                    boxes.stopAll()
                 } label: {
                     Text("STOP")
                         .font(.title2.bold())
@@ -61,17 +92,18 @@ struct MainScreen: View {
 }
 
 struct ConnectionPanel: View {
-    @EnvironmentObject private var box: MotorBox
+    @EnvironmentObject private var boxes: Boxes
+    @ObservedObject var box: MotorBox
 
     private var text: String {
         switch box.status {
         case .off(let reason): return reason
         case .disconnected:
-            return box.boxKind.broadcasts ? String(localized: "Not started") : String(localized: "Not connected")
+            return box.kind.broadcasts ? String(localized: "Not started") : String(localized: "Not connected")
         case .searching: return String(localized: "Searching for the box…")
         case .connecting: return String(localized: "Connecting…")
         case .connected:
-            return box.boxKind.broadcasts ? String(localized: "Ready") : String(localized: "Connected")
+            return box.kind.broadcasts ? String(localized: "Ready") : String(localized: "Connected")
         case .pairing: return String(localized: "Pairing…")
         case .demo: return String(localized: "Demo, without a box")
         }
@@ -79,20 +111,24 @@ struct ConnectionPanel: View {
 
     private var visible: [FoundBox] {
         box.found
+            .filter { !boxes.isTaken($0.id, by: box) }
             .filter { FoundBox.shouldShow(name: $0.name, connectable: $0.connectable, showAll: box.showAll) }
             .sorted { $0.displayName < $1.displayName }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if boxes.all.count > 1 {
+                Text(box.displayName).font(.subheadline).foregroundStyle(.secondary)
+            }
             HStack {
                 Circle()
                     .fill(box.canSend ? Theme.safe : Theme.stop)
                     .frame(width: 14, height: 14)
                 Text(text).font(.headline)
                 Spacer()
-                switch (box.status, box.boxKind) {
-                case (.demo, _): Button("End demo") { box.disconnect() }
+                switch (box.status, box.kind) {
+                case (.demo, _): Button("End demo") { boxes.endDemo() }
                 case (.off, _): EmptyView()
                 case (.disconnected, .aSeries), (.disconnected, .xinlijie): Button("Start") { box.startBroadcast() }
                 case (_, .aSeries), (_, .xinlijie): Button("Stop") { box.disconnect() }
@@ -101,13 +137,14 @@ struct ConnectionPanel: View {
                 case (_, .powerbox): Button("Disconnect") { box.disconnect() }
                 }
             }
-            if box.boxKind.broadcasts && box.status == .pairing {
+            if box.kind.broadcasts && box.status == .pairing {
                 Text("Keep the phone close to the box.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if box.boxKind.broadcasts && box.status == .connected {
+            if box.kind.broadcasts && box.status == .connected {
                 Button("Pair again") { box.startBroadcast() }
                     .font(.subheadline)
+                    .disabled(!box.canPair)
             }
             if let message = box.message {
                 Text(message).font(.footnote).foregroundStyle(Theme.accent)
@@ -118,7 +155,12 @@ struct ConnectionPanel: View {
                         box.connect(found)
                     } label: {
                         HStack {
-                            Text(found.displayName)
+                            VStack(alignment: .leading) {
+                                Text(found.displayName)
+                                if found.id == box.lastDevice {
+                                    Text("Used last time").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
                             Spacer()
                             Text("\(found.signal) dBm")
                                 .font(.caption)
@@ -130,20 +172,73 @@ struct ConnectionPanel: View {
                 Toggle("Show all Bluetooth devices", isOn: $box.showAll)
                     .font(.subheadline)
             }
-            if !box.canSend && box.status != .connecting {
-                Button("View without a box") { box.startDemo() }
-                    .font(.subheadline)
-            }
         }
         .padding()
         .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
-struct SwitchPanel: View {
-    @EnvironmentObject private var box: MotorBox
-    let trackSwitch: TrackSwitch
+struct TrainPanel: View {
+    @ObservedObject var box: MotorBox
+    let output: Int
+    let place: String
     var large = false
+
+    private var speedText: String {
+        let speed = box.trainSpeed(output)
+        if speed > 0 { return String(localized: "Forward \(speed)%") }
+        if speed < 0 { return String(localized: "Backward \(-speed)%") }
+        return String(localized: "Stopped")
+    }
+
+    var body: some View {
+        let train = box.trains[output]
+        VStack(spacing: 14) {
+            HStack {
+                Text(train.displayName).font(large ? .title.bold() : .title3.bold())
+                Spacer()
+                Text(place).font(.subheadline).foregroundStyle(.secondary)
+            }
+            Text(speedText)
+                .font(large ? .title2 : .headline)
+                .monospacedDigit()
+                .accessibilityHidden(true)
+            Slider(value: Binding { Double(box.trainSpeed(output)) } set: { box.drive(output, at: Int($0.rounded())) },
+                   in: -100...100, step: 5) {
+                Text("Speed of \(train.displayName)")
+            } minimumValueLabel: {
+                Image(systemName: "backward.fill").accessibilityHidden(true)
+            } maximumValueLabel: {
+                Image(systemName: "forward.fill").accessibilityHidden(true)
+            }
+            // The bar runs from the left end, not from the middle, so it must not stand out.
+            .tint(Theme.track)
+            .accessibilityValue(speedText)
+            Button {
+                box.drive(output, at: 0)
+            } label: {
+                Text("Stop train")
+                    .font(large ? .title3.bold() : .headline)
+                    .frame(maxWidth: .infinity, minHeight: large ? 76 : 52)
+                    .foregroundStyle(Color.white)
+                    .background(Theme.track.opacity(0.4), in: RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain)
+        }
+        .disabled(!box.canSend)
+        .opacity(box.canSend ? 1 : 0.5)
+        .padding()
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct SwitchPanel: View {
+    @ObservedObject var box: MotorBox
+    let output: Int
+    let place: String
+    var large = false
+
+    private var trackSwitch: TrackSwitch { box.switches[output] }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -152,7 +247,7 @@ struct SwitchPanel: View {
                 Spacer()
                 Group {
                     if box.speeds[trackSwitch.id] == 0 {
-                        Text("Output \(trackSwitch.output)")
+                        Text(place)
                     } else {
                         Text("Running…")
                     }

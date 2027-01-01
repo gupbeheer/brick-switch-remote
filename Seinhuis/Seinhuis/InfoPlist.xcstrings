@@ -31,13 +31,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needed to control the motor box of the track switches."
+            "value" : "Needed to control the motor boxes of your trains and switches."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nodig om de motorkast van de wissels te bedienen."
+            "value" : "Nodig om de motorkasten van je treinen en wissels te bedienen."
           }
         }
       }

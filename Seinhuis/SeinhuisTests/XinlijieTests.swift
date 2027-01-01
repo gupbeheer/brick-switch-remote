@@ -48,14 +48,9 @@ struct XinlijieTests {
     }
 
     @Test func pulseStartsAndStops() async throws {
-        let name = "nl.gupbeheer.seinhuis.tests.xinlijie"
-        let store = UserDefaults(suiteName: name)!
-        store.removePersistentDomain(forName: name)
         let fake = FakeAdvertiser()
-        let box = MotorBox(store: store, advertiser: fake, pairingTime: 0.05)
+        let box = MotorBox(settings: allSwitches(.xinlijie), advertiser: fake, pairingTime: 0.05)
         let stop = BoxProtocol.Xinlijie.packet(speeds: [0, 0, 0, 0])
-        box.boxKind = .xinlijie
-        #expect(box.availableSwitches.map(\.id) == [0, 1, 2, 3])
         box.startBroadcast()
         #expect(box.status == .pairing)
         #expect(fake.advertised.last == BoxProtocol.Xinlijie.pairingPacket)
@@ -70,7 +65,5 @@ struct XinlijieTests {
         box.disconnect()
         try await Task.sleep(nanoseconds: 800_000_000)
         #expect(!fake.isAdvertising)
-        let again = MotorBox(store: store, advertiser: FakeAdvertiser())
-        #expect(again.boxKind == .xinlijie)
     }
 }

@@ -3,10 +3,9 @@ import Testing
 @testable import Seinhuis
 
 struct TrackSwitchTests {
-    @Test func defaultsHaveFourOutputsAndOnlyAInUse() {
+    @Test func defaultsHaveFourOutputs() {
         let s = TrackSwitch.defaults
         #expect(s.map(\.id) == [0, 1, 2, 3])
-        #expect(s.map(\.inUse) == [true, false, false, false])
         #expect(s.allSatisfy { !$0.displayName.isEmpty })
     }
 
@@ -48,13 +47,12 @@ struct TrackSwitchTests {
     }
 
     @Test func outputLetters() {
-        #expect(TrackSwitch.defaults.map(\.output) == ["A", "B", "C", "D"])
+        #expect((0..<4).map(outputLetter) == ["A", "B", "C", "D"])
     }
 
     @Test func saveAndLoadKeepsEverything() throws {
         var s = TrackSwitch.defaults[1]
         s.name = "Harbour"
-        s.inUse = true
         s.power = 80
         s.duration = 0.15
         s.reversed = true
@@ -62,7 +60,6 @@ struct TrackSwitchTests {
         let back = try JSONDecoder().decode(TrackSwitch.self, from: JSONEncoder().encode(s))
         #expect(back.id == 1)
         #expect(back.name == "Harbour")
-        #expect(back.inUse)
         #expect(back.power == 80)
         #expect(back.duration == 0.15)
         #expect(back.reversed)
@@ -110,7 +107,6 @@ struct TrackSwitchTests {
         #expect(s.power == 60)
         #expect(s.duration == 0.05)
         #expect(!s.reversed)
-        #expect(!s.inUse)
         #expect(s.position == nil)
     }
 

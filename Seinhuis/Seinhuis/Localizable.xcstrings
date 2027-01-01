@@ -12,12 +12,42 @@
         }
       }
     },
-    "A Series (no connection)": {
+    "Add A Series (no connection)": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "A Series (zonder verbinding)"
+            "value": "A Series toevoegen (zonder verbinding)"
+          }
+        }
+      }
+    },
+    "Add Powerbox (connection)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powerbox toevoegen (met verbinding)"
+          }
+        }
+      }
+    },
+    "Add Xinlijie (no connection)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xinlijie toevoegen (zonder verbinding)"
+          }
+        }
+      }
+    },
+    "Add a box in the settings.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg bij de instellingen een kast toe."
           }
         }
       }
@@ -32,6 +62,16 @@
         }
       }
     },
+    "Backward %lld%%": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Achteruit %lld%%"
+          }
+        }
+      }
+    },
     "Bluetooth is off": {
       "localizations": {
         "nl": {
@@ -42,12 +82,12 @@
         }
       }
     },
-    "Box": {
+    "Boxes": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kast"
+            "value": "Kasten"
           }
         }
       }
@@ -58,6 +98,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbinden lukt niet. Staat de kast aan en is de andere app afgesloten?"
+          }
+        }
+      }
+    },
+    "Choose in the settings what the outputs drive.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies bij de instellingen wat de uitgangen bedienen."
           }
         }
       }
@@ -132,12 +182,32 @@
         }
       }
     },
+    "Drives": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bedient"
+          }
+        }
+      }
+    },
     "End demo": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Demo stoppen"
+          }
+        }
+      }
+    },
+    "Forward %lld%%": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vooruit %lld%%"
           }
         }
       }
@@ -152,22 +222,22 @@
         }
       }
     },
-    "In use": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In gebruik"
-          }
-        }
-      }
-    },
     "Keep the phone close to the box.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Houd de telefoon dicht bij de kast."
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Naam"
           }
         }
       }
@@ -208,6 +278,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niet gestart"
+          }
+        }
+      }
+    },
+    "Nothing": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niets"
           }
         }
       }
@@ -267,7 +347,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kracht: %lld%%"
+            "value": "Vermogen: %lld%%"
           }
         }
       }
@@ -277,17 +357,7 @@
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kracht: %lld%% (stap %lld)"
-          }
-        }
-      }
-    },
-    "Powerbox (connection)": {
-      "localizations": {
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Powerbox (met verbinding)"
+            "value": "Vermogen: %lld%% (stap %lld)"
           }
         }
       }
@@ -298,6 +368,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Klaar"
+          }
+        }
+      }
+    },
+    "Remove box": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kast verwijderen"
+          }
+        }
+      }
+    },
+    "Remove this box and its settings?": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze kast en zijn instellingen verwijderen?"
           }
         }
       }
@@ -402,6 +492,16 @@
         }
       }
     },
+    "Speed of %@": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snelheid van %@"
+          }
+        }
+      }
+    },
     "Start": {
       "localizations": {
         "nl": {
@@ -422,12 +522,42 @@
         }
       }
     },
+    "Stop train": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trein stoppen"
+          }
+        }
+      }
+    },
+    "Stopped": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staat stil"
+          }
+        }
+      }
+    },
     "Straight": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Rechtdoor"
+          }
+        }
+      }
+    },
+    "Switch": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wissel"
           }
         }
       }
@@ -492,12 +622,32 @@
         }
       }
     },
-    "Turn on a switch in the settings.": {
+    "Train": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zet bij de instellingen een wissel aan."
+            "value": "Trein"
+          }
+        }
+      }
+    },
+    "Train %lld": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trein %lld"
+          }
+        }
+      }
+    },
+    "Used last time": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorige keer gebruikt"
           }
         }
       }
@@ -512,12 +662,12 @@
         }
       }
     },
-    "Xinlijie (no connection)": {
+    "You can add one A Series and one Xinlijie: a second one would do the same as the first.": {
       "localizations": {
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Xinlijie (zonder verbinding)"
+            "value": "Je kunt één A Series en één Xinlijie toevoegen: een tweede zou hetzelfde doen als de eerste."
           }
         }
       }

@@ -20,13 +20,21 @@ struct FoundBox: Identifiable {
         return showAll || name.lowercased().contains("power")
     }
 
+    /// The name without padding: a JG_JMC hub fills its name up with spaces.
+    static func cleanName(advertised: String?, known: String?) -> String {
+        let padding = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
+        return [advertised, known]
+            .compactMap { $0?.trimmingCharacters(in: padding) }
+            .first { !$0.isEmpty } ?? ""
+    }
+
     static func displayName(name: String, id: UUID) -> String {
         name.isEmpty ? String(localized: "Nameless (\(String(id.uuidString.prefix(4))))") : name
     }
 }
 
-/// Connection to the motor box and control of the track switches.
-final class MotorBox: NSObject, ObservableObject {
+/// One motor box: its settings, its connection, and its trains and switches.
+final class MotorBox: NSObject, ObservableObject, Identifiable {
     enum Status: Equatable {
         case off(String)
         case disconnected, searching, connecting, connected, pairing, demo
@@ -37,27 +45,57 @@ final class MotorBox: NSObject, ObservableObject {
     @Published private(set) var speeds = [0, 0, 0, 0]
     @Published var message: String?
     @Published var showAll = false
-    @Published var switches: [TrackSwitch] {
-        didSet { save() }
+    let id: UUID
+    let kind: BoxKind
+    /// The user's own name; empty = the name of the kind.
+    @Published var name: String { didSet { settingsChanged?() } }
+    @Published private(set) var uses: [OutputUse] { didSet { settingsChanged?() } }
+    @Published var switches: [TrackSwitch] { didSet { settingsChanged?() } }
+    @Published var trains: [Train] {
+        didSet {
+            // It would go the other way all of a sudden.
+            for train in trains where uses[train.id] == .train && train.reversed != oldValue[train.id].reversed {
+                stop(train.id)
+            }
+            settingsChanged?()
+        }
     }
-    @Published var boxKind: BoxKind {
-        didSet { kindChanged(from: oldValue) }
+    /// The device it was connected to last time.
+    private(set) var lastDevice: UUID? { didSet { settingsChanged?() } }
+    /// Called after every change of `settings`.
+    var settingsChanged: (() -> Void)?
+
+    var settings: BoxSettings {
+        var settings = BoxSettings(kind: kind)
+        settings.id = id
+        settings.name = name
+        settings.uses = uses
+        settings.switches = switches
+        settings.trains = trains
+        settings.device = lastDevice
+        return settings
     }
+
+    var displayName: String { name.trimmingCharacters(in: .whitespaces).isEmpty ? kind.name : name }
 
     var canSend: Bool { status == .connected || status == .demo }
 
+    /// The Bluetooth device it is connected or connecting to.
+    var connectedDevice: UUID? { device?.identifier }
+
     /// A broadcast box switches itself off when it hears nothing for a while, and iOS stops
-    /// advertising when the screen locks. So keep the screen on while pairing or ready.
+    /// advertising when the screen locks. So keep the screen on while pairing or ready. Any box
+    /// stops its trains when the screen locks, so also while one runs.
     var keepsScreenOn: Bool {
-        boxKind.broadcasts && (status == .pairing || status == .connected)
+        if kind.broadcasts { return status == .pairing || status == .connected }
+        return status == .connected && uses.indices.contains { uses[$0] == .train && speeds[$0] != 0 }
     }
 
-    /// The outputs the chosen box has.
-    var availableSwitches: [TrackSwitch] {
-        Array(switches.prefix(boxKind.outputs))
-    }
+    /// Not while something runs: during pairing the box would hear no Stop.
+    var canPair: Bool { kind.broadcasts && speeds.allSatisfy { $0 == 0 } }
 
-    private var central: CBCentralManager!
+    /// Only for a box that accepts a connection.
+    private var central: CBCentralManager?
     private var device: CBPeripheral?
     private var channel: CBCharacteristic?
     private var pulses: [Int: Timer] = [:]
@@ -68,61 +106,42 @@ final class MotorBox: NSObject, ObservableObject {
     private var busySince: Date?
     private var sendAgain = false
     private var disconnectedOnPurpose = false
-    private let store: UserDefaults
     private let advertiser: Advertiser
     private let pairingTime: TimeInterval
     private var pairingTimer: Timer?
     /// Changes with every Start and stop, so a delayed step of an old one does nothing.
     private var broadcastRun = 0
 
-    /// `store` and `advertiser` are only different in tests. `pairingTime`: how long the
-    /// pairing packet is sent after Start.
-    init(store: UserDefaults = .standard, advertiser: Advertiser = BluetoothAdvertiser(),
-         pairingTime: TimeInterval = 3.5) {
-        self.store = store
+    /// `pairingTime`: how long the pairing packet is sent after Start.
+    init(settings: BoxSettings, advertiser: Advertiser, pairingTime: TimeInterval = 3.5) {
+        id = settings.id
+        kind = settings.kind
+        name = settings.name
+        uses = settings.uses
+        switches = settings.switches
+        trains = settings.trains
+        lastDevice = settings.device
         self.advertiser = advertiser
         self.pairingTime = pairingTime
-        boxKind = store.string(forKey: "boxKind").flatMap(BoxKind.init(rawValue:)) ?? .aSeries
-        if let data = store.data(forKey: "switches"),
-           let saved = try? JSONDecoder().decode([TrackSwitch].self, from: data),
-           saved.count == 4 {
-            switches = saved
-        } else {
-            switches = TrackSwitch.defaults
-        }
         super.init()
-        advertiser.delegate = self
-        central = CBCentralManager(delegate: self, queue: .main)
-    }
-
-    private func kindChanged(from old: BoxKind) {
-        guard old != boxKind else { return }
-        store.set(boxKind.rawValue, forKey: "boxKind")
-        stopAll()
-        if let device { central.cancelPeripheralConnection(device) }
-        central.stopScan()
-        advertiser.stopAdvertising()
-        broadcastRun += 1
-        cleanUp()
-        guard status != .demo else { return }
-        status = .disconnected
-        if boxKind == .powerbox {
-            centralManagerDidUpdateState(central)
-        } else if !advertiser.isReady, case .off = status {
-            status = .disconnected
+        if kind.broadcasts {
+            advertiser.delegate = self
+        } else {
+            central = CBCentralManager(delegate: self, queue: .main)
         }
     }
 
-    private func save() {
-        if let data = try? JSONEncoder().encode(switches) {
-            store.set(data, forKey: "switches")
-        }
+    /// An output that gets another use stops first.
+    func setUse(_ use: OutputUse, of output: Int) {
+        guard uses[output] != use else { return }
+        if speeds[output] != 0 { stop(output) }
+        uses[output] = use
     }
 
     // MARK: Connecting
 
     func search() {
-        guard central.state == .poweredOn else { return }
+        guard let central, central.state == .poweredOn else { return }
         message = nil
         found = []
         status = .searching
@@ -130,11 +149,12 @@ final class MotorBox: NSObject, ObservableObject {
     }
 
     func stopSearching() {
-        central.stopScan()
+        central?.stopScan()
         if status == .searching { status = .disconnected }
     }
 
     func connect(_ box: FoundBox) {
+        guard let central else { return }
         central.stopScan()
         disconnectedOnPurpose = false
         status = .connecting
@@ -154,16 +174,16 @@ final class MotorBox: NSObject, ObservableObject {
         disconnectedOnPurpose = true
         if status == .demo {
             status = .disconnected
-        } else if boxKind.broadcasts {
+        } else if kind.broadcasts {
             endBroadcast()
         } else if let device {
             // Give the stop message a moment to arrive.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
                 guard let self else { return }
-                self.central.cancelPeripheralConnection(device)
+                self.central?.cancelPeripheralConnection(device)
                 if self.device === device {
                     self.cleanUp()
-                    if self.central.state == .poweredOn { self.status = .disconnected }
+                    if self.central?.state == .poweredOn { self.status = .disconnected }
                 }
             }
         }
@@ -171,7 +191,7 @@ final class MotorBox: NSObject, ObservableObject {
 
     func startDemo() {
         stopSearching()
-        if boxKind.broadcasts { endBroadcast() }
+        if kind.broadcasts { endBroadcast() }
         message = nil
         status = .demo
     }
@@ -179,17 +199,17 @@ final class MotorBox: NSObject, ObservableObject {
     // MARK: Broadcast boxes
 
     private func broadcastPacket(speeds: [Int]) -> [CBUUID] {
-        boxKind == .xinlijie ? BoxProtocol.Xinlijie.packet(speeds: speeds)
+        kind == .xinlijie ? BoxProtocol.Xinlijie.packet(speeds: speeds)
             : BoxProtocol.ASeries.packet(speeds: speeds)
     }
 
     private var pairingPacket: [CBUUID] {
-        boxKind == .xinlijie ? BoxProtocol.Xinlijie.pairingPacket : BoxProtocol.ASeries.pairingPacket
+        kind == .xinlijie ? BoxProtocol.Xinlijie.pairingPacket : BoxProtocol.ASeries.pairingPacket
     }
 
     /// Start, or Pair again: sends the pairing packet, then the stop packet, then ready.
     func startBroadcast() {
-        guard boxKind.broadcasts else { return }
+        guard canPair else { return }
         broadcastRun += 1
         cleanUp()
         message = nil
@@ -199,7 +219,7 @@ final class MotorBox: NSObject, ObservableObject {
 
     /// Before the app goes to the background: iOS can't advertise there.
     func leaveForeground() {
-        if boxKind.broadcasts, status == .connected || status == .pairing {
+        if kind.broadcasts, status == .connected || status == .pairing {
             disconnect()
         } else {
             stopAll()
@@ -239,6 +259,24 @@ final class MotorBox: NSObject, ObservableObject {
         sendAgain = false
     }
 
+    // MARK: Trains
+
+    /// The chosen speed of a train, -100...100 percent.
+    func trainSpeed(_ output: Int) -> Int {
+        trains[output].reversed ? -speeds[output] : speeds[output]
+    }
+
+    /// Runs the train until it gets another speed; 0 stops it.
+    func drive(_ output: Int, at percent: Int) {
+        guard canSend, uses[output] == .train else { return }
+        let speed = max(-100, min(100, percent)) * (trains[output].reversed ? -1 : 1)
+        guard speed != speeds[output] else { return }
+        guard speed != 0 else { return stop(output) }
+        speeds[output] = speed
+        send()
+        startRepeating()
+    }
+
     // MARK: Switches
 
     /// Whether the main screen first asks how the switch is now, instead of throwing it.
@@ -259,7 +297,7 @@ final class MotorBox: NSObject, ObservableObject {
     /// Runs the motor briefly and then stops it by itself.
     /// The pulse only starts counting once the start message has really been sent.
     func set(_ output: Int, to position: Position) {
-        guard canSend, output < availableSwitches.count else { return }
+        guard canSend, uses[output] == .trackSwitch else { return }
         let trackSwitch = switches[output]
         let forward = (position == .straight) != trackSwitch.reversed
         pulses[output]?.invalidate()
@@ -331,7 +369,7 @@ final class MotorBox: NSObject, ObservableObject {
         }
     }
 
-    // The original app repeats commands too; with longer pulses that is safer.
+    // The original app repeats commands too; with trains and longer pulses that is safer.
     private func startRepeating() {
         repeating?.invalidate()
         repeating = makeTimer(after: 0.2, repeats: true) { [weak self] in
@@ -348,7 +386,7 @@ final class MotorBox: NSObject, ObservableObject {
     // MARK: Sending
 
     private func send() {
-        if boxKind.broadcasts {
+        if kind.broadcasts {
             guard status == .connected else { return }
             // Pulses start when the advertiser reports the packet is on the air.
             advertiser.advertise(broadcastPacket(speeds: speeds))
@@ -385,8 +423,7 @@ final class MotorBox: NSObject, ObservableObject {
 
 extension MotorBox: CBCentralManagerDelegate, CBPeripheralDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        // Broadcast boxes only use the advertiser; its state arrives there.
-        if status == .demo || boxKind != .powerbox { return }
+        if status == .demo { return }
         switch central.state {
         case .poweredOn:
             status = .disconnected
@@ -406,8 +443,8 @@ extension MotorBox: CBCentralManagerDelegate, CBPeripheralDelegate {
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String)
-            ?? peripheral.name ?? ""
+        let name = FoundBox.cleanName(advertised: advertisementData[CBAdvertisementDataLocalNameKey] as? String,
+                                      known: peripheral.name)
         // If the key is missing, iOS treats the device as connectable.
         let connectable = (advertisementData[CBAdvertisementDataIsConnectable] as? Bool) ?? true
         if let i = found.firstIndex(where: { $0.id == peripheral.identifier }) {
@@ -455,6 +492,7 @@ extension MotorBox: CBCentralManagerDelegate, CBPeripheralDelegate {
             channel = characteristic
             message = nil
             status = .connected
+            lastDevice = peripheral.identifier
             stopAll()
         }
     }
@@ -509,7 +547,7 @@ extension MotorBox: AdvertiserDelegate {
     }
 
     func advertiserStateChanged(_ advertiser: Advertiser, state: CBManagerState) {
-        guard boxKind.broadcasts, status != .demo else { return }
+        guard kind.broadcasts, status != .demo else { return }
         switch state {
         case .poweredOn:
             if case .off = status { status = .disconnected }

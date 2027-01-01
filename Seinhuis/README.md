@@ -1,13 +1,13 @@
 # Seinhuis
 
-iPhone and iPad app that throws train switches with a Bluetooth motor box. Each
-tap sends a short motor pulse; the motor stops by itself. *Seinhuis* is Dutch
-for *signal box*. The app is in English and Dutch and follows the language of
+iPhone and iPad app that drives trains and throws their switches with Bluetooth
+motor boxes. A train has a speed slider. A tap on a switch sends a short motor
+pulse; that motor stops by itself. *Seinhuis* is Dutch for *signal box*. The app is in English and Dutch and follows the language of
 the device.
 
 <p>
-  <img src="images/main-en.png" alt="Main screen with two switches" width="230">
-  <img src="images/settings-en.png" alt="Settings for output A" width="230">
+  <img src="images/main-en.png" alt="Main screen with a train and a switch on two boxes" width="230">
+  <img src="images/settings-en.png" alt="Settings of a box" width="230">
   <img src="images/main-nl.png" alt="Main screen in Dutch" width="230">
 </p>
 
@@ -26,7 +26,9 @@ the app in demo mode.
 
 ## Motor boxes
 
-The app supports three kinds of box. Choose yours under **Settings > Box**.
+The app supports three kinds of box. Add yours in the settings. You can use several at once:
+one A Series, one Xinlijie and any number of Powerboxes. A second A Series or Xinlijie
+box would hear the same signals as the first, so it would only do the same.
 
 | Box | In its original app | How the app talks to it | Outputs |
 |---|---|---|---|
@@ -62,17 +64,35 @@ Works like the A Series: close the original app, switch the box on and tap
 packets match recordings of the original app, and they work with a real box.
 The motor in that test needed a longer *Run time* than the default 50 ms.
 
+### A Series and Xinlijie together
+
+An iPhone sends one signal at a time, so the app sends to the two boxes in turns.
+With trains on both, a motor may stutter now and then.
+
 ### Powerbox
 
 Close the Power Box app, tap **Search** and pick the box. Seinhuis keeps a
-connection, notices when it is lost and says so; the screen locks as usual.
+connection, notices when it is lost and says so. With several Powerboxes, the list marks the one
+this box was last connected to. The screen locks as usual, unless a train is running.
 This mode has not yet been tried on a real box.
 
 ## Settings
 
-Open the settings (sliders icon, top right) and choose your box. For each
-output in use, set a name, the pulse length (*Run time*, in steps of 10 ms) and
-the power. Use **Test straight** and **Test diverging** to try it, and
+Open the settings (sliders icon, top right), add your boxes and tap one. Choose per output
+what it drives: nothing, a switch or a train.
+
+### Trains
+
+Give the train a name. Turn on **Reverse direction** if it runs the wrong way. On the main
+screen, drag the slider to the right to go forward and to the left to go backward.
+**Stop train** stops that train.
+
+> **All trains stop when you leave the app**, when you open Control Center and when the screen locks.
+> For an A Series or Xinlijie box, tap **Start** again afterwards.
+
+### Switches
+
+Set a name, the pulse length (*Run time*, in steps of 10 ms) and the power. Use **Test straight** and **Test diverging** to try it, and
 **Reverse direction** if a switch goes the wrong way; the app then asks again how
 the switch is now.
 
@@ -91,7 +111,7 @@ pulse the motor stalls against the end stop and gets warm.
 > run. The test buttons in the settings always run the motor. Keep the power and run time
 > as low as still throws the switch.
 
-**STOP** at the bottom stops all motors at once.
+**STOP** at the bottom of the main screen stops all trains and switches, on every box.
 
 ## Development
 
