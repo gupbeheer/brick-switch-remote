@@ -1,0 +1,75 @@
+Seinhuis-TMS/CLAUDE.md
+  s_419f0b89866b80::t_ada6f3882265a2 35,51
+Seinhuis-TMS/README.md
+  s_419f0b89866b80::t_a125a10f0c476b 59-63
+Seinhuis-TMS/docs/user-guide.md
+  s_419f0b89866b80::t_3ec23c5220fa6c 11-12,346-350,517-522,530-536,690,871
+Seinhuis-TMS/server/src/controller.test.ts
+  s_419f0b89866b80::t_5edb1effc667ae 335-368,1498,1664-1684,2599,2667
+Seinhuis-TMS/server/src/controller.ts
+  s_419f0b89866b80::t_9d60a05e4686ae 416-429,446,1221
+Seinhuis-TMS/server/src/engine/engine.ts
+  s_419f0b89866b80::t_a79c093956abc6 124,468-472,923-929,1554-1557
+Seinhuis-TMS/server/src/engine/plans.test.ts
+  s_419f0b89866b80::t_f039751162bce8 981-1022
+Seinhuis-TMS/server/src/protocol.test.ts
+  s_419f0b89866b80::t_8cd4e990bc8f1d 10
+Seinhuis-TMS/server/src/protocol.ts
+  s_419f0b89866b80::t_45578ff9f14af0 18,92
+Seinhuis-TMS/server/src/server.test.ts
+  s_419f0b89866b80::t_f3e4900f83a812 268-275,284
+Seinhuis-TMS/server/src/server.ts
+  s_419f0b89866b80::t_8bbbfcc19778e4 54-55
+Seinhuis-TMS/web/src/App.test.tsx
+  s_419f0b89866b80::t_33d22b0151a695 56-64
+Seinhuis-TMS/web/src/App.tsx
+  s_419f0b89866b80::t_8c85fc285fdecb 7,80,86
+Seinhuis-TMS/web/src/i18n/en.json
+  s_816e9d2899f66e::t_1667fc01c36d8d 17-19,78-80
+Seinhuis-TMS/web/src/i18n/nl.json
+  s_816e9d2899f66e::t_b6776f0e7c1e81 17-19,29,78-80,115,117,119,157,278,294,307
+Seinhuis-TMS/web/src/i18n/serverText.test.ts
+  s_419f0b89866b80::t_2cb6d20e8fee09 1-82
+Seinhuis-TMS/web/src/i18n/serverText.ts
+  s_816e9d2899f66e::t_d13b1f5716c6ff 1-258
+Seinhuis-TMS/web/src/pages/Drive.test.tsx
+  s_419f0b89866b80::t_8bfc9562638959 63-92,525-533
+Seinhuis-TMS/web/src/pages/Drive.tsx
+  s_419f0b89866b80::t_11d1e431ef1f07 11,255,550-554,563-566,568,572-573
+Seinhuis-TMS/web/src/pages/Settings.test.tsx
+  s_816e9d2899f66e::t_f74a04cd08c006 261-281
+Seinhuis-TMS/web/src/pages/TrackEditor.test.tsx
+  s_419f0b89866b80::t_283ca785c77ff2 84,416,418
+Seinhuis-TMS/web/src/settings/forms.tsx
+  s_419f0b89866b80::t_81a34520679f4a 16,41
+Seinhuis-TMS/web/src/settings/panels.tsx
+  s_419f0b89866b80::t_6c5fa5f0e4957d 4,49-71,96
+Seinhuis-TMS/web/src/track/DriveTrack.test.tsx
+  s_419f0b89866b80::t_0ef10a75df4655 118-119,127,131-145,150,209,255,722,724
+Seinhuis-TMS/web/src/track/DriveTrack.tsx
+  s_419f0b89866b80::t_78b81cc697ffc0 1-2,218-219,299-302,437,442-447,454
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2dfd27650c2690934c18a07cb50670e468903884",
+  "prompts": {},
+  "sessions": {
+    "s_419f0b89866b80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d8c2ca7-3fa8-40a9-a93c-26c42eaefe53",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    },
+    "s_816e9d2899f66e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5afff53-0728-4b73-8e06-fc62e892f88f",
+        "model": "claude-opus-5-6"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
