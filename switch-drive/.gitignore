@@ -6,3 +6,6 @@ source/*.stress.txt
 # Sliced files from Bambu Studio
 *.gcode
 *.gcode.3mf
+
+# AI assistant artifacts
+context-snapshot.json
