@@ -1,16 +1,22 @@
 partdown 3
 part "Cover" {
-  // Closes the back of the head. Prints with the outside down
+  // Closes the back of the head. Prints with the outside down. Its two ribs stand on the front of
+  // the pocket in the head, 6 mm deep, and hold the cover with small grip ribs
   material "PETG"
   color "#1c1f21"
   made by print(walls: 3, infill: 25)
 
-  param plug_w: length = 7.1 mm "Width of the plug, the pocket is 7.2"
+  param plug_w: length = 10.1 mm "Width over the ribs, the pocket is 10.4"
+  param grip: length = 0.25 mm "How far the grip ribs stick out"
 
   sketch plan on xy { plate = rect(10.1 mm, 31.7 mm, corner: 1 mm) }
   plate = extrude(plan, 1.3 mm)
-  sketch plug_plan on xy(1 mm) { plug = rect(plug_w, 22 mm, center: [0, 2 mm]) - rect(4.7 mm, 30 mm, center: [0, 0]) }
-  plug = extrude(plug_plan, 2.3 mm)
+  sketch plug_plan on xy(1 mm) {
+    ribs = rect(plug_w, 22 mm, center: [0, 2 mm]) - rect(plug_w - 2.6 mm, 50 mm, center: [0, 0])
+    grips = repeat(circle(d: 1 mm), at: [[-plug_w / 2 + 0.5 mm - grip, -5 mm], [plug_w / 2 - 0.5 mm + grip, -5 mm], [-plug_w / 2 + 0.5 mm - grip, 9 mm], [plug_w / 2 - 0.5 mm + grip, 9 mm]])
+    plug = ribs + grips
+  }
+  plug = extrude(plug_plan, 4.9 mm)
 
   frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
   frame seat = place(origin: [0, 0, 0], z: [0, 0, 1], x: [1, 0, 0])

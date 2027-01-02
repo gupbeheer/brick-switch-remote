@@ -1,0 +1,69 @@
+partdown 3
+part "Head" {
+  // x is the width, y goes up, z points at the train. z = 0 is the back, and lies on the print bed
+  material "PETG"
+  color "#1c1f21"
+  made by print(walls: 3, infill: 25)
+
+  param led_d: length = 5.2 mm "Hole for a 5 mm LED"
+  param led_rim: length = 6.2 mm "Hole for the rim of the LED"
+  param led_step: length = 11 mm "From one LED to the next"
+  param fit: length = 0.2 mm "Play around the mast"
+  param layer: length = 0.2 mm "Layer height of the print"
+
+  let depth = 11 mm
+  let middle = 30 mm
+  let rim_z = 7.4 mm // the rims of the LEDs stop here; a whole number of layers
+
+  // Shield, and the neck that the mast goes into
+  sketch shield_plan on xy { shield = rect(16 mm, 40 mm, center: [0, middle], corner: 5 mm) }
+  shield = extrude(shield_plan, depth)
+  sketch neck_plan on xy { neck = rect(11 mm, 14 mm, center: [0, 7 mm], corner: 1 mm) }
+  neck = extrude(neck_plan, 9 mm)
+
+  // Raised edge around the shield, and a hood over each LED
+  sketch edge_plan on xy(depth - 0.5 mm) { edge = rect(16 mm, 40 mm, center: [0, middle], corner: 5 mm) - rect(13.6 mm, 37.6 mm, center: [0, middle], corner: 3.8 mm) }
+  edge = extrude(edge_plan, 1.1 mm)
+  sketch hood_plan on xy(depth - 0.5 mm) {
+    hood = circle(d: 9 mm) - circle(d: 6.8 mm) - rect(10 mm, 5 mm, center: [0, -3 mm])
+    hoods = repeat(hood, at: [[0, middle - led_step], [0, middle], [0, middle + led_step]])
+  }
+  hoods = extrude(hood_plan, 7.5 mm)
+
+  // Tunnel for the top of the mast. It ends where the pocket starts, so that the edge above it is straight
+  sketch tunnel_plan on xz(1 mm) { tunnel = rect(7 mm + fit, 6 mm + fit, center: [0, 4.5 mm]) }
+  tunnel = cut(tunnel_plan, depth: 13 mm)
+
+  // Room for the wires, closed by the cover. Straight down to the print bed: a ledge for the cover
+  // would print in the air
+  sketch pocket_plan on xy(6 mm) { pocket = rect(10.4 mm, 36 mm, center: [0, middle], corner: 1 mm) }
+  pocket = cut(pocket_plan, depth: 7 mm)
+
+  // The LEDs go in from behind, up to their rim
+  let led_at = [[0, middle - led_step], [0, middle], [0, middle + led_step]]
+  sketch rim_plan on xy(rim_z) { rims = repeat(circle(d: led_rim), at: led_at) }
+  rims = cut(rim_plan, depth: 4 mm)
+  sketch led_plan on xy(depth + 1 mm) { leds = repeat(circle(d: led_d), at: led_at) }
+  leds = cut(led_plan, depth: 5 mm)
+
+  // A round hole that starts above an open space prints in the air. So each hole starts with a layer
+  // of straight bridges across the space, then a layer across those, and is round from there
+  sketch rim_slot_plan on xy(6 mm + layer) { rim_slots = repeat(rect(10.4 mm, led_rim), at: led_at) }
+  rim_slots = cut(rim_slot_plan, depth: 1 mm)
+  sketch rim_square_plan on xy(6 mm + 2 * layer) { rim_squares = repeat(rect(led_rim, led_rim), at: led_at) }
+  rim_squares = cut(rim_square_plan, depth: 1 mm)
+  sketch led_slot_plan on xy(rim_z + layer) {
+    led_slot = circle(d: led_rim) - rect(8 mm, 2 mm, center: [0, led_d / 2 + 1 mm]) - rect(8 mm, 2 mm, center: [0, -led_d / 2 - 1 mm])
+    led_slots = repeat(led_slot, at: led_at)
+  }
+  led_slots = cut(led_slot_plan, depth: 1 mm)
+  sketch led_square_plan on xy(rim_z + 2 * layer) { led_squares = repeat(rect(led_d, led_d), at: led_at) }
+  led_squares = cut(led_square_plan, depth: 0.3 mm)
+
+  frame print_bed = place(origin: [0, 0, 0], z: [0, 0, -1])
+  frame neck_end = place(origin: [0, 0, 4.5 mm], z: [0, 1, 0], x: [0, 0, 1])
+  frame back = place(origin: [0, middle, 0], z: [0, 0, 1], x: [1, 0, 0])
+  frame led_low = place(origin: [0, middle - led_step, rim_z], z: [0, 0, 1], x: [1, 0, 0])
+  frame led_mid = place(origin: [0, middle, rim_z], z: [0, 0, 1], x: [1, 0, 0])
+  frame led_high = place(origin: [0, middle + led_step, rim_z], z: [0, 0, 1], x: [1, 0, 0])
+}

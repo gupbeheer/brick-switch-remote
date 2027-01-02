@@ -16,7 +16,7 @@ Throw LEGO track switches with a motor, controlled from an iPhone or iPad. Publi
 - `switch-drive/`: the 3D-printed housing with motor that throws the switch. See `switch-drive/CLAUDE.md`.
 - `mh-b-sensor-holder/`: 3D-printed holder for an MH-B infrared sensor beside the track. Edit `source/`, then run `export.sh`; it uses the CAD program in `switch-drive/`.
 - `d1-mini-housing/`: 3D-printed housing for a D1 mini (ESP8266), 6 x 8 studs, to build on. The board test of the current version was printed and passed; the whole housing and the lid are not printed yet. Same way of working as `mh-b-sensor-holder/`; `export.sh` also cuts the board test out of the housing.
-- `track-signal/`: 3D-printed Dutch-style signal with three 3 mm LEDs (green, yellow, red) beside the track. Not printed yet. Same way of working as `mh-b-sensor-holder/`.
+- `track-signal/`: 3D-printed Dutch-style signal with three LEDs (green, yellow, red) beside the track, for 3 mm LEDs or, with the files of `source-5mm/` over those of `source/`, 5 mm. Only early heads were printed; lines that started in the air sagged, and the head and cover were redrawn, not printed again yet. After a change, slice the part and look for walls that start in the air. Same way of working as `mh-b-sensor-holder/`.
 - `sensor-board/`: ESP32 and ESP8266 firmware (Arduino) that reports track sensors to Seinhuis TMS over MQTT and switches LEDs (signals) for it. `config.h` holds wifi and board passwords and is not committed; `sh sensor-board/test/run.sh` tests the pure logic in `sensor_logic.h`.
 
 ## How they fit together
