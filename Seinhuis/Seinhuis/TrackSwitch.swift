@@ -6,7 +6,7 @@ enum Position: String, Codable {
 
 /// A track switch on one output of a motor box.
 struct TrackSwitch: Codable, Identifiable {
-    /// 0 = output A, 1 = B, 2 = C, 3 = D
+    /// 0 = output A, 1 = B and so on
     var id: Int
     /// The user's own name; empty = the default name, shown in the current language.
     var name: String
@@ -35,7 +35,7 @@ struct TrackSwitch: Codable, Identifiable {
         self.name = name
     }
 
-    static let defaults = (0..<4).map { TrackSwitch(id: $0, name: "") }
+    static func defaults(_ count: Int = 4) -> [TrackSwitch] { (0..<count).map { TrackSwitch(id: $0, name: "") } }
 
     private enum CodingKeys: String, CodingKey {
         case id, name, power, duration, reversed, position

@@ -32,6 +32,16 @@ Approved 1 January 2027. Built in three steps; each is tried on the real hardwar
 - A box with a running train cannot be paired again: it would hear no Stop.
 - The screen stays on while a train runs, on a Powerbox too.
 
+## Hubs (steps 2 and 3)
+- `BoxLink` is the Bluetooth connection, so that tests can use a fake one. All boxes with a connection use it.
+- Each connection to a hub starts with three stops; the hub is ready once it has confirmed them.
+- A lost hub, of both kinds, is connected again for two minutes and then stopped. Its trains stay stopped. A
+  switch that was being thrown is unknown afterwards.
+- Disconnecting waits up to about 1.5 s for the confirmation of the stop.
+- A switch pulse counts from the moment the hub has confirmed it. Switches that share a speed take turns.
+- The number of outputs of an XP Block hub (6 or 4) is a setting, locked while it is connected.
+
 ## Limits
+- If the app is closed or crashes while a hub runs, nothing stops the hub.
 - With trains on A Series and Xinlijie at once a motor may stutter.
 - The box reports nothing, so the app cannot tell that it is off.

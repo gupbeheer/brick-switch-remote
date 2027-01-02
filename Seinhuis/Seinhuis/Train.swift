@@ -2,7 +2,7 @@ import Foundation
 
 /// A train on one output of a motor box.
 struct Train: Codable, Identifiable {
-    /// 0 = output A, 1 = B, 2 = C, 3 = D
+    /// 0 = output A, 1 = B and so on
     var id: Int
     /// The user's own name; empty = the default name, shown in the current language.
     var name = ""
@@ -14,7 +14,7 @@ struct Train: Codable, Identifiable {
 
     var defaultName: String { String(localized: "Train \(id + 1)") }
 
-    static let defaults = (0..<4).map { Train(id: $0) }
+    static func defaults(_ count: Int = 4) -> [Train] { (0..<count).map { Train(id: $0) } }
 
     init(id: Int) { self.id = id }
 

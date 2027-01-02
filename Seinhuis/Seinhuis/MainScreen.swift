@@ -105,6 +105,7 @@ struct ConnectionPanel: View {
         case .connected:
             return box.kind.broadcasts ? String(localized: "Ready") : String(localized: "Connected")
         case .pairing: return String(localized: "Pairing…")
+        case .reconnecting: return String(localized: "Connecting again…")
         case .demo: return String(localized: "Demo, without a box")
         }
     }
@@ -112,7 +113,7 @@ struct ConnectionPanel: View {
     private var visible: [FoundBox] {
         box.found
             .filter { !boxes.isTaken($0.id, by: box) }
-            .filter { FoundBox.shouldShow(name: $0.name, connectable: $0.connectable, showAll: box.showAll) }
+            .filter { $0.isShown(for: box.kind, showAll: box.showAll) }
             .sorted { $0.displayName < $1.displayName }
     }
 
@@ -127,14 +128,14 @@ struct ConnectionPanel: View {
                     .frame(width: 14, height: 14)
                 Text(text).font(.headline)
                 Spacer()
-                switch (box.status, box.kind) {
+                switch (box.status, box.kind.broadcasts) {
                 case (.demo, _): Button("End demo") { boxes.endDemo() }
                 case (.off, _): EmptyView()
-                case (.disconnected, .aSeries), (.disconnected, .xinlijie): Button("Start") { box.startBroadcast() }
-                case (_, .aSeries), (_, .xinlijie): Button("Stop") { box.disconnect() }
-                case (.disconnected, .powerbox): Button("Search") { box.search() }
-                case (.searching, .powerbox): Button("Stop") { box.stopSearching() }
-                case (_, .powerbox): Button("Disconnect") { box.disconnect() }
+                case (.disconnected, true): Button("Start") { box.startBroadcast() }
+                case (_, true), (.reconnecting, _): Button("Stop") { box.disconnect() }
+                case (.disconnected, false): Button("Search") { box.search() }
+                case (.searching, false): Button("Stop") { box.stopSearching() }
+                case (_, false): Button("Disconnect") { box.disconnect() }
                 }
             }
             if box.kind.broadcasts && box.status == .pairing {
@@ -169,8 +170,15 @@ struct ConnectionPanel: View {
                         .padding(.vertical, 8)
                     }
                 }
-                Toggle("Show all Bluetooth devices", isOn: $box.showAll)
-                    .font(.subheadline)
+                if box.kind.isHub {
+                    if visible.isEmpty {
+                        Text("Switch the hub on and close its own app.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Toggle("Show all Bluetooth devices", isOn: $box.showAll)
+                        .font(.subheadline)
+                }
             }
         }
         .padding()

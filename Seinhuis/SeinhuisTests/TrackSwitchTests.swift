@@ -4,20 +4,20 @@ import Testing
 
 struct TrackSwitchTests {
     @Test func defaultsHaveFourOutputs() {
-        let s = TrackSwitch.defaults
+        let s = TrackSwitch.defaults()
         #expect(s.map(\.id) == [0, 1, 2, 3])
         #expect(s.allSatisfy { !$0.displayName.isEmpty })
     }
 
     /// A name the user never changed is shown in the current language, so it is stored empty.
     @Test func defaultNameIsStoredEmptyAndShownLocalized() {
-        let s = TrackSwitch.defaults[1]
+        let s = TrackSwitch.defaults()[1]
         #expect(s.name.isEmpty)
         #expect(s.displayName == String(localized: "Switch \(2)"))
     }
 
     @Test func ownNameIsShown() {
-        var s = TrackSwitch.defaults[0]
+        var s = TrackSwitch.defaults()[0]
         s.name = "Harbour"
         #expect(s.displayName == "Harbour")
         s.name = "   "
@@ -38,7 +38,7 @@ struct TrackSwitchTests {
     }
 
     @Test func defaultPulseIsFiftyMsAtSixtyPercent() {
-        for trackSwitch in TrackSwitch.defaults {
+        for trackSwitch in TrackSwitch.defaults() {
             #expect(trackSwitch.duration == 0.05)
             #expect(trackSwitch.power == 60)
             #expect(!trackSwitch.reversed)
@@ -51,7 +51,7 @@ struct TrackSwitchTests {
     }
 
     @Test func saveAndLoadKeepsEverything() throws {
-        var s = TrackSwitch.defaults[1]
+        var s = TrackSwitch.defaults()[1]
         s.name = "Harbour"
         s.power = 80
         s.duration = 0.15
@@ -67,7 +67,7 @@ struct TrackSwitchTests {
     }
 
     @Test func onlyTheOtherWayCanBeChosen() {
-        var s = TrackSwitch.defaults[0]
+        var s = TrackSwitch.defaults()[0]
         s.position = .straight
         #expect(!s.canChange(to: .straight))
         #expect(s.canChange(to: .diverging))
@@ -77,14 +77,14 @@ struct TrackSwitchTests {
     }
 
     @Test func bothWaysCanBeChosenWhileThePositionIsUnknown() {
-        let s = TrackSwitch.defaults[0]
+        let s = TrackSwitch.defaults()[0]
         #expect(s.canChange(to: .straight))
         #expect(s.canChange(to: .diverging))
     }
 
     /// The motor went the other way than the app thought, so the switch may not be where it says.
     @Test func reversingForgetsThePosition() {
-        var s = TrackSwitch.defaults[0]
+        var s = TrackSwitch.defaults()[0]
         s.position = .straight
         s.reversed = false
         #expect(s.position == .straight)
@@ -93,7 +93,7 @@ struct TrackSwitchTests {
     }
 
     @Test func withoutPositionLoadsAsNil() throws {
-        let s = TrackSwitch.defaults[0]
+        let s = TrackSwitch.defaults()[0]
         let back = try JSONDecoder().decode(TrackSwitch.self, from: JSONEncoder().encode(s))
         #expect(back.position == nil)
     }

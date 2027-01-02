@@ -9,10 +9,12 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that drives LEGO trains and th
 
 ## Status (25 December 2026)
 - Builds with Xcode 27.3; tests pass on the iPhone 17 Pro simulator.
-- Several boxes and trains (1 January 2027, [spec](../docs/specs/2027-01-01-seinhuis-boxes-trains-design.md)): work on the real A Series and Xinlijie boxes, also both at once (user, 1 January 2027). Powered Up and XP Block hubs are the next steps.
-- Three box kinds (default A Series). Tested on a real A Series box: pairing and both directions work. The scanner showed iOS keeps the order of the service UUIDs.
+- Several boxes and trains (1 January 2027, [spec](../docs/specs/2027-01-01-seinhuis-boxes-trains-design.md)): work on the real A Series and Xinlijie boxes, also both at once (user, 1 January 2027).
+- Powered Up and XP Block hubs (1 January 2027): work on the real hubs (user, 2 January 2027). The messages are those of Seinhuis TMS.
+- Broadcast kinds and Powerbox (default A Series). Tested on a real A Series box: pairing and both directions work. The scanner showed iOS keeps the order of the service UUIDs.
 - The Xinlijie mode works on the real box (25 December 2026). The motor used there needed a longer run time than the 50 ms default; the value was not recorded.
 - The Powerbox connect mode has never been tried on a real box. The iPad layout was only looked at in the simulator.
+- With everything connected, an A Series box sometimes did not push a switch far enough (user, 2 January 2027). A search never ended then. Searches now end after a minute and pause during a pulse, and since then it throws every time (user, 2 January 2027).
 - While pairing or ready the app keeps the screen on (`MotorBox.keepsScreenOn`): with the screen locked iOS stops advertising and the box switches itself off.
 - The real pulse on the air is somewhat longer than set: switching advertisements takes time. The scanner (about 300 ms resolution) can't measure it.
 - Tested setting on the A Series box with the left drive: 60% power and 50 ms run time throws the switch.
@@ -28,12 +30,14 @@ iPhone and iPad app (SwiftUI, iOS 17+, Xcode 16+) that drives LEGO trains and th
 - Mac advertiser (Swift, sends exactly what the app sends, built with `Seinhuis/BoxProtocol.swift`): `tools/advertiser/build.sh`, then the user runs `tools/advertiser/advertiser box [aseries|xinlijie] [A-D] [percent] [ms]` in Terminal. Works on the real A Series box; a switch costs about 1 ms.
 
 ## Rules
-- Tests create `Boxes(store:advertiser:pairingTime:)` with `emptyStore()`, or one `MotorBox(settings:advertiser:pairingTime:)`, always with a `FakeAdvertiser`; never `.standard` in tests.
+- Tests create `Boxes(store:advertiser:pairingTime:)` with `emptyStore()`, or one `MotorBox(settings:advertiser:pairingTime:)`, always with a `FakeAdvertiser`, and a `FakeLink` for boxes with a connection; never `.standard` in tests.
 - UI text is English in the code; every new text needs a Dutch translation in `Localizable.xcstrings`.
 - The simulator has no Bluetooth; use demo mode ("View without a box") there. The user picks their own team under Signing & Capabilities to install on a device.
 
 ## Files
 - `BoxProtocol.swift`: Powerbox message, `BoxProtocol.ASeries` and `BoxProtocol.Xinlijie` packets
+- `HubProtocol.swift`: messages of Powered Up and XP Block hubs
+- `BoxLink.swift`: the Bluetooth connection of one box (`BoxLink` protocol, real one `BluetoothLink`)
 - `Advertiser.swift`: Bluetooth advertising for the A Series and Xinlijie
 - `SharedAdvertiser.swift`: lets the broadcast boxes take turns on the one advertisement
 - `Boxes.swift`: the list of boxes, saving, and what concerns all of them (STOP, demo, background)
@@ -62,6 +66,13 @@ Decoded from four `tools/scanner` captures of that app (25 December 2026).
 - On the air, speed XOR a fixed byte: A = high byte of UUID 6 (`0x0A`), B = low byte of UUID 7 (`0xED`), C = high byte of UUID 7 (`0x39`), D = low byte of UUID 8 (`0x35`). All four were captured.
 - UUID 10: the A Series CRC over the first 18 bytes, XOR `0xDA20`. UUIDs 11-13 are filler.
 - Some combinations of speeds give a repeated UUID, which iOS drops; `packet(speeds:)` then lowers the last running output by one step.
+
+## Hubs (Powered Up, XP Block)
+- XP Block protocol and sources: `../Seinhuis-TMS/server/src/hardware/jmc.ts`. Powered Up: service `1623`, characteristic `1624`, "port output command" per port, as `hubs.ts` there.
+- Never send the XP Block message for four outputs to a hub with six, not even a stop: motor F started. The hub does not tell how many it has, so it is a setting (default 6), locked while connected.
+- Motors keep running when the link drops. So: three confirmed stops before a link counts as connected, reconnecting for two minutes after a loss, and disconnecting only after the stop was confirmed.
+- The state is repeated every 0.2 s, also at a standstill: an XP Block hub that hears nothing goes to sleep.
+- XP Block outputs A/B and C/D share a speed (`BoxKind.partner`): no train next to anything else, and pulses of two switches take turns.
 
 ## Protocol: Powerbox (connection)
 Source: https://github.com/julienrat/Powerbox_Block (`docs/protocole.md`)

@@ -8,13 +8,16 @@ final class Boxes: ObservableObject {
     private let store: UserDefaults
     private let radio: SharedAdvertiser
     private let pairingTime: TimeInterval
+    private let newLink: () -> BoxLink
     private var watching: [UUID: AnyCancellable] = [:]
     private var demo = false
+    private var resumeSearch: Timer?
 
     /// The arguments are only different in tests.
     init(store: UserDefaults = .standard, advertiser: Advertiser = BluetoothAdvertiser(),
-         pairingTime: TimeInterval = 3.5) {
+         pairingTime: TimeInterval = 3.5, newLink: @escaping () -> BoxLink = { BluetoothLink() }) {
         self.store = store
+        self.newLink = newLink
         self.pairingTime = pairingTime
         radio = SharedAdvertiser(radio: advertiser)
         let saved = store.data(forKey: "boxes").flatMap { try? JSONDecoder().decode([BoxSettings].self, from: $0) }
@@ -22,8 +25,10 @@ final class Boxes: ObservableObject {
     }
 
     private func insert(_ settings: BoxSettings) {
-        let box = MotorBox(settings: settings, advertiser: radio.port(), pairingTime: pairingTime)
+        let box = MotorBox(settings: settings, advertiser: radio.port(),
+                           link: settings.kind.broadcasts ? nil : newLink(), pairingTime: pairingTime)
         box.settingsChanged = { [weak self] in self?.save() }
+        box.pulsingChanged = { [weak self] in self?.pauseSearches() }
         // The main screen shows the trains and switches of all boxes.
         watching[box.id] = box.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
         all.append(box)
@@ -34,6 +39,21 @@ final class Boxes: ObservableObject {
         if let data = try? JSONEncoder().encode(all.map(\.settings)) {
             store.set(data, forKey: "boxes")
         }
+    }
+
+    /// No box searches while a switch is thrown on any of them.
+    private func pauseSearches() {
+        resumeSearch?.invalidate()
+        if all.contains(where: \.isPulsing) {
+            all.forEach { $0.pausesSearch = true }
+            return
+        }
+        // The stop at the end of the pulse is sent a few times.
+        let timer = Timer(timeInterval: 0.5, repeats: false) { [weak self] _ in
+            self?.all.forEach { $0.pausesSearch = false }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        resumeSearch = timer
     }
 
     // MARK: Adding and removing
@@ -60,7 +80,7 @@ final class Boxes: ObservableObject {
         all.removeAll { $0 === box }
         save()
         // It still has to send its Stop.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withExtendedLifetime(box) {} }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { withExtendedLifetime(box) {} }
     }
 
     /// Whether another box is connected to this Bluetooth device.

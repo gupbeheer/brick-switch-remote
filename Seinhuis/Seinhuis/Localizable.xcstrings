@@ -32,6 +32,26 @@
         }
       }
     },
+    "Add Powered Up hub (trains only)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Powered Up-hub toevoegen (alleen treinen)"
+          }
+        }
+      }
+    },
+    "Add XP Block hub (JG_JMC)": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "XP Block-hub toevoegen (JG_JMC)"
+          }
+        }
+      }
+    },
     "Add Xinlijie (no connection)": {
       "localizations": {
         "nl": {
@@ -102,6 +122,16 @@
         }
       }
     },
+    "Choose 6 for the XC-5. A wrong number can start the wrong motor. You can only change it while the hub is not connected.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies 6 voor de XC-5. Met een verkeerd aantal kan de verkeerde motor gaan draaien. Je kunt dit alleen wijzigen als de hub niet verbonden is."
+          }
+        }
+      }
+    },
     "Choose in the settings what the outputs drive.": {
       "localizations": {
         "nl": {
@@ -118,6 +148,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbonden"
+          }
+        }
+      }
+    },
+    "Connecting again…": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opnieuw verbinden…"
           }
         }
       }
@@ -312,6 +352,16 @@
         }
       }
     },
+    "Number of outputs": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aantal uitgangen"
+          }
+        }
+      }
+    },
     "Output %@": {
       "localizations": {
         "nl": {
@@ -418,6 +468,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Draait…"
+          }
+        }
+      }
+    },
+    "Runs at the same speed as output %@. A train needs both outputs to itself; two switches can share them.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Draait op dezelfde snelheid als uitgang %@. Een trein heeft beide uitgangen voor zichzelf nodig; twee wissels kunnen ze delen."
           }
         }
       }
@@ -572,6 +632,16 @@
         }
       }
     },
+    "Switch the hub on and close its own app.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zet de hub aan en sluit de app die erbij hoort."
+          }
+        }
+      }
+    },
     "Test diverging": {
       "localizations": {
         "nl": {
@@ -618,6 +688,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbinding met de kast is weggevallen"
+          }
+        }
+      }
+    },
+    "The connection was lost. Motors may keep running until the app has found the hub again. Switch the hub off if that takes too long.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De verbinding is verbroken. Motoren kunnen blijven draaien tot de app de hub weer heeft gevonden. Duurt dat te lang, zet de hub dan uit."
+          }
+        }
+      }
+    },
+    "The hub was not found again. If a motor is still running, switch the hub off.": {
+      "localizations": {
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De hub is niet meer gevonden. Draait er nog een motor, zet de hub dan uit."
           }
         }
       }

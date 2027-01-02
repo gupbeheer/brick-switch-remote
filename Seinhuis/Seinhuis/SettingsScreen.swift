@@ -26,6 +26,8 @@ struct SettingsScreen: View {
                     addButton(.aSeries, "Add A Series (no connection)")
                     addButton(.xinlijie, "Add Xinlijie (no connection)")
                     addButton(.powerbox, "Add Powerbox (connection)")
+                    addButton(.poweredUp, "Add Powered Up hub (trains only)")
+                    addButton(.xpBlock, "Add XP Block hub (JG_JMC)")
                 } footer: {
                     Text("You can add one A Series and one Xinlijie: a second one would do the same as the first.")
                 }
@@ -57,17 +59,35 @@ struct BoxSettingsScreen: View {
             Section("Name") {
                 TextField(box.kind.name, text: $box.name)
             }
-            ForEach(0..<4, id: \.self) { output in
-                Section("Output \(outputLetter(output))") {
+            if box.kind == .xpBlock {
+                Section {
+                    Picker("Number of outputs", selection: Binding { box.outputs } set: { box.setOutputs($0) }) {
+                        Text(verbatim: "6").tag(6)
+                        Text(verbatim: "4").tag(4)
+                    }
+                    .disabled(!box.canChangeOutputs)
+                } footer: {
+                    Text("Choose 6 for the XC-5. A wrong number can start the wrong motor. You can only change it while the hub is not connected.")
+                }
+            }
+            ForEach(0..<box.outputs, id: \.self) { output in
+                Section {
                     Picker("Drives", selection: Binding { box.uses[output] } set: { box.setUse($0, of: output) }) {
+                        let possible = box.possibleUses(of: output)
                         Text("Nothing").tag(OutputUse.off)
-                        Text("Switch").tag(OutputUse.trackSwitch)
-                        Text("Train").tag(OutputUse.train)
+                        if possible.contains(.trackSwitch) { Text("Switch").tag(OutputUse.trackSwitch) }
+                        if possible.contains(.train) { Text("Train").tag(OutputUse.train) }
                     }
                     switch box.uses[output] {
                     case .off: EmptyView()
                     case .trackSwitch: SwitchFields(box: box, trackSwitch: $box.switches[output])
                     case .train: TrainFields(train: $box.trains[output])
+                    }
+                } header: {
+                    Text("Output \(outputLetter(output))")
+                } footer: {
+                    if let partner = box.kind.partner(of: output), box.uses[partner] != .off, box.uses[output] == .off {
+                        Text("Runs at the same speed as output \(outputLetter(partner)). A train needs both outputs to itself; two switches can share them.")
                     }
                 }
             }

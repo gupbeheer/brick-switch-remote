@@ -35,7 +35,7 @@ final class FakeAdvertiser: Advertiser {
 /// A switch on every output.
 func allSwitches(_ kind: BoxKind = .aSeries) -> BoxSettings {
     var settings = BoxSettings(kind: kind)
-    settings.uses = Array(repeating: .trackSwitch, count: 4)
+    settings.uses = Array(repeating: .trackSwitch, count: kind.outputs)
     return settings
 }
 

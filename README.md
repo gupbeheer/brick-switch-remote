@@ -68,8 +68,8 @@ Step by step: [user guide](Seinhuis-TMS/docs/user-guide.md).
 
 Work in progress.
 
-- The app works with a real A Series box. The Powerbox mode has not been
-  tried on a real box.
+- The app works with real A Series and Xinlijie boxes, and with Powered Up and
+  XP Block hubs. The Powerbox mode has not been tried on a real box.
 - The left-hand drive has been printed and throws the switch at 60% and 50 ms.
   The lid and the base stay in place; how they hold up after long use is not
   yet known. The files now hold an improved lid and base, not printed yet.

@@ -26,8 +26,8 @@ the app in demo mode.
 
 ## Motor boxes
 
-The app supports three kinds of box. Add yours in the settings. You can use several at once:
-one A Series, one Xinlijie and any number of Powerboxes. A second A Series or Xinlijie
+The app supports five kinds of box. Add yours in the settings. You can use several at once:
+one A Series, one Xinlijie and any number of the others. A second A Series or Xinlijie
 box would hear the same signals as the first, so it would only do the same.
 
 | Box | In its original app | How the app talks to it | Outputs |
@@ -35,6 +35,8 @@ box would hear the same signals as the first, so it would only do the same.
 | **A Series** (default) | "A Serial" | Bluetooth advertising, no connection | A to D |
 | **Xinlijie** | the box of the *新立捷* app | Bluetooth advertising, no connection | A to D |
 | **Powerbox** | a box named `powerbox` | Bluetooth connection | A to D |
+| **Powered Up** | a Powered Up hub | Bluetooth connection | A and B, trains only |
+| **XP Block** | a hub of the *XP Block* app named `JG_JMC-…`, such as the XC-5 | Bluetooth connection | A to F, or A to D |
 
 ### A Series
 
@@ -75,6 +77,28 @@ Close the Power Box app, tap **Search** and pick the box. Seinhuis keeps a
 connection, notices when it is lost and says so. With several Powerboxes, the list marks the one
 this box was last connected to. The screen locks as usual, unless a train is running.
 This mode has not yet been tried on a real box.
+
+### Searching
+
+A search ends by itself after a minute, and pauses while a switch is thrown. It takes radio time,
+and an A Series or Xinlijie box that hears a short pulse late gives the switch less of a push.
+
+### Powered Up and XP Block hubs
+
+Close the hub's own app, switch the hub on, tap **Search** and pick the hub.
+
+> **The motors of a hub can keep running when the connection drops.** Seinhuis then looks for
+> the hub for two minutes, and the first thing it sends is a stop. Trains do not start again by
+> themselves. If the hub is not found, or if the app was closed, switch the hub off by hand.
+
+On an XP Block hub, outputs A and B run at one speed, and so do C and D. E and F have their
+own. So put trains on E and F first: a train on A to D needs both outputs of its pair. Two
+switches can share a pair; the app throws them one after the other.
+
+Set the **Number of outputs** of an XP Block hub before you connect. It is 6 for the XC-5. With
+the wrong number, the wrong motor can start.
+
+The messages are those of Seinhuis TMS. Both kinds work with a real hub.
 
 ## Settings
 
