@@ -1,4 +1,4 @@
-# Install steps: Seinhuis-TMS/CLAUDE.md
+# Installed by install-pi.sh, which fills in the user and the folder.
 [Unit]
 Description=Seinhuis TMS
 After=bluetooth.target network-online.target
@@ -10,8 +10,8 @@ WorkingDirectory=/home/pi/seinhuis-tms/Seinhuis-TMS
 ExecStart=/usr/bin/node server/src/main.ts
 Environment=PORT=8080
 Environment=MQTT_PORT=1883
-# Bluetooth option 1 (BlueZ over D-Bus) is PROVISIONAL until the hardware check
-# has run on the Pi. Fallbacks, see Seinhuis-TMS/CLAUDE.md:
+# Bluetooth option 1 (BlueZ over D-Bus) is PROVISIONAL until it has driven real
+# hubs and boxes on the Pi. Fallbacks, see Seinhuis-TMS/CLAUDE.md:
 #   2 (raw HCI):    replace the line below with NOBLE_MULTI_ROLE=1 and SEINHUIS_ADVERTISER=bleno
 #   3 (USB dongle): option 2 plus BLENO_HCI_DEVICE_ID=1
 Environment=NOBLE_BINDINGS=dbus

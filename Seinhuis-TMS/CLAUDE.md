@@ -57,18 +57,20 @@ To try a track, its switches, signals and plans before building it ([spec](../do
 - Anything that uses Bluetooth (`npm start`, `dev:server`, hardware checks) is run by the user, in a terminal with Bluetooth access, never in Claude's shell.
 
 ## Raspberry Pi
-Pi 5 preferred, Pi 4 fine; use a network cable. The unit file assumes user `pi` and the folder `/home/pi/seinhuis-tms`; edit it if yours differ.
+Pi 5 preferred, Pi 4 fine; use a network cable. Runs on a Pi 4 with 64-bit Debian 13 (2 January 2027).
 
-1. Install Node 24 so that it is at `/usr/bin/node` (the NodeSource package does this; nvm does not).
-2. `git clone https://github.com/gupbeheer/brick-switch-remote.git /home/pi/seinhuis-tms`
-3. `cd /home/pi/seinhuis-tms/Seinhuis-TMS && npm install && npm run build:web`
-4. `sudo cp server/deploy/seinhuis-tms.service /etc/systemd/system/`
-5. `sudo systemctl daemon-reload && sudo systemctl enable --now seinhuis-tms`
+1. `git clone https://github.com/gupbeheer/brick-switch-remote.git ~/seinhuis-tms`
+2. `sudo bash ~/seinhuis-tms/Seinhuis-TMS/server/deploy/install-pi.sh`
+
+To update: `git pull`, then the script again. It installs Node 24 (NodeSource), the packages and the service, builds the page, unblocks Bluetooth and restarts the server. It fills in the user and folder in the unit file and overwrites the installed one, so put own settings in `sudo systemctl edit seinhuis-tms`.
+
+- Never run plain `npm install` or `npm rebuild` on the Pi, only `npm ci --ignore-scripts`. bleno's Linux prebuild is empty, so npm compiles it with an old node-gyp that fails on Node 24. A compiled `usocket` crashes `dbus-next` on Node 24 (`util.isError`); uncompiled, `dbus-next` falls back to a normal socket.
+- Powered Up hub ids are Bluetooth addresses on Linux but ids of macOS on a Mac: after copying `config.json` between them, pick the hubs again in Settings.
 
 Logs: `journalctl -u seinhuis-tms -f`
 
 ## Bluetooth on Linux
-**Provisional: option 1 has not been tried on a Pi.** The hardware check decides; take the first option that works.
+**Option 1 scans and registers advertisements on a Pi 4 with BlueZ 5.82 (2 January 2027); real hubs and boxes have not been tried yet.** Take the first option that works.
 
 1. **BlueZ over D-Bus** (in the unit file): `NOBLE_BINDINGS=dbus` for the hubs; the switch advertiser uses BlueZ by default. No root needed. The 20 ms advertising interval needs BlueZ 5.77+, or 5.66 with `bluetoothd --experimental`; check with `bluetoothd --version`.
 2. **Raw HCI:** `NOBLE_MULTI_ROLE=1` and `SEINHUIS_ADVERTISER=bleno` instead of `NOBLE_BINDINGS`. Stop bluetoothd (`sudo systemctl disable --now bluetooth`) and run `sudo setcap cap_net_raw,cap_net_admin+eip $(readlink -f $(which node))`, again after every Node update.

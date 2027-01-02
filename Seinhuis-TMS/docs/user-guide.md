@@ -74,24 +74,18 @@ npm start
 
 ### On a Raspberry Pi
 
-The Pi service file expects the user `pi` and the folder
-`/home/pi/seinhuis-tms`. Edit the file if yours are different.
+You need the 64-bit version of Raspberry Pi OS.
 
-1. Install Node 24 so that it is at `/usr/bin/node`. The NodeSource package does
-   this. `nvm` does not.
-2. Download the project:
+1. Download the project:
    ```sh
-   git clone https://github.com/gupbeheer/brick-switch-remote.git /home/pi/seinhuis-tms
+   git clone https://github.com/gupbeheer/brick-switch-remote.git ~/seinhuis-tms
    ```
-3. Install and build:
+2. Install it:
    ```sh
-   cd /home/pi/seinhuis-tms/Seinhuis-TMS && npm install && npm run build:web
+   sudo bash ~/seinhuis-tms/Seinhuis-TMS/server/deploy/install-pi.sh
    ```
-4. Install the service:
-   ```sh
-   sudo cp server/deploy/seinhuis-tms.service /etc/systemd/system/
-   sudo systemctl daemon-reload && sudo systemctl enable --now seinhuis-tms
-   ```
+   This installs Node 24, builds the page, switches Bluetooth on and starts the server.
+   Do not use `npm install` on the Pi: it fails there.
 
 The server now starts when the Pi starts. To read its messages:
 
@@ -101,7 +95,15 @@ journalctl -u seinhuis-tms -f
 
 To restart it: `sudo systemctl restart seinhuis-tms`.
 
-Bluetooth on the Pi has not been tested yet. If it does not work, see
+To update to the newest version, first stop the trains, then:
+
+```sh
+git -C ~/seinhuis-tms pull
+sudo bash ~/seinhuis-tms/Seinhuis-TMS/server/deploy/install-pi.sh
+```
+
+The Pi can search for hubs and send over Bluetooth, but this has not been tried with real
+trains and switches yet. If it does not work, see
 [Bluetooth on Linux](../CLAUDE.md#bluetooth-on-linux) for two other ways.
 
 ### Settings for the server
@@ -116,11 +118,13 @@ You can change these with environment variables. Most people need none.
 | `MQTT_URL` | not set | Use your own MQTT broker instead of the built-in one |
 | `MQTT_USERNAME`, `MQTT_PASSWORD` | not set | Login for your own broker |
 
-Example on a Mac: `PORT=9000 npm start`. On a Pi, add an `Environment=` line to
-the service file.
+Example on a Mac: `PORT=9000 npm start`. On a Pi, run
+`sudo systemctl edit seinhuis-tms`, add a line `[Service]` and under it a line such as
+`Environment=PORT=9000`, then restart the server.
 
 Your settings are in two files in the data folder: `config.json` and
-`layout.json`. Copy them to make a backup.
+`layout.json`. Copy them to make a backup. If you copy them from a Mac to a Pi, or back,
+pick your Powered Up hubs again in Settings: the two computers name them differently.
 
 ### Opening the page
 
