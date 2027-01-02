@@ -1,5 +1,6 @@
 import type { Position } from '../../controller.ts';
 import type { JmcHubs } from '../../hardware/jmcHubs.ts';
+import { ScanPause } from '../../hardware/scanPause.ts';
 import type {
   DeviceConfig, DeviceStatus, Driver, DriverConfig, LightConfig, Settings, SwitchConfig, TrainConfig,
 } from '../types.ts';
@@ -34,6 +35,7 @@ const outputsOf = (device: DeviceConfig | undefined) => OUTPUTS.slice(0, device?
 export class JmcDriver implements Driver {
   readonly info = JMC_INFO;
   #hubs: JmcHubs;
+  #pause: ScanPause;
   #config: DriverConfig = { settings: {}, devices: [], trains: [], switches: [], lights: [], sensors: [] };
   #running = new Map<string, Running>();
   /** Ids of the lights that are on. */
@@ -43,8 +45,9 @@ export class JmcDriver implements Driver {
   #token: Token = { cancelled: false, wake: new Set() };
   #faultCallbacks: ((fault: Fault) => void)[] = [];
 
-  constructor(hubs: JmcHubs) {
+  constructor(hubs: JmcHubs, pause = new ScanPause()) {
     this.#hubs = hubs;
+    this.#pause = pause;
     hubs.onDisconnect((id) => {
       // It stops when it is connected again; only its lights come back.
       this.#running.delete(id);
@@ -170,9 +173,11 @@ export class JmcDriver implements Driver {
       if (token.cancelled) throw new Error('cancelled');
     };
     const group = `${id}/${GROUPS.findIndex((outputs) => outputs.includes(output))}`;
-    const pulse = (this.#pulses.get(group) ?? Promise.resolve()).then(run);
-    this.#pulses.set(group, pulse.catch(() => {}));
-    await pulse;
+    await this.#pause.during(() => {
+      const pulse = (this.#pulses.get(group) ?? Promise.resolve()).then(run);
+      this.#pulses.set(group, pulse.catch(() => {}));
+      return pulse;
+    });
   }
 
   async setLight(light: LightConfig, on: boolean): Promise<void> {

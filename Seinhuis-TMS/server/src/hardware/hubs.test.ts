@@ -3,7 +3,7 @@ import { TrainMotor } from 'node-poweredup/dist/devices/trainmotor.js';
 import { Hub } from 'node-poweredup/dist/hubs/hub.js';
 import { NobleDevice } from 'node-poweredup/dist/nobleabstraction.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeHubs, PoweredUpHubs } from './hubs.ts';
+import { FakeHubs, onlyScanWhen, PoweredUpHubs } from './hubs.ts';
 
 class FakeMotor {
   powers: number[] = [];
@@ -294,6 +294,68 @@ describe('PoweredUpHubs connecting', () => {
     await connecting;
     await vi.advanceTimersByTimeAsync(0);
     expect([poweredUp.scans, poweredUp.stops]).toEqual([1, 1]);
+  });
+});
+
+describe('PoweredUpHubs scan pause', () => {
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+
+  it('pauses an active scan and resumes it', async () => {
+    const { poweredUp, hubs } = setup();
+    await settle();
+    hubs.pauseScan(true);
+    await settle();
+    expect([poweredUp.scans, poweredUp.stops]).toEqual([1, 1]);
+    hubs.pauseScan(false);
+    await settle();
+    expect([poweredUp.scans, poweredUp.stops]).toEqual([2, 1]);
+  });
+
+  it('starts a scan that is asked for during the pause after it', async () => {
+    const poweredUp = new FakePoweredUp();
+    const hubs = new PoweredUpHubs(poweredUp);
+    hubs.pauseScan(true);
+    hubs.scan();
+    await settle();
+    expect(poweredUp.scans).toBe(0);
+    hubs.pauseScan(false);
+    await settle();
+    expect(poweredUp.scans).toBe(1);
+  });
+
+  it('does not start a scan nobody asked for, or one that was stopped', async () => {
+    const { poweredUp, hubs } = setup();
+    await settle();
+    hubs.pauseScan(true);
+    hubs.stopScan();
+    hubs.pauseScan(false);
+    await settle();
+    expect([poweredUp.scans, poweredUp.stops]).toEqual([1, 1]);
+  });
+
+  it('stays paused when a connect ends during the pause', async () => {
+    const { poweredUp, hubs } = setup();
+    await settle();
+    const connecting = hubs.connect('h1');
+    hubs.pauseScan(true);
+    await vi.advanceTimersByTimeAsync(1200);
+    await connecting;
+    await settle();
+    expect(poweredUp.scans).toBe(1);
+    hubs.pauseScan(false);
+    await settle();
+    expect(poweredUp.scans).toBe(2);
+  });
+
+  it('keeps the library from starting a stopped scan again by itself', () => {
+    const starts: unknown[][] = [];
+    const noble = { startScanning: (...args: unknown[]) => void starts.push(args) };
+    let wanted = true;
+    onlyScanWhen(noble, () => wanted);
+    noble.startScanning(['a']);
+    wanted = false;
+    noble.startScanning(['b']);
+    expect(starts).toEqual([[['a']]]);
   });
 });
 

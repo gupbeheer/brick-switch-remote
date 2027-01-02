@@ -1,5 +1,6 @@
 import type { Position } from '../controller.ts';
 import type { PacketQueue } from '../hardware/packetQueue.ts';
+import { ScanPause } from '../hardware/scanPause.ts';
 import type {
   DeviceStatus, Driver, DriverConfig, DriverInfo, LightConfig, Settings, SwitchConfig, TrainConfig,
 } from './types.ts';
@@ -41,6 +42,7 @@ export class BroadcastDriver implements Driver {
   readonly info: DriverInfo;
   #box: BroadcastBox;
   #queue: PacketQueue;
+  #pause: ScanPause;
   #devices: string[] = [];
   #paired = new Set<string>();
   /** Pairings that are queued or on the air. */
@@ -61,8 +63,9 @@ export class BroadcastDriver implements Driver {
   #listeners: (() => void)[] = [];
   #faults: ((fault: { message: string }) => void)[] = [];
 
-  constructor(queue: PacketQueue, box: BroadcastBox) {
+  constructor(queue: PacketQueue, box: BroadcastBox, pause = new ScanPause()) {
     this.#queue = queue;
+    this.#pause = pause;
     this.#box = box;
     this.info = box.info;
     this.#speeds = this.#zero();
@@ -172,7 +175,7 @@ export class BroadcastDriver implements Driver {
     const pulse = forward ? Number(power) : -Number(power);
     const uuids = () => this.#packet({ ...this.#running(), [String(output)]: pulse });
     const held = Math.max(MIN_PULSE_MS, Math.min(MAX_PULSE_MS, Number(ms)));
-    await this.#queue.run([{ uuids, ms: held }], () => this.#idle());
+    await this.#pause.during(() => this.#queue.run([{ uuids, ms: held }], () => this.#idle()));
   }
 
   async setLight(light: LightConfig, on: boolean): Promise<void> {

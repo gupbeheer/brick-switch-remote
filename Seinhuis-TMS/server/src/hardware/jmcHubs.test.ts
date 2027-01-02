@@ -115,6 +115,46 @@ describe('NobleJmcHubs', () => {
     expect(noble.stops).toBe(1);
   });
 
+  it('pauses a scan and resumes it', async () => {
+    hubs.pauseScan(true);
+    expect([noble.starts, noble.stops]).toEqual([1, 1]);
+    hubs.pauseScan(false);
+    expect([noble.starts, noble.stops]).toEqual([2, 1]);
+  });
+
+  it('does not resume a scan whose time is over, or that was never asked for', async () => {
+    hubs.pauseScan(true);
+    await pass(60_000);
+    hubs.pauseScan(false);
+    expect([noble.starts, noble.stops]).toEqual([1, 1]);
+    hubs.pauseScan(true);
+    hubs.pauseScan(false);
+    expect([noble.starts, noble.stops]).toEqual([1, 1]);
+  });
+
+  it('starts a scan that is asked for during the pause after it', async () => {
+    await pass(60_000);
+    hubs.pauseScan(true);
+    hubs.scan();
+    await pass(0);
+    expect(noble.starts).toBe(1);
+    hubs.pauseScan(false);
+    expect(noble.starts).toBe(2);
+  });
+
+  it('does not resume after close', async () => {
+    hubs.pauseScan(true);
+    await hubs.close();
+    hubs.pauseScan(false);
+    expect(noble.starts).toBe(1);
+  });
+
+  it('starts again on a second press, as Bluetooth may have been off', async () => {
+    hubs.scan();
+    await pass(0);
+    expect(noble.starts).toBe(2);
+  });
+
   it('sends three stops before anything else, then repeats the state', async () => {
     await hubs.connect('h1', 4);
     const done = hubs.setPower('h1', [50, 0, 0, 0]);

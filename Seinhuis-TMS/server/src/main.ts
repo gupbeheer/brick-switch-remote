@@ -31,7 +31,7 @@ const notes: string[] = [];
 
 /** The real drivers. Loaded only outside test mode, so that test mode loads no hardware code at all. */
 async function realDrivers(): Promise<Driver[]> {
-  const [{ ASeriesDriver }, { createMqtt, MqttDriver }, { PoweredUpDriver }, { createAdvertiser }, { PoweredUpHubs }, { PacketQueue }, { SharedRadio }, { XinlijieDriver }, { JmcDriver }, { NobleJmcHubs }] =
+  const [{ ASeriesDriver }, { createMqtt, MqttDriver }, { PoweredUpDriver }, { createAdvertiser }, { PoweredUpHubs }, { PacketQueue }, { SharedRadio }, { XinlijieDriver }, { JmcDriver }, { NobleJmcHubs }, { ScanPause }] =
     await Promise.all([
       import('./drivers/aseries/driver.ts'),
       import('./drivers/mqtt/driver.ts'),
@@ -43,6 +43,7 @@ async function realDrivers(): Promise<Driver[]> {
       import('./drivers/xinlijie/driver.ts'),
       import('./drivers/jmc/driver.ts'),
       import('./hardware/jmcHubs.ts'),
+      import('./hardware/scanPause.ts'),
     ]);
   let mqttFailed = false;
   const mqtt = await createMqtt(process.env, () => mqttBoards(config)).catch((error: unknown) => {
@@ -57,11 +58,19 @@ async function realDrivers(): Promise<Driver[]> {
   else if (!mqttFailed) notes.push(`MQTT port: ${process.env.MQTT_PORT || 1883}`);
   // Both kinds of broadcast boxes send through the same adapter.
   const radio = new SharedRadio(createAdvertiser());
+  const poweredUpHubs = new PoweredUpHubs();
+  const jmcHubs = new NobleJmcHubs();
+  // Neither kind of hub is scanned for while a switch is thrown on any box.
+  const pause = new ScanPause();
+  pause.onChange((paused) => {
+    poweredUpHubs.pauseScan(paused);
+    jmcHubs.pauseScan(paused);
+  });
   return [
-    new PoweredUpDriver(new PoweredUpHubs()),
-    new JmcDriver(new NobleJmcHubs()),
-    new ASeriesDriver(new PacketQueue(radio.port())),
-    new XinlijieDriver(new PacketQueue(radio.port())),
+    new PoweredUpDriver(poweredUpHubs),
+    new JmcDriver(jmcHubs, pause),
+    new ASeriesDriver(new PacketQueue(radio.port()), pause),
+    new XinlijieDriver(new PacketQueue(radio.port()), pause),
     mqtt,
   ];
 }

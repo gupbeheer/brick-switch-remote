@@ -110,6 +110,16 @@ function catchLostErrors(hub: HubLike): void {
   }
 }
 
+interface ScannerLike {
+  startScanning(...args: unknown[]): unknown;
+}
+
+/** node-poweredup starts its scan again 1 s after every stop, also one it was told to make. */
+export function onlyScanWhen(noble: ScannerLike, wanted: () => boolean): void {
+  const start = noble.startScanning.bind(noble);
+  noble.startScanning = (...args) => (wanted() ? start(...args) : undefined);
+}
+
 class Listeners {
   private changeCallbacks: (() => void)[] = [];
   private disconnectCallbacks: ((id: string) => void)[] = [];
@@ -207,6 +217,8 @@ export class PoweredUpHubs extends Listeners implements Hubs {
   /** Whether the library is scanning now. */
   private radioScanning = false;
   private connects = 0;
+  /** A switch is being thrown. */
+  private paused = false;
 
   constructor(poweredUp?: PoweredUPLike) {
     super();
@@ -220,6 +232,12 @@ export class PoweredUpHubs extends Listeners implements Hubs {
 
   stopScan(): void {
     this.scanning = false;
+    this.updateScan();
+  }
+
+  /** Holds the scan, if there is one, until it is called with false. */
+  pauseScan(paused: boolean): void {
+    this.paused = paused;
     this.updateScan();
   }
 
@@ -306,7 +324,7 @@ export class PoweredUpHubs extends Listeners implements Hubs {
     // Nothing to pause or resume, and no reason to load the library.
     if (!this.scanning && !this.poweredUp) return;
     this.withPoweredUp(async (poweredUp) => {
-      const wanted = this.scanning && this.connects === 0;
+      const wanted = this.scanning && this.connects === 0 && !this.paused;
       if (wanted === this.radioScanning) return;
       this.radioScanning = wanted;
       if (wanted) await poweredUp.scan();
@@ -316,7 +334,12 @@ export class PoweredUpHubs extends Listeners implements Hubs {
 
   private withPoweredUp(action: (poweredUp: PoweredUPLike) => unknown): void {
     // Loaded on first use, so that importing this file does not load the native Bluetooth module.
-    this.poweredUp ??= import('node-poweredup').then(({ PoweredUP }) => this.listen(new PoweredUP()));
+    this.poweredUp ??= Promise.all([import('node-poweredup'), import('@stoprocent/noble')]).then(
+      ([{ PoweredUP }, { default: noble }]) => {
+        onlyScanWhen(noble as unknown as ScannerLike, () => this.radioScanning);
+        return this.listen(new PoweredUP());
+      },
+    );
     this.poweredUp.then(action).catch((error: unknown) => console.error('Bluetooth scan failed', error));
   }
 

@@ -247,6 +247,7 @@ A **device** is a real box, hub or board. A **train**, **switch**, **light** or
 From then on, the hub connects by itself when a scan finds it. A scan goes on until
 the server stops, so a hub you switch on later, or one that was lost, connects too.
 Its trains stay stopped. After a restart of the server, press **Scan for hubs** again.
+A scan pauses for a moment while a switch is thrown, so that the switch gets its full push.
 
 A hub that is not connected switches itself off after a while. Switch it on again.
 

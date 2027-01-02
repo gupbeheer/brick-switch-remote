@@ -103,7 +103,15 @@ export class NobleJmcHubs implements JmcHubs {
   #load: () => Promise<NobleLike>;
   #noble?: Promise<NobleLike>;
   #entries = new Map<string, Entry>();
+  /** Set once Bluetooth is on. */
+  #scanner?: NobleLike;
   #scanTimer?: NodeJS.Timeout;
+  /** Whether `scan` was requested and its time is not over. */
+  #scanning = false;
+  /** Whether the radio is scanning now. */
+  #radioScanning = false;
+  /** A switch is being thrown. */
+  #paused = false;
   #closed = false;
   #changed: (() => void)[] = [];
   #connected: ((id: string) => void)[] = [];
@@ -147,11 +155,32 @@ export class NobleJmcHubs implements JmcHubs {
     const noble = await this.#noble;
     await noble.waitForPoweredOnAsync();
     if (this.#closed) return;
+    this.#scanner = noble;
+    this.#scanning = true;
+    // Started again even if it runs: Bluetooth may have been off, which ends a scan.
+    this.#radioScanning = false;
+    this.#updateScan();
+    clearTimeout(this.#scanTimer);
+    this.#scanTimer = setTimeout(() => {
+      this.#scanning = false;
+      this.#updateScan();
+    }, SCAN_MS);
+  }
+
+  /** Holds the scan, if there is one, until it is called with false. Its time runs on. */
+  pauseScan(paused: boolean): void {
+    this.#paused = paused;
+    this.#updateScan();
+  }
+
+  #updateScan(): void {
+    const wanted = this.#scanning && !this.#paused && !this.#closed;
+    if (!this.#scanner || wanted === this.#radioScanning) return;
+    this.#radioScanning = wanted;
     // All devices, as the hub advertises its service with the bytes swapped (F0FF). With
     // duplicates, as the name may only come with a later packet.
-    await noble.startScanningAsync([], true);
-    clearTimeout(this.#scanTimer);
-    this.#scanTimer = setTimeout(() => void noble.stopScanningAsync().catch(() => {}), SCAN_MS);
+    if (wanted) this.#scanner.startScanningAsync([], true).catch((error: unknown) => console.error('JG_JMC scan failed', error));
+    else this.#scanner.stopScanningAsync().catch(() => {});
   }
 
   #discovered(peripheral: PeripheralLike): void {
