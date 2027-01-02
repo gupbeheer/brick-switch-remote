@@ -1,0 +1,45 @@
+CLAUDE.md
+  s_816e9d2899f66e::t_f82685dd2ef065 19
+track-signal/README.md
+  s_816e9d2899f66e::t_a6fbdebefeb186 4-5,13-15,25,29-32,42,46-63,66,91,112-113
+track-signal/export.sh
+  s_816e9d2899f66e::t_aade6ac22da29c 2-3,10-12,16,31-40
+track-signal/source-5mm/cover.part.txt
+  s_816e9d2899f66e::t_f41a11f0537f58 1-23
+track-signal/source-5mm/head.part.txt
+  s_816e9d2899f66e::t_eae3c56d0da7c6 1-69
+track-signal/source-5mm/led_green.part.txt
+  s_816e9d2899f66e::t_3f239a85a2cb56 1-16
+track-signal/source-5mm/led_red.part.txt
+  s_816e9d2899f66e::t_faa80864d0225c 1-16
+track-signal/source-5mm/led_yellow.part.txt
+  s_816e9d2899f66e::t_d75fa23befe12d 1-16
+track-signal/source/cover.part.txt
+  s_816e9d2899f66e::t_d4194036d753da 3-4,9-10,14-19
+track-signal/source/head.part.txt
+  s_816e9d2899f66e::t_b06ee75f299c5a 12,16,33,35,37-39,43-44,46,49-62,66-68
+track-signal/step/cover-5mm.step
+  s_816e9d2899f66e::t_eeba91a9b44960 1-631
+track-signal/step/cover.step
+  s_816e9d2899f66e::t_08659f5f31b2c9 4,43,45,47,49,51,53,55,57,59,61,63,65,67,69,71,73,75,77,79,81,83,85,87,89,91-126,128-134,136-140,142,144-146,148-199,201-411,413-417,420-424,427-630
+track-signal/step/head-5mm.step
+  s_816e9d2899f66e::t_0ba13147ed6f60 1-2927
+track-signal/step/head.step
+  s_816e9d2899f66e::t_f6b939d055c906 4,63,65,67,69,71,73,75,77,79,81,83,85,87,89,91,93,95,97,99,101,103,105,107,109,111,113,115,117,119,121,123,125,127,129,131,133,135,137,139,141,143,145,147,149,151,153,155,157,159,161,163,165,167,169,171,173,175,177,179,181,183,185,187,189,191,193,195,197,199,201,203,205,207,209,211,213,215,217,219,221,223,225,227,229,231,233,235,237,239,241,243,245,247-2925
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7da87dd50b8af2700ab5b22619284c82a1b54f7b",
+  "prompts": {},
+  "sessions": {
+    "s_816e9d2899f66e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b5afff53-0728-4b73-8e06-fc62e892f88f",
+        "model": "unknown"
+      },
+      "human_author": "Meindert Deen <12699372+gupbeheer@users.noreply.github.com>"
+    }
+  }
+}
