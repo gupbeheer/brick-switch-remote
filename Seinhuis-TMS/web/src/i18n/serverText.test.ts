@@ -43,7 +43,9 @@ describe('serverText', () => {
 });
 
 /** Texts that reach no page, and the ends of sentences that are tested whole above. */
-const INTERNAL = [/^advertising start never confirmed$/, /^MQTT_PORT must/, /^not allowed to publish/, /^X: X/, /^X cannot serve/];
+const INTERNAL = [/^advertising start never confirmed$/, /^MQTT_PORT must/, /^not allowed to publish/, /^X: X/, /^X cannot serve/,
+  // Only the HTTP API gives these.
+  /^X is being thrown$/, /^the position of X is unknown, set it/];
 
 /** The texts in the server's code that can reach the page, with X for what is filled in. */
 function serverMessages(): string[] {

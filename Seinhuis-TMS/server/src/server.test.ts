@@ -1,5 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { get } from 'node:http';
+import { get, request } from 'node:http';
 import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -574,6 +574,113 @@ describe('who may connect', () => {
       expect(await upgrade({ host })).toBe(403);
     },
   );
+});
+
+describe('the API', () => {
+  function api(
+    path: string,
+    { method = 'GET', body, headers = {} }: { method?: string; body?: string; headers?: Record<string, string> } = {},
+  ) {
+    return new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      const call = request({ host: '::1', port: server.port, path: `/api${path}`, method, headers }, (response) => {
+        let text = '';
+        response.on('data', (chunk) => (text += chunk));
+        response.on('end', () => resolve({ status: response.statusCode!, body: text && JSON.parse(text) }));
+      });
+      call.on('error', reject);
+      call.end(body);
+    });
+  }
+  const turn = { method: 'POST', body: '{"position":"turn"}' };
+  const pin = (value: string) => ({ headers: { authorization: `Bearer ${value}` } });
+  const yard = { id: 's1', name: 'Yard', position: null, busy: false, ready: true };
+
+  /** With the A Series box paired; the packets take no time. */
+  async function startBox(value: string | null = null): Promise<void> {
+    await start(value);
+    vi.spyOn(PacketQueue.prototype, 'run').mockResolvedValue();
+    await controller.deviceAction('b1', 'pair');
+  }
+
+  it('lists the switches, and gives one', async () => {
+    await startBox();
+    expect(await api('/switches')).toEqual({ status: 200, body: [yard] });
+    controller.setSwitchPosition('s1', 'turn');
+    expect(await api('/switches/s1')).toEqual({ status: 200, body: { ...yard, position: 'turn' } });
+    expect(await api('/switches/nope')).toEqual({ status: 404, body: { error: 'unknown switch' } });
+  });
+
+  it('throws a switch and answers once it is there', async () => {
+    await startBox();
+    controller.setSwitchPosition('s1', 'straight');
+    expect(await api('/switches/s1', turn)).toEqual({ status: 200, body: { ...yard, position: 'turn' } });
+  });
+
+  it('refuses a switch whose position is unknown, with the reason', async () => {
+    await startBox();
+    expect(await api('/switches/s1', turn)).toEqual({
+      status: 409, body: { error: 'the position of Yard is unknown, set it on the page first' },
+    });
+  });
+
+  it('refuses a request it does not know', async () => {
+    await startBox();
+    for (const body of ['', 'nope{', 'null', '{}', '{"position":"left"}']) {
+      expect((await api('/switches/s1', { method: 'POST', body })).status).toBe(400);
+    }
+    expect((await api('/switches/s1', { method: 'POST', body: 'x'.repeat(5000) })).status).toBe(413);
+    expect((await api('/switches/nope', turn)).status).toBe(404);
+    expect((await api('/switches/%', turn)).status).toBe(404);
+    expect((await api('/other')).status).toBe(404);
+    expect((await api('')).status).toBe(404);
+    expect((await api('/switches', turn)).status).toBe(405);
+    expect((await api('/stop')).status).toBe(405);
+  });
+
+  it('stops everything, also without the PIN', async () => {
+    await start('1234');
+    await controller.setSpeed('t1', 60);
+    expect(await api('/stop', { method: 'POST' })).toEqual({ status: 200, body: { stopped: true } });
+    expect(hubs.power.get('h1/A')).toBe(0);
+  });
+
+  it('asks for the PIN for everything else', async () => {
+    await startBox('1234');
+    controller.setSwitchPosition('s1', 'straight');
+    expect(await api('/switches')).toEqual({ status: 401, body: { error: 'PIN required' } });
+    expect((await api('/switches/s1', turn)).status).toBe(401);
+    expect(controller.state().switchPositions.s1).toBe('straight');
+    expect((await api('/switches', pin('1234'))).status).toBe(200);
+    expect((await api('/switches/s1', { ...turn, ...pin('1234') })).status).toBe(200);
+  });
+
+  it('answers a wrong PIN late, and refuses every PIN for a minute after 10, but not on the page', async () => {
+    await start('1234');
+    const before = performance.now();
+    const wrong = await Promise.all(Array.from({ length: 10 }, () => api('/switches', pin('0000'))));
+    expect(performance.now() - before).toBeGreaterThan(900);
+    expect(new Set(wrong.map(({ status }) => status))).toEqual(new Set([401]));
+    expect((await api('/switches', pin('1234'))).status).toBe(429);
+    expect((await api('/stop', { method: 'POST' })).status).toBe(200);
+    const client = await connect();
+    await client.next();
+    client.send({ type: 'auth', pin: '1234' });
+    expect((await client.next()).type).toBe('state');
+    const later = Date.now() + 60_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    expect((await api('/switches', pin('1234'))).status).toBe(200);
+  });
+
+  it('refuses other web pages and foreign names', async () => {
+    await start();
+    await controller.setSpeed('t1', 60);
+    const foreign: Record<string, string>[] = [{ origin: 'http://evil.example' }, { host: 'evil.example:8080' }];
+    for (const headers of foreign) {
+      expect((await api('/stop', { method: 'POST', headers })).status).toBe(403);
+      expect((await api('/switches', { headers })).status).toBe(403);
+    }
+    expect(controller.state().speeds).toEqual({ t1: 60 });
+  });
 });
 
 describe('static files', () => {

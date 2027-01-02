@@ -398,23 +398,42 @@ export class Controller {
   }
 
   async throwSwitch(switchId: string, position: Position): Promise<void> {
+    try {
+      await this.#tryThrow(switchId, position);
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
+
+  /**
+   * Throws a switch for a caller that cannot see it, such as the API: never while its position is
+   * unknown, and without running the motor when it is already there, as that can break a gear.
+   * Rejects with the reason when the switch is not thrown.
+   */
+  async requestSwitch(switchId: string, position: Position): Promise<void> {
     const item = this.#config.switches.find((s) => s.id === switchId);
-    if (!item) return this.report('unknown switch');
-    if (position !== 'straight' && position !== 'turn') return this.report('invalid position');
+    if (!item) throw new Error('unknown switch');
+    if ([...this.#busy].some(({ id }) => id === switchId)) throw new Error(`${item.name} is being thrown`);
+    const known = this.#positions.get(switchId) ?? null;
+    if (known === null) throw new Error(`the position of ${item.name} is unknown, set it on the page first`);
+    if (known !== position) await this.#tryThrow(switchId, position);
+  }
+
+  /** Throws the switch unless something is against it, and rejects with the reason when it is not thrown. */
+  async #tryThrow(switchId: string, position: Position): Promise<void> {
+    const item = this.#config.switches.find((s) => s.id === switchId);
+    if (!item) throw new Error('unknown switch');
+    if (position !== 'straight' && position !== 'turn') throw new Error('invalid position');
     const cells = this.#layout.cells.filter((cell) => cell.kind === 'switch' && cell.switchId === switchId);
     const against = this.#holderAgainst(cells, position);
-    if (against?.standing) return this.report(`${cellLabel(against)} is under ${this.#trainName(against.trainId)}`);
-    if (against) return this.report(`${item.name} is on the route of ${this.#trainName(against.trainId)}`);
+    if (against?.standing) throw new Error(`${cellLabel(against)} is under ${this.#trainName(against.trainId)}`);
+    if (against) throw new Error(`${item.name} is on the route of ${this.#trainName(against.trainId)}`);
     // Held and already there: throwing again would only make its position unknown for a while.
     const held = cells.some((cell) => this.#engine.routeOfCell(cell.x, cell.y) !== null);
     if (held && this.#positions.get(switchId) === position) return;
     const { device, driver } = this.#deviceOf(this.#config, item.deviceId)!;
-    if (!this.#ready(driver, device.id)) return this.report(`${device.name} is not ready`);
-    try {
-      await this.#throw(item, driver, position);
-    } catch (error) {
-      this.#fail(error);
-    }
+    if (!this.#ready(driver, device.id)) throw new Error(`${device.name} is not ready`);
+    await this.#throw(item, driver, position);
   }
 
   /**

@@ -867,7 +867,93 @@ In [test mode](#3-test-mode-first) the sensors are pretend ones. Add them with a
 
 The speed error is forgotten when the server restarts.
 
-## 10. Troubleshooting
+## 10. Home Assistant
+
+Other programs on your network can throw switches and stop everything over HTTP. This
+chapter shows how to do that from [Home Assistant](https://www.home-assistant.io/).
+
+### The API
+
+| Request | What it does |
+|---|---|
+| `GET /api/switches` | Lists the motor switches: `id`, `name`, `position` (`straight`, `turn` or `null` when unknown), `busy` and `ready` |
+| `GET /api/switches/<id>` | The same for one switch |
+| `POST /api/switches/<id>` with `{"position": "turn"}` or `{"position": "straight"}` | Throws the switch and answers once that is done |
+| `POST /api/stop` | The emergency stop |
+
+With a PIN set, send it along as the header `Authorization: Bearer 1234`. The emergency
+stop needs no PIN. After 10 wrong PINs the API refuses every PIN for a minute; the page
+still works.
+
+When something is refused, the answer has the reason, such as
+`{"error": "Yard is on the route of Red"}`:
+
+| Status | Meaning |
+|---|---|
+| 400 | The position is not `straight` or `turn` |
+| 401, 429 | The PIN is missing or wrong, or there were too many wrong ones |
+| 403 | The address is not the IP address or the `.local` name of the server |
+| 404 | There is no such switch |
+| 409 | The switch cannot be thrown now: a train is on it or has reserved it, its box is not ready, it is already being thrown, or its position is unknown |
+
+**After a restart** the server does not know how the switches are, and the API refuses to
+throw them: pushing a switch to where it already is can break a gear. First tell the
+server on the **Drive** page. A switch that is already in the asked position
+is left alone, and the answer is a success.
+
+### Setting up Home Assistant
+
+1. Find the ids of your switches. Use the IP address of your server; leave out the `-H`
+   part if you have no PIN:
+
+   ```sh
+   curl -H 'Authorization: Bearer 1234' http://192.168.1.20:8080/api/switches
+   ```
+
+2. Add this to `configuration.yaml`, with your own address, and one `platform: rest`
+   part per switch. Merge it with any `switch:`, `rest_command:` or `template:` you
+   already have. Leave out `Authorization` if you have no PIN.
+
+   ```yaml
+   switch:
+     - platform: rest
+       name: Yard switch
+       unique_id: seinhuis_yard
+       resource: http://192.168.1.20:8080/api/switches/PUT-THE-ID-HERE
+       body_on: '{"position": "turn"}'
+       body_off: '{"position": "straight"}'
+       is_on_template: "{{ {'turn': true, 'straight': false}.get(value_json.position) }}"
+       headers:
+         Content-Type: application/json
+         Authorization: !secret seinhuis_pin
+       scan_interval: 10
+
+   rest_command:
+     seinhuis_stop:
+       url: http://192.168.1.20:8080/api/stop
+       method: post
+
+   template:
+     - button:
+         - name: Trains emergency stop
+           unique_id: seinhuis_stop
+           icon: mdi:alert-octagon
+           press:
+             - action: rest_command.seinhuis_stop
+   ```
+
+3. With a PIN, add it to `secrets.yaml`: `seinhuis_pin: "Bearer 1234"`.
+4. Restart Home Assistant.
+
+On is turn and off is straight. Home Assistant asks for the position every 10 seconds,
+so a switch thrown on the page shows a little later there. An unknown position shows
+as unknown. If a switch does not appear at all, check the address, the id and the PIN:
+Home Assistant leaves out a switch whose first request is refused.
+
+Do not rely on Home Assistant alone for the emergency stop: keep the page open when
+trains run.
+
+## 11. Troubleshooting
 
 Errors appear as red bars under the **Emergency stop**, over the page, so you see
 them wherever you have scrolled to. A lost connection shows there too, until it is

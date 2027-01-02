@@ -19,6 +19,7 @@ trains the first time.
   you measure once per train.
 - **Sensors:** hall sensors on ESP32 or ESP8266 boards correct those times while trains
   drive, stop a train that went missing and suggest new times.
+- **Home Assistant:** throw switches and stop everything over a small HTTP API.
 - **Test mode:** try a track, its switches, signals and plans on simulated
   hardware before you build it.
 

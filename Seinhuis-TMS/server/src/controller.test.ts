@@ -412,6 +412,48 @@ describe('throwSwitch', () => {
   });
 });
 
+describe('requestSwitch', () => {
+  it('throws a switch whose position is known', async () => {
+    boards.positioned('s2', 'straight');
+    await controller.requestSwitch('s2', 'turn');
+    expect(boards.commands).toEqual([['throwSwitch', 's2', 'turn']]);
+    expect(controller.state().switchPositions.s2).toBe('turn');
+  });
+
+  it('does not run the motor of a switch that is already there', async () => {
+    controller.setSwitchPosition('s1', 'turn');
+    await controller.requestSwitch('s1', 'turn');
+    expect(boxes.commands).toEqual([]);
+  });
+
+  it('refuses while the position is unknown, and says so only to the caller', async () => {
+    await expect(controller.requestSwitch('s1', 'turn')).rejects.toThrow('the position of Yard is unknown, set it on the page first');
+    expect(boxes.commands).toEqual([]);
+    expect(controller.state().errors).toEqual([]);
+  });
+
+  it('refuses while the switch is being thrown', async () => {
+    let finish = () => {};
+    boards.onThrow = () => new Promise<void>((resolve) => (finish = resolve));
+    const throwing = controller.throwSwitch('s2', 'turn');
+    await expect(controller.requestSwitch('s2', 'straight')).rejects.toThrow('Shed is being thrown');
+    finish();
+    await throwing;
+    expect(boards.commands).toHaveLength(1);
+  });
+
+  it('rejects with the reason of a refusal or a failure', async () => {
+    controller.setSwitchPosition('s1', 'straight');
+    controller.setSwitchPosition('s2', 'straight');
+    boxes.notReady.add('b1');
+    await expect(controller.requestSwitch('s1', 'turn')).rejects.toThrow('Box is not ready');
+    await expect(controller.requestSwitch('nope', 'turn')).rejects.toThrow('unknown switch');
+    boards.onThrow = fail('Shed did not answer');
+    await expect(controller.requestSwitch('s2', 'turn')).rejects.toThrow('Shed did not answer');
+    expect(controller.state().switchPositions.s2).toBeNull();
+  });
+});
+
 describe('actions', () => {
   it('are passed to the driver, with the device busy while they run', async () => {
     let finish = () => {};

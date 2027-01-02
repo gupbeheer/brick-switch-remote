@@ -38,6 +38,8 @@ Plans (part 3, [spec](../docs/specs/2026-12-26-seinhuis-tms-part3-design.md)): `
 
 Sensors (part 4, [spec](../docs/specs/2026-12-27-seinhuis-tms-part4-sensors-design.md)): `sensor` is a driver role (`sensorFields`, `configureSensors`, `onSensor`); every sensor also has `debounceMs` (`SENSOR_FIELDS`). The controller debounces hits and passes them to `Engine.sensorHit`; pass times, windows and scaling are pure, in `server/src/engine/sensors.ts`. A hit anchors the expected train (`PositionSource.shift`), a missed window makes it lost, and a hit no train explains is an emergency stop, unless it is one of the ignored cases in the spec. In test mode `drivers/simulated/simulation.ts` fires hits at the true pass times, with the train's speed error.
 
+HTTP API (`server/src/api.ts`, for Home Assistant; requests and YAML in the [user guide](docs/user-guide.md#10-home-assistant)): throws switches through `Controller.requestSwitch`, which refuses an unknown position and never runs the motor of a switch that is already there, and does the emergency stop without a PIN. Its wrong-PIN limit is separate from that of the page. Its messages reach no page, so they need no Dutch.
+
 At startup the server prints its URLs. Open the page as `http://<hostname>.local:8080` or by IP address; other names (such as a router's `pi.lan`) are refused.
 
 ## Test mode

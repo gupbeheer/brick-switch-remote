@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { hostname } from 'node:os';
 import { basename, extname, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
+import { createApi } from './api.ts';
 import type { Controller } from './controller.ts';
 import { MAX_MESSAGE_BYTES, parseClientMessage } from './protocol.ts';
 import type { ClientMessage, ServerMessage } from './protocol.ts';
@@ -144,7 +145,7 @@ function isOwnHost(host: string): boolean {
 }
 
 /**
- * Browsers let any web page open a WebSocket to any server, so this one checks who asks.
+ * Browsers let any web page open a WebSocket or send a POST to any server, so this one checks who asks.
  * Origin must name the same host as Host, or a foreign page could send commands. Host must be
  * a name of this machine, or a foreign name pointed at it (DNS rebinding) would pass that.
  * The Vite dev proxy must keep `changeOrigin` false, so that Host stays equal to Origin.
@@ -195,7 +196,7 @@ async function serve(root: string, request: IncomingMessage, response: ServerRes
   response.end(body);
 }
 
-/** Serves the web page from `webDir` and the controller on `/ws`. */
+/** Serves the web page from `webDir` and the controller on `/ws` and `/api`. */
 export async function startServer(opts: {
   controller: Controller;
   port: number;
@@ -264,8 +265,10 @@ export async function startServer(opts: {
     }
   }
 
+  const api = createApi({ controller, mayAsk: mayConnect, closed: () => closed });
   const http = createServer((request, response) => {
-    serve(root, request, response).catch((error: unknown) => {
+    const isApi = /^\/api(?:[/?]|$)/.test(request.url!);
+    (isApi ? api(request, response) : serve(root, request, response)).catch((error: unknown) => {
       console.error('Request failed', error);
       response.destroy();
     });
